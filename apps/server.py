@@ -1,4 +1,4 @@
-"""Minimal OpenAI-compatible HTTP server for DeepInfer-SM86."""
+"""Minimal OpenAI-compatible HTTP server for DeepInfer-ECS."""
 
 from __future__ import annotations
 
@@ -732,7 +732,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> int:
     global MODEL_ID, RUNTIME, SCHEDULER
     parser = argparse.ArgumentParser(
-        description="DeepInfer-SM86 OpenAI-compatible local server"
+        description="DeepInfer-ECS OpenAI-compatible local server"
     )
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument(
@@ -884,7 +884,7 @@ def main() -> int:
         SCHEDULER = DynamicBatchScheduler(RUNTIME, max_batch_size=args.max_batch_size)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
-    print(f"DeepInfer-SM86 listening on http://{args.host}:{args.port}", flush=True)
+    print(f"DeepInfer-ECS listening on http://{args.host}:{args.port}", flush=True)
     if SCHEDULER is None:
         scheduler_summary = "none"
     elif isinstance(SCHEDULER, PagedBatchScheduler):

@@ -1,1 +1,1 @@
-"""DeepInfer-SM86 local productivity gateway."""
+"""DeepInfer-ECS local productivity gateway."""

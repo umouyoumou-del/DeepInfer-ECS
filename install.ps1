@@ -1,6 +1,6 @@
-# DeepInfer-SM86 installer for Windows (an NVIDIA GPU with a CUDA 12 driver).
+# DeepInfer-ECS installer for Windows (an NVIDIA GPU with a CUDA 12 driver).
 #
-#   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/umouyoumou-del/DeepInfer-SM86/main/install.ps1 | iex"
+#   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/umouyoumou-del/DeepInfer-ECS/main/install.ps1 | iex"
 #
 # Puts the commands deepinfer, deepinfer-cli, deepinfer-server and deepinfer-bench in
 # %LOCALAPPDATA%\deepinfer\bin (added to your PATH), backed by a private Python environment
@@ -49,7 +49,7 @@
         return [bool](Output $Python @("-c", $probe, $Mode))
     }
 
-    $repo = "umouyoumou-del/DeepInfer-SM86"
+    $repo = "umouyoumou-del/DeepInfer-ECS"
     $ref = Setting "DEEPINFER_REF" "main"
     $root = Setting "DEEPINFER_HOME" (Join-Path $env:LOCALAPPDATA "deepinfer")
     $bin = Setting "DEEPINFER_BIN" (Join-Path $root "bin")
@@ -116,15 +116,15 @@
     $zip = $null
     if (-not $source) {
         Say "downloading $repo@$ref"
-        $zip = Join-Path ([IO.Path]::GetTempPath()) ("DeepInfer-SM86-" + [guid]::NewGuid().ToString("N") + ".zip")
+        $zip = Join-Path ([IO.Path]::GetTempPath()) ("DeepInfer-ECS-" + [guid]::NewGuid().ToString("N") + ".zip")
         Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/archive/$ref.zip" -OutFile $zip
         $source = $zip
     }
     if ($source -match "://") { $url = $source }
     else { $url = ([Uri](Resolve-Path -LiteralPath $source).ProviderPath).AbsoluteUri }
     try {
-        Say "installing deepinfer-sm86 and its dependencies"
-        Run $vpy @("-m", "pip", "install", "--no-cache-dir", "deepinfer-sm86[cuda] @ $url")  # a rebuilt archive keeps its name
+        Say "installing deepinfer-ecs and its dependencies"
+        Run $vpy @("-m", "pip", "install", "--no-cache-dir", "deepinfer-ecs[cuda] @ $url")  # a rebuilt archive keeps its name
     } finally {
         if ($zip) { Remove-Item -Force $zip -ErrorAction SilentlyContinue }
     }
@@ -151,7 +151,7 @@
 
     & (Join-Path $bin "deepinfer.exe") info
     Write-Host ""
-    Write-Host "deepinfer-sm86 is installed: $($commands -join ', ') ($bin)"
+    Write-Host "deepinfer-ecs is installed: $($commands -join ', ') ($bin)"
     Write-Host "  deepinfer-cli -hf coder                      chat in the terminal (the first run downloads 10 GB)"
     Write-Host "  deepinfer-cli -m model.gguf -p `"a question`"  one answer from a local GGUF"
     Write-Host "  deepinfer-server -hf coder                   page and API at http://127.0.0.1:8080/"

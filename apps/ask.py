@@ -1,4 +1,4 @@
-"""Small CLI client for the local DeepInfer-SM86 gateway."""
+"""Small CLI client for the local DeepInfer-ECS gateway."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def post_chat(server: str, prompt: str, max_tokens: int, temperature: float) -> 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Ask the local DeepInfer-SM86 model")
+    parser = argparse.ArgumentParser(description="Ask the local DeepInfer-ECS model")
     parser.add_argument("prompt", nargs="?", help="prompt text")
     parser.add_argument("--file", type=Path, help="read prompt from a text file")
     parser.add_argument("--server", default="http://127.0.0.1:18000")

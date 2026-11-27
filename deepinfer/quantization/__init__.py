@@ -1,4 +1,4 @@
-"""Quantized-checkpoint compatibility and conversion for DeepInfer-SM86."""
+"""Quantized-checkpoint compatibility and conversion for DeepInfer-ECS."""
 
 from deepinfer.quantization.convert import convert_checkpoint
 from deepinfer.quantization.formats import (

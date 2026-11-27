@@ -1,17 +1,35 @@
-DeepInfer-SM86
-==============
+DeepInfer-ECS
+=============
 
-This repository is an unofficial SM86 backend extension for the DeepInfer
-project. It is not an official DeepInfer release.
+Copyright (c) 2026 DeepInfer-ECS contributors
 
-Portions of the source, model layout, naming and test structure are derived
-from DeepInfer, which is distributed under the Apache License 2.0.
+Licensed under the Apache License, Version 2.0 together with the additional
+commercial-use terms in Section 10 of LICENSE (SPDX:
+LicenseRef-DeepInfer-ECS-1.0).  Non-commercial use is free of charge;
+commercial use requires a written commercial license, see
+COMMERCIAL-LICENSE.md.
 
-Original project:
-https://gitee.com/mirrors/DeepInfer
+Provenance
+----------
+This project is built on the model_executor / engine layering of DeepInfer,
+which is distributed under the Apache License 2.0:
 
-The extension adds SM86-oriented Qwen2/Qwen2.5 W4A16, W3A16, GQA decode,
-static KV-cache and CUDA Graph experiments. It does not claim to be a complete
-DeepInfer engine implementation.
+    https://gitee.com/mirrors/DeepInfer
 
-All derived code remains under the Apache License 2.0; see LICENSE.
+The ECS (Expert Coordination System) components - CPU/GPU tiered expert
+storage, streaming expert supply, the paged KV / continuous-batching engine
+core, the expert-transport worker pool and the long-context service - are
+original work of this project's contributors and are covered by Section 10.
+
+Third-party components are used under their own licenses and are not
+relicensed here: PyTorch (BSD-3-Clause), NumPy (BSD-3-Clause), Hugging Face
+transformers / accelerate / huggingface_hub (Apache-2.0), gguf (MIT),
+CuPy (Apache-2.0), oneDNN via PyTorch (Apache-2.0).  GGUF model weights are
+NOT part of this repository and remain under the license of their publishers
+(for example DeepSeek-V2-Lite under the DeepSeek Model License).
+
+Trademarks
+----------
+"NVIDIA", "CUDA" and "GeForce" are trademarks of NVIDIA Corporation.
+"DeepSeek" is a trademark of its owner.  This project is not affiliated with,
+endorsed by, or sponsored by any of them.

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DeepInfer-ECS Windows 安装包定义（WiX v5）
+
+  版本号不在此处硬编码：build-msi.ps1 从 launcher/main.go 的 appVersion 读出，
+  用 -d Version=x.y.z 传进来（单独手搓 wix build 时需自行加 -d Version=...）。
+
+  安装内容只有两样：Go 启动器 deepinfer-ecs.exe 与源码包 app.zip。
+  Python 解释器、PyTorch、CuPy 都不在 MSI 里——首次运行时由启动器在
+  %LOCALAPPDATA%\DeepInfer-ECS 建独立 venv 并联网安装，避免安装包膨胀到数 GB，
+  也避免动到用户已有的 Python 环境。
+
+  构建：powershell -ExecutionPolicy Bypass -File build-msi.ps1
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package Name="DeepInfer-ECS"
+           Manufacturer="DeepInfer-ECS contributors"
+           Version="$(var.Version)"
+           UpgradeCode="{920379CB-B1C2-4DB9-9240-6850582F1077}"
+           Scope="perMachine"
+           Language="2052"
+           InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 DeepInfer-ECS，请先在「应用和功能」中卸载后再安装此版本。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Launch Condition="VersionNT64" Message="DeepInfer-ECS 仅支持 64 位 Windows。" />
+    <Launch Condition="VersionNT &gt;= 603" Message="DeepInfer-ECS 需要 Windows 8.1 或更新的版本。" />
+
+    <Property Id="ARPPRODUCTICON" Value="DeepInferIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/umouyoumou-del/DeepInfer-ECS" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/umouyoumou-del/DeepInfer-ECS" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPCOMMENTS"
+              Value="个人、教学、学术研究与非商业用途免费；商业用途需取得书面授权（见安装目录 COMMERCIAL-LICENSE.md）。" />
+    <Icon Id="DeepInferIcon" SourceFile="$(sys.SOURCEFILEDIR)app.ico" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="DeepInfer-ECS" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="DeepInfer-ECS" />
+    </StandardDirectory>
+
+    <Feature Id="Complete"
+             Title="DeepInfer-ECS"
+             Description="ECS 推理协调层：启动器、源码包与许可文档"
+             Level="1"
+             ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentRef Id="LauncherExe" />
+      <ComponentRef Id="AppPayload" />
+      <ComponentRef Id="RootDocuments" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+
+  </Package>
+
+  <Fragment>
+
+    <!-- 启动器：唯一真正执行的二进制 -->
+    <Component Id="LauncherExe" Directory="INSTALLFOLDER" Guid="{6F1B0C2E-8A54-4C7D-9E31-2D5C7A4B9F10}">
+      <File Id="launcher_exe"
+            Source="$(sys.SOURCEFILEDIR)stage\deepinfer-ecs.exe"
+            KeyPath="yes"
+            Vital="yes" />
+      <Environment Id="DeepInferPath"
+                   Name="PATH"
+                   Value="[INSTALLFOLDER]"
+                   Part="last"
+                   Action="set"
+                   System="yes" />
+    </Component>
+
+    <!-- 源码包：首次运行时解到 %LOCALAPPDATA%\DeepInfer-ECS\src -->
+    <Component Id="AppPayload" Directory="INSTALLFOLDER" Guid="{A7D3E914-52B8-4F60-B0C7-8E1F3A6D2C45}">
+      <File Id="app_zip"
+            Source="$(sys.SOURCEFILEDIR)stage\app.zip"
+            KeyPath="yes"
+            Vital="yes" />
+    </Component>
+
+    <!-- 许可与说明放在安装目录，装完就能读到，不必去翻仓库 -->
+    <Component Id="RootDocuments" Directory="INSTALLFOLDER" Guid="{C4E82B60-1F37-4A85-9D2E-7B93F5C08A16}">
+      <File Id="readme_md" Source="$(sys.SOURCEFILEDIR)..\README.md" KeyPath="yes" />
+      <File Id="license_file" Source="$(sys.SOURCEFILEDIR)..\LICENSE" />
+      <File Id="notice_file" Source="$(sys.SOURCEFILEDIR)..\NOTICE" />
+      <File Id="commercial_license_md" Source="$(sys.SOURCEFILEDIR)..\COMMERCIAL-LICENSE.md" />
+    </Component>
+
+    <Component Id="StartMenuShortcuts" Directory="AppMenuFolder" Guid="{2B95D7A3-6C18-4E42-8F5B-0A4719C3DE88}">
+      <Shortcut Id="ServerShortcut"
+                Name="启动 DeepInfer-ECS 服务"
+                Description="起网页界面与 OpenAI 兼容 API（默认 http://127.0.0.1:8000）"
+                Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                Arguments="server"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="DeepInferIcon" />
+      <Shortcut Id="CliShortcut"
+                Name="终端对话"
+                Description="在命令行里直接和模型对话"
+                Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                Arguments="cli"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="DeepInferIcon" />
+      <Shortcut Id="BenchShortcut"
+                Name="测速"
+                Description="跑一遍 prefill / decode 基准"
+                Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                Arguments="bench"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="DeepInferIcon" />
+      <Shortcut Id="InfoShortcut"
+                Name="环境信息"
+                Description="打印 GPU、CUDA、PyTorch、CuPy 状态"
+                Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                Arguments="info"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="DeepInferIcon" />
+      <Shortcut Id="UninstallShortcut"
+                Name="卸载 DeepInfer-ECS"
+                Description="卸载程序（%LOCALAPPDATA% 下的环境需用 deepinfer-ecs clean 单独清理）"
+                Target="[System64Folder]msiexec.exe"
+                Arguments="/x [ProductCode]" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\DeepInfer-ECS\Installer"
+                     Name="StartMenu"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+      <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+    </Component>
+
+  </Fragment>
+</Wix>

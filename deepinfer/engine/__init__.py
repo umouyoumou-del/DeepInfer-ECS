@@ -17,6 +17,17 @@ from deepinfer.engine.memory_budget import (
     plan_kv_blocks,
 )
 from deepinfer.engine.metrics import EngineMetrics
+from deepinfer.engine.spec_sample import (
+    SeededRng,
+    TorchRng,
+    UniformRng,
+    acceptance_probability,
+    accepted_and_bonus,
+    filtered_probs,
+    residual_distribution,
+    sample_chain,
+    sample_chain_two_dist,
+)
 
 __all__ = [
     "BlockAllocator",
@@ -28,8 +39,17 @@ __all__ = [
     "PagedKVCacheManager",
     "PagedLayerKVCache",
     "PrefixCache",
+    "SeededRng",
+    "TorchRng",
+    "UniformRng",
+    "acceptance_probability",
+    "accepted_and_bonus",
+    "filtered_probs",
     "is_fp8_dtype",
     "paged_kv_block_bytes",
     "plan_kv_blocks",
+    "residual_distribution",
     "resolve_kv_cache_dtype",
+    "sample_chain",
+    "sample_chain_two_dist",
 ]

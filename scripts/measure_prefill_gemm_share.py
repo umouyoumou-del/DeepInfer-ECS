@@ -1,11 +1,11 @@
 import json, sys, time
 from pathlib import Path
 import torch
-sys.path.insert(0, r"D:\DeepInfer-SM86")
+sys.path.insert(0, r"D:\DeepInfer-ECS")
 from deepinfer.model_executor.models import qwen2 as Q, qwen2_w4a16 as W
 from deepinfer.hugging_face import qwen2_config as C
 
-MODEL = Path(r"D:\Qwen2.5-3B-DeepInfer-SM86\model")
+MODEL = Path(r"D:\Qwen2.5-3B-DeepInfer-ECS\model")
 h = json.loads((MODEL / "config.json").read_text(encoding="utf-8"))
 cfg = C.build_qwen2_model_config(h, MODEL / "config.json")
 print("loading dense on CPU...", flush=True)

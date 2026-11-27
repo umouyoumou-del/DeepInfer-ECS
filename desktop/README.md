@@ -3,7 +3,7 @@
 Start the gateway first:
 
 ```powershell
-cd D:\DeepInfer-SM86
+cd D:\DeepInfer-ECS
 python apps\server.py --max-cache 256 --port 18000
 ```
 
@@ -22,7 +22,7 @@ The result is written back to the clipboard.
 Use PowerToys Keyboard Manager (or AutoHotkey) to bind a shortcut to:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\DeepInfer-SM86\desktop\quick_ask.ps1 -Task 总结
+powershell -ExecutionPolicy Bypass -File D:\DeepInfer-ECS\desktop\quick_ask.ps1 -Task 总结
 ```
 
 Suggested shortcuts:

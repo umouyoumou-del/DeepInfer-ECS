@@ -1,6 +1,6 @@
 #!/bin/bash
 export PATH=/root/miniconda3/bin:$PATH
-cd /root/autodl-tmp/DeepInfer-SM86 || exit 1
+cd /root/autodl-tmp/DeepInfer-ECS || exit 1
 cat > /tmp/p.py <<'PY'
 import time, torch
 from deepinfer.moe.ptr_grouped_moe import fused_gate_up_gemm_ptr_grouped, fused_down_gemm_ptr_grouped

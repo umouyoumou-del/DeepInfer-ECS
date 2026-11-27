@@ -83,9 +83,9 @@ def plan(project: str, stdlib: str, target: int, tok) -> list[dict]:
 
     files, total = [], 0
     for relative in project_files(project):
-        text = file_text(f"DeepInfer-SM86/{relative}", read(os.path.join(project, relative)))
+        text = file_text(f"DeepInfer-ECS/{relative}", read(os.path.join(project, relative)))
         count = len(tok.encode(text, add_special_tokens=False))
-        files.append({"label": f"DeepInfer-SM86/{relative}", "path": os.path.join(project, relative), "tokens": count, "part": "project"})
+        files.append({"label": f"DeepInfer-ECS/{relative}", "path": os.path.join(project, relative), "tokens": count, "part": "project"})
         total += count
     for relative in stdlib_files(stdlib):
         text = file_text(f"python3.12/{relative}", read(os.path.join(stdlib, relative)))

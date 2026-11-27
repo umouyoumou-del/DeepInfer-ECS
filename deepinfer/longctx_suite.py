@@ -60,7 +60,10 @@ def line_start(pieces: list[str], depth: float, length: int) -> int:
 
 
 def header_ids(tok) -> list[int]:
-    return [tok.bos_token_id] + tok.encode("User: ", add_special_tokens=False)
+    # Some tokenizers (for example Qwen3.5) do not define a BOS token.
+    bos = getattr(tok, "bos_token_id", None)
+    prefix = [] if bos is None else [int(bos)]
+    return prefix + tok.encode("User: ", add_special_tokens=False)
 
 
 def document_hash(ids: list[int]) -> str:

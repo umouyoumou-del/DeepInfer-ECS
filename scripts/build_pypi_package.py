@@ -215,7 +215,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "DeepInfer-SM86 contributors" }]
+authors = [{ name = "DeepInfer-ECS contributors" }]
 keywords = ["deepseek", "moe", "gguf", "paged-attention", "cuda", "sm86"]
 classifiers = [
   "Development Status :: 3 - Alpha",

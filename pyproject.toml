@@ -3,14 +3,15 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "deepinfer-sm86"
+name = "deepinfer-ecs"
 dynamic = ["version"]
-description = "DeepSeek-V2-Lite GGUF models on one NVIDIA GPU, with contexts of millions of tokens: deepinfer-cli, deepinfer-server, deepinfer-bench"
+description = "ECS (Expert Coordination System): MoE inference on memory-constrained GPUs, with contexts of millions of tokens - deepinfer-cli, deepinfer-server, deepinfer-bench"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "DeepInfer-SM86 contributors" }]
+# Apache-2.0 plus an additional commercial-use restriction (see LICENSE section 10).
+license = "LicenseRef-DeepInfer-ECS-1.0"
+license-files = ["LICENSE", "NOTICE", "COMMERCIAL-LICENSE.md"]
+authors = [{ name = "DeepInfer-ECS contributors" }]
 keywords = ["deepseek", "moe", "gguf", "long-context", "mla", "cuda", "sm86"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -48,8 +49,8 @@ deepinfer-server = "deepinfer.cli.main:server_main"
 deepinfer-bench = "deepinfer.cli.main:bench_main"
 
 [project.urls]
-Homepage = "https://github.com/umouyoumou-del/DeepInfer-SM86"
-Documentation = "https://github.com/umouyoumou-del/DeepInfer-SM86/blob/main/docs/LONG_CONTEXT_1M.md"
+Homepage = "https://github.com/umouyoumou-del/DeepInfer-ECS"
+Documentation = "https://github.com/umouyoumou-del/DeepInfer-ECS/blob/main/docs/LONG_CONTEXT_1M.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "deepinfer.__version__" }

@@ -1,3 +1,18 @@
+DeepInfer-ECS License
+=====================
+
+Copyright (c) 2026 DeepInfer-ECS contributors
+
+This project is licensed under the Apache License, Version 2.0 (full text below),
+together with the additional terms in Section 10 at the very end of this file,
+which restrict commercial use. Non-commercial use is free of charge.
+
+本项目以 Apache License, Version 2.0 为基础，另附文末第 10 条「商用限制」。
+个人学习、教学、学术研究与非商业用途免费使用；商业用途须事先取得作者书面授权，
+详见 COMMERCIAL-LICENSE.md。
+
+--------------------------------------------------------------------------------
+
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -199,3 +214,87 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+================================================================================
+10. 附加条款：商用限制 / Additional Terms: Commercial Use Restriction
+================================================================================
+
+本第 10 条（"附加条款"）由本项目作者（下称"Licensor"）依据 Apache License 2.0
+第 4 条对其原创贡献附加。除本条外，本文件的其余部分与 Apache License, Version 2.0
+逐字一致。
+
+This Section 10 ("Additional Terms") is added by the copyright holder
+("Licensor") with respect to the Licensor's own contributions. Apart from this
+Section, the remainder of this file is the Apache License, Version 2.0, verbatim.
+
+10.1 适用范围 / Scope
+---------------------
+本条仅适用于 Licensor 拥有著作权的部分。凡源自上游 Apache-2.0 项目（见 NOTICE）
+的部分，仍完整适用 Apache License 2.0，不受本条限制。
+These Additional Terms apply only to the Licensor's own copyrightable
+contributions. Portions derived from upstream Apache-2.0 projects (see NOTICE)
+remain governed solely by the Apache License 2.0.
+
+10.2 免费许可（非商业用途）/ Free License for Non-Commercial Use
+----------------------------------------------------------------
+在遵守 Apache License 2.0 全部条款的前提下，Licensor 免费授予任何个人、教育机构、
+非营利研究组织在非商业目的下使用、复制、修改、分发本软件及其衍生作品的权利，
+无需申请、无需付费。
+Subject to compliance with the Apache License 2.0, the Licensor grants, free of
+charge and without application, a license to use, copy, modify and distribute
+this software and derivative works for non-commercial purposes.
+
+10.3 商业用途需授权 / Commercial Use Requires a License
+--------------------------------------------------------
+"商业用途"指以直接或间接获取经济利益为目的的使用，包括但不限于：
+  (a) 在营利性实体的生产经营、内部系统或对外交付物中使用本软件；
+  (b) 将本软件或其核心功能作为产品、服务向第三方提供，包括 SaaS、API 服务、
+      云端推理服务、软硬件一体机；
+  (c) 将本软件嵌入、捆绑或随附于任何商业产品中销售或分发；
+  (d) 以本软件为基础提供收费的技术支持、咨询、集成、定制开发或培训；
+  (e) 为上述任一目的而进行的、超过 30 日的内部部署。
+
+"Commercial Use" means any use aimed at, or resulting in, direct or indirect
+commercial advantage, including without limitation: (a) use in the production
+operations, internal systems or deliverables of a for-profit entity; (b)
+providing this software or its core functionality to third parties as a
+product or service, including SaaS, API services, hosted inference and
+appliances; (c) embedding, bundling or shipping this software with any
+commercial product; (d) paid support, consulting, integration, customization
+or training based on this software; (e) internal deployment for any of the
+above exceeding 30 days.
+
+任何商业用途均须事先取得 Licensor 的书面商业授权并支付相应授权费用。授权申请
+方式见 COMMERCIAL-LICENSE.md。
+Any Commercial Use requires a prior written commercial license from the
+Licensor and payment of the applicable fee. See COMMERCIAL-LICENSE.md.
+
+10.4 无需授权的情形 / Uses That Need No License
+-----------------------------------------------
+个人学习、学术研究、课堂教学、非营利组织内部使用、非商业开源项目集成，以及不超过
+30 日且不用于生产的商业可行性评估，均无需商业授权。
+Personal study, academic research, classroom teaching, internal use by
+non-profit organizations, integration into non-commercial open-source
+projects, and commercial feasibility evaluation not exceeding 30 days and not
+used in production require no commercial license.
+
+10.5 违约 / Termination on Breach
+----------------------------------
+未经授权实施商业用途的，其依据本协议取得的全部权利自动终止；Licensor 保留追究
+法律责任的权利。
+Any unauthorized Commercial Use automatically terminates all rights granted
+under this license, and the Licensor reserves all legal remedies.
+
+10.6 与 Apache License 2.0 的关系 / Relationship to Apache 2.0
+--------------------------------------------------------------
+除第 10 条外，本文件即 Apache License, Version 2.0。若第 10 条与 Apache License 2.0
+的条款存在冲突，就 Licensor 拥有著作权的部分以第 10 条为准；就第三方贡献的部分，
+以 Apache License 2.0 为准。
+Apart from Section 10, this file is the Apache License, Version 2.0. Where
+Section 10 conflicts with the Apache License 2.0, Section 10 prevails for the
+Licensor's contributions and the Apache License 2.0 prevails for third-party
+contributions.
+
+--------------------------------------------------------------------------------
+SPDX-License-Identifier: LicenseRef-DeepInfer-ECS-1.0
+================================================================================

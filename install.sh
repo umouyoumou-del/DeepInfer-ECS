@@ -1,7 +1,7 @@
 #!/bin/sh
-# DeepInfer-SM86 installer for Linux and WSL (an NVIDIA GPU with a CUDA 12 driver).
+# DeepInfer-ECS installer for Linux and WSL (an NVIDIA GPU with a CUDA 12 driver).
 #
-#   curl -fsSL https://raw.githubusercontent.com/umouyoumou-del/DeepInfer-SM86/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/umouyoumou-del/DeepInfer-ECS/main/install.sh | sh
 #
 # Puts the commands deepinfer, deepinfer-cli, deepinfer-server and deepinfer-bench in
 # ~/.local/bin, backed by a private Python environment in ~/.deepinfer; nothing else on the
@@ -17,7 +17,7 @@
 #   DEEPINFER_NO_MODIFY_PATH=1   leave ~/.bashrc and ~/.zshrc alone
 set -eu
 
-REPO="umouyoumou-del/DeepInfer-SM86"
+REPO="umouyoumou-del/DeepInfer-ECS"
 REF="${DEEPINFER_REF:-main}"
 HOME_DIR="${DEEPINFER_HOME:-$HOME/.deepinfer}"
 BIN_DIR="${DEEPINFER_BIN:-$HOME/.local/bin}"
@@ -106,15 +106,15 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 if [ -z "$SOURCE" ]; then
     say "downloading $REPO@$REF"
-    SOURCE="$TMP/DeepInfer-SM86.zip"
+    SOURCE="$TMP/DeepInfer-ECS.zip"
     download "https://github.com/$REPO/archive/$REF.zip" "$SOURCE"
 fi
 case "$SOURCE" in
     *://*) url="$SOURCE" ;;
     *) url=$("$VPY" -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' "$SOURCE") ;;
 esac
-say "installing deepinfer-sm86 and its dependencies"
-"$VPY" -m pip install --no-cache-dir "deepinfer-sm86[cuda] @ $url"  # no cache: a rebuilt archive keeps its name
+say "installing deepinfer-ecs and its dependencies"
+"$VPY" -m pip install --no-cache-dir "deepinfer-ecs[cuda] @ $url"  # no cache: a rebuilt archive keeps its name
 
 mkdir -p "$BIN_DIR"
 for name in $COMMANDS; do
@@ -124,7 +124,7 @@ case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *)
         if [ "${DEEPINFER_NO_MODIFY_PATH:-}" != 1 ]; then
-            line="export PATH=\"$BIN_DIR:\$PATH\"  # DeepInfer-SM86"
+            line="export PATH=\"$BIN_DIR:\$PATH\"  # DeepInfer-ECS"
             added=""
             for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
                 if [ -f "$rc" ]; then
@@ -141,7 +141,7 @@ esac
 "$BIN_DIR/deepinfer" info || true
 cat <<EOF
 
-deepinfer-sm86 is installed: $COMMANDS ($BIN_DIR)
+deepinfer-ecs is installed: $COMMANDS ($BIN_DIR)
   deepinfer-cli -hf coder                      chat in the terminal (the first run downloads 10 GB)
   deepinfer-cli -m model.gguf -p "a question"  one answer from a local GGUF
   deepinfer-server -hf coder                   page and API at http://127.0.0.1:8080/

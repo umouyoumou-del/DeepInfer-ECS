@@ -13,7 +13,7 @@ if (-not (Test-Path $targetPackage)) {
     throw "No deepinfer package found at $targetPackage"
 }
 
-Write-Host "Overlaying DeepInfer-SM86 into $target"
+Write-Host "Overlaying DeepInfer-ECS into $target"
 Copy-Item -Path (Join-Path $root "deepinfer\*") -Destination $targetPackage -Recurse -Force
 foreach ($name in @("tests", "scripts", "apps", "desktop")) {
     $source = Join-Path $root $name

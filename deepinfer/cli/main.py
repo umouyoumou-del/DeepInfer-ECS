@@ -44,10 +44,10 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="deepinfer", description="DeepInfer-SM86: DeepSeek-V2-Lite GGUF models with long contexts on one GPU",
+        prog="deepinfer", description="DeepInfer-ECS: DeepSeek-V2-Lite GGUF models with long contexts on one GPU",
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__,
     )
-    parser.add_argument("--version", action="version", version=f"deepinfer-sm86 {version()}")
+    parser.add_argument("--version", action="version", version=f"deepinfer-ecs {version()}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     for name, (module, summary, aliases) in COMMANDS.items():
         command = sub.add_parser(name, aliases=list(aliases), help=summary, description=module.__doc__.splitlines()[0])
@@ -75,7 +75,7 @@ def _info(_args) -> None:
 
     from deepinfer.cli.models import cache_dir
 
-    print(f"deepinfer-sm86 {version()}")
+    print(f"deepinfer-ecs {version()}")
     print(f"python {platform.python_version()} on {platform.system()} {platform.machine()}")
     try:
         import torch

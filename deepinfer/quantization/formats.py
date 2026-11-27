@@ -96,7 +96,7 @@ def detect_source_format(path: str | Path) -> SourceFormatInfo:
     manifest_format = str(manifest.get("format", ""))
     if manifest_format.startswith("deepinfer_w4a16"):
         raise UnsupportedQuantFormatError(
-            "the source is already a DeepInfer-SM86 W4A16 checkpoint"
+            "the source is already a DeepInfer-ECS W4A16 checkpoint"
         )
 
     config = _read_json(root / "config.json")

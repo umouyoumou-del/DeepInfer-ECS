@@ -21,7 +21,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Convert a GPTQ/AWQ directory or single-file GGUF checkpoint into "
-            "the DeepInfer-SM86 layered W4A16 format."
+            "the DeepInfer-ECS layered W4A16 format."
         )
     )
     parser.add_argument("--source", type=Path, required=True)
