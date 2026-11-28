@@ -1,0 +1,14 @@
+/root/di_work/src/deepinfer/qwen35/fast.py:263: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:208.)
+  self._stage[: nr * rb].copy_(torch.from_numpy(np.ascontiguousarray(raw[r0 * rb:(r0 + nr) * rb])))
+step (eager, B=64): 201.3 ms; sum of kernels 200.5 ms
+  bgemm5_q12           100.36 ms   112 launches   49.9%
+  bgdn_step             46.53 ms    24 launches   23.1%
+  bgemm6_q14            40.90 ms    33 launches   20.3%
+  bgemm_reduce           4.64 ms    96 launches    2.3%
+  to_xp2                 4.45 ms   129 launches    2.2%
+  battn_decode           1.61 ms     8 launches    0.8%
+  argmax_rows            0.89 ms     1 launches    0.4%
+  battn_combine          0.54 ms     8 launches    0.3%
+  battn_prep             0.45 ms     8 launches    0.2%
+  embed_q4k              0.09 ms     1 launches    0.0%
+  badvance               0.01 ms     1 launches    0.0%

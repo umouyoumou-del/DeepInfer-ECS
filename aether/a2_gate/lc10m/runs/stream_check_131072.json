@@ -1,0 +1,42 @@
+{
+ "tokens": 131072,
+ "split": 49152,
+ "encode_window": 16384,
+ "reference_seconds": 242.9,
+ "reference_block_seconds": [
+  19.7,
+  30.68,
+  31.02,
+  31.02,
+  31.03,
+  31.03,
+  34.19,
+  34.2
+ ],
+ "stream_seconds": 297.2,
+ "stream_block_seconds": [
+  22.39,
+  36.63,
+  38.93,
+  42.54,
+  38.9,
+  38.89,
+  39.39,
+  39.38
+ ],
+ "resumed_at": 49152,
+ "write_seconds": 0.5,
+ "writer_wait_seconds": 0.0,
+ "ring_gib": 1.08,
+ "disk_reads": 0,
+ "kv_identical": true,
+ "kv_mismatched": [],
+ "logits_identical": true,
+ "logits_sha": [
+  "80cff8f194c864a7",
+  "80cff8f194c864a7"
+ ],
+ "extents_identical": true,
+ "tokens_identical": true,
+ "kv_sha_layer0_latent": "d27aeca7ba74c2e4"
+}

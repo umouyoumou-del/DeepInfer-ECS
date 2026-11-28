@@ -1,0 +1,181 @@
+{
+ "gguf": "Nyx-RP-9B-Instruct-2608-v1.Q4_K_M.gguf",
+ "steps": 256,
+ "runs": [
+  {
+   "batch": 64,
+   "steps": 256,
+   "prefill_s": 17.237,
+   "decode_s": 48.981,
+   "decode_tokens": 16384,
+   "decode_tok_s": 334.5,
+   "step_ms": 191.33,
+   "gpu_decode": {
+    "samples": 91,
+    "sm_mhz_min": 997.0,
+    "sm_mhz_mean": 997,
+    "temp_c_max": 71.0,
+    "power_w_mean": 34.8,
+    "util_pct_mean": 100
+   },
+   "gpu_all": {
+    "samples": 124,
+    "sm_mhz_min": 997.0,
+    "sm_mhz_mean": 997,
+    "temp_c_max": 71.0,
+    "power_w_mean": 35.5,
+    "util_pct_mean": 99
+   },
+   "vram_state_gib": 3.95,
+   "vram_free_gib": 1.0,
+   "prompt_tokens": [
+    23,
+    23,
+    22,
+    22,
+    23,
+    22,
+    25,
+    25,
+    23,
+    22,
+    22,
+    23,
+    22,
+    24,
+    22,
+    22,
+    23,
+    22,
+    23,
+    22,
+    23,
+    23,
+    23,
+    22,
+    22,
+    23,
+    22,
+    21,
+    23,
+    21,
+    22,
+    22,
+    22,
+    22,
+    21,
+    21,
+    22,
+    21,
+    24,
+    24,
+    22,
+    21,
+    21,
+    22,
+    21,
+    23,
+    21,
+    21,
+    22,
+    21,
+    22,
+    21,
+    22,
+    22,
+    22,
+    21,
+    21,
+    22,
+    21,
+    20,
+    22,
+    20,
+    21,
+    21
+   ],
+   "checks": [
+    {
+     "seq": 0,
+     "compared": 257,
+     "first_diff": 236,
+     "margin": 0.0181,
+     "tokens": [
+      274,
+      62082
+     ]
+    },
+    {
+     "seq": 1,
+     "compared": 257,
+     "first_diff": 235,
+     "margin": 0.0981,
+     "tokens": [
+      79061,
+      1865
+     ]
+    },
+    {
+     "seq": 2,
+     "compared": 257,
+     "first_diff": 48,
+     "margin": 0.0163,
+     "tokens": [
+      357,
+      471
+     ]
+    },
+    {
+     "seq": 3,
+     "compared": 257,
+     "first_diff": 202,
+     "margin": 0.0617,
+     "tokens": [
+      264,
+      1040
+     ]
+    },
+    {
+     "seq": 4,
+     "compared": 257,
+     "first_diff": 21,
+     "margin": 0.025,
+     "tokens": [
+      40354,
+      25611
+     ]
+    },
+    {
+     "seq": 5,
+     "compared": 257,
+     "first_diff": 25,
+     "margin": 0.0083,
+     "tokens": [
+      3074,
+      1007
+     ]
+    },
+    {
+     "seq": 6,
+     "compared": 257,
+     "first_diff": 2,
+     "margin": 0.027,
+     "tokens": [
+      13540,
+      6165
+     ]
+    },
+    {
+     "seq": 7,
+     "compared": 257,
+     "first_diff": 13,
+     "margin": 0.0713,
+     "tokens": [
+      6552,
+      2330
+     ]
+    }
+   ]
+  }
+ ]
+}

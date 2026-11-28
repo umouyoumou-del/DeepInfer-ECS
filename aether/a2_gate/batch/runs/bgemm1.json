@@ -1,0 +1,2501 @@
+{
+ "gpu": "NVIDIA A2",
+ "checks": [
+  {
+   "qtype": 12,
+   "T": 1,
+   "max_rel_err": 2.533416136429878e-06,
+   "accumulate_err": 2.533416136429878e-06
+  },
+  {
+   "qtype": 12,
+   "T": 7,
+   "max_rel_err": 3.0665864869661164e-06,
+   "accumulate_err": 3.0665864869661164e-06
+  },
+  {
+   "qtype": 12,
+   "T": 48,
+   "max_rel_err": 2.0595120986399706e-06,
+   "accumulate_err": 2.0595120986399706e-06
+  },
+  {
+   "qtype": 12,
+   "T": 64,
+   "max_rel_err": 2.6614823127601994e-06,
+   "accumulate_err": 2.6614823127601994e-06
+  },
+  {
+   "qtype": 14,
+   "T": 1,
+   "max_rel_err": 1.973077587535954e-06,
+   "accumulate_err": 1.973077587535954e-06
+  },
+  {
+   "qtype": 14,
+   "T": 7,
+   "max_rel_err": 1.9440169580775546e-06,
+   "accumulate_err": 1.9440169580775546e-06
+  },
+  {
+   "qtype": 14,
+   "T": 48,
+   "max_rel_err": 2.5942520096577937e-06,
+   "accumulate_err": 2.5942520096577937e-06
+  },
+  {
+   "qtype": 14,
+   "T": 64,
+   "max_rel_err": 2.6468062515050406e-06,
+   "accumulate_err": 2.6468062515050406e-06
+  }
+ ],
+ "times": [
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.658,
+   "GBps": 17.6,
+   "TFLOPS": 0.97
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.12,
+   "GBps": 13.7,
+   "TFLOPS": 0.76
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.942,
+   "GBps": 15.0,
+   "TFLOPS": 0.83
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 29.309,
+   "GBps": 1.0,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.152,
+   "GBps": 13.5,
+   "TFLOPS": 0.75
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 2.567,
+   "GBps": 11.3,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.133,
+   "GBps": 13.6,
+   "TFLOPS": 0.75
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.798,
+   "GBps": 16.2,
+   "TFLOPS": 0.9
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.273,
+   "GBps": 12.8,
+   "TFLOPS": 0.71
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.362,
+   "GBps": 12.3,
+   "TFLOPS": 0.68
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 32.811,
+   "GBps": 0.9,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.54,
+   "GBps": 11.5,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.024,
+   "GBps": 9.6,
+   "TFLOPS": 0.53
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.512,
+   "GBps": 11.6,
+   "TFLOPS": 0.64
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.126,
+   "GBps": 17.2,
+   "TFLOPS": 0.95
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 1.425,
+   "GBps": 13.6,
+   "TFLOPS": 0.75
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.402,
+   "GBps": 13.8,
+   "TFLOPS": 0.77
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 20.208,
+   "GBps": 1.0,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.533,
+   "GBps": 12.7,
+   "TFLOPS": 0.7
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.826,
+   "GBps": 10.6,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.707,
+   "GBps": 11.4,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.661,
+   "GBps": 14.7,
+   "TFLOPS": 0.81
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.821,
+   "GBps": 11.8,
+   "TFLOPS": 0.65
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.856,
+   "GBps": 11.3,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 11.035,
+   "GBps": 0.9,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.914,
+   "GBps": 10.6,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.086,
+   "GBps": 8.9,
+   "TFLOPS": 0.49
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.909,
+   "GBps": 10.7,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.66,
+   "GBps": 14.7,
+   "TFLOPS": 0.81
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.823,
+   "GBps": 11.8,
+   "TFLOPS": 0.65
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.85,
+   "GBps": 11.4,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 11.056,
+   "GBps": 0.9,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.932,
+   "GBps": 10.4,
+   "TFLOPS": 0.58
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.163,
+   "GBps": 8.3,
+   "TFLOPS": 0.46
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.975,
+   "GBps": 9.9,
+   "TFLOPS": 0.55
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.184,
+   "GBps": 16.4,
+   "TFLOPS": 0.91
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 1.481,
+   "GBps": 13.1,
+   "TFLOPS": 0.72
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.459,
+   "GBps": 13.3,
+   "TFLOPS": 0.74
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 20.351,
+   "GBps": 1.0,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.535,
+   "GBps": 12.6,
+   "TFLOPS": 0.7
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.823,
+   "GBps": 10.6,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.716,
+   "GBps": 11.3,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.263,
+   "GBps": 9.2,
+   "TFLOPS": 0.51
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.295,
+   "GBps": 8.2,
+   "TFLOPS": 0.45
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.335,
+   "GBps": 7.2,
+   "TFLOPS": 0.4
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.762,
+   "GBps": 0.9,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.275,
+   "GBps": 8.8,
+   "TFLOPS": 0.49
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 0.322,
+   "GBps": 7.5,
+   "TFLOPS": 0.42
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.48,
+   "GBps": 5.1,
+   "TFLOPS": 0.28
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.649,
+   "GBps": 15.0,
+   "TFLOPS": 0.83
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.818,
+   "GBps": 11.9,
+   "TFLOPS": 0.66
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.842,
+   "GBps": 11.5,
+   "TFLOPS": 0.64
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 10.995,
+   "GBps": 0.9,
+   "TFLOPS": 0.05
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.914,
+   "GBps": 10.6,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.082,
+   "GBps": 9.0,
+   "TFLOPS": 0.5
+  },
+  {
+   "matrix": "attn_output",
+   "T": 16,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.91,
+   "GBps": 10.7,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 28.014,
+   "GBps": 29.8,
+   "TFLOPS": 1.16
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 30.145,
+   "GBps": 27.7,
+   "TFLOPS": 1.08
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 107.941,
+   "GBps": 7.7,
+   "TFLOPS": 0.3
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 106.532,
+   "GBps": 7.8,
+   "TFLOPS": 0.31
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 36.093,
+   "GBps": 23.1,
+   "TFLOPS": 0.9
+  },
+  {
+   "matrix": "output(head)",
+   "T": 16,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 36.683,
+   "GBps": 22.7,
+   "TFLOPS": 0.89
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.121,
+   "GBps": 13.7,
+   "TFLOPS": 1.52
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.358,
+   "GBps": 12.3,
+   "TFLOPS": 1.37
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.313,
+   "GBps": 12.6,
+   "TFLOPS": 1.39
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 33.254,
+   "GBps": 0.9,
+   "TFLOPS": 0.1
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.341,
+   "GBps": 12.4,
+   "TFLOPS": 1.38
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 2.755,
+   "GBps": 10.6,
+   "TFLOPS": 1.17
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.553,
+   "GBps": 11.4,
+   "TFLOPS": 1.26
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.341,
+   "GBps": 12.4,
+   "TFLOPS": 1.38
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.51,
+   "GBps": 11.6,
+   "TFLOPS": 1.28
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.786,
+   "GBps": 10.4,
+   "TFLOPS": 1.16
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 37.366,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.757,
+   "GBps": 10.6,
+   "TFLOPS": 1.17
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.249,
+   "GBps": 9.0,
+   "TFLOPS": 0.99
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 3.0,
+   "GBps": 9.7,
+   "TFLOPS": 1.07
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.439,
+   "GBps": 13.5,
+   "TFLOPS": 1.49
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 1.578,
+   "GBps": 12.3,
+   "TFLOPS": 1.36
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.665,
+   "GBps": 11.6,
+   "TFLOPS": 1.29
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 22.831,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.662,
+   "GBps": 11.7,
+   "TFLOPS": 1.29
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.963,
+   "GBps": 9.9,
+   "TFLOPS": 1.09
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.026,
+   "GBps": 9.6,
+   "TFLOPS": 1.06
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.836,
+   "GBps": 11.6,
+   "TFLOPS": 1.28
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.91,
+   "GBps": 10.7,
+   "TFLOPS": 1.18
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.0,
+   "GBps": 9.7,
+   "TFLOPS": 1.07
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 12.553,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.995,
+   "GBps": 9.7,
+   "TFLOPS": 1.08
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.163,
+   "GBps": 8.3,
+   "TFLOPS": 0.92
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.073,
+   "GBps": 9.0,
+   "TFLOPS": 1.0
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.842,
+   "GBps": 11.5,
+   "TFLOPS": 1.28
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.909,
+   "GBps": 10.7,
+   "TFLOPS": 1.18
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.996,
+   "GBps": 9.7,
+   "TFLOPS": 1.08
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 12.531,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.002,
+   "GBps": 9.7,
+   "TFLOPS": 1.07
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.163,
+   "GBps": 8.3,
+   "TFLOPS": 0.92
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.073,
+   "GBps": 9.0,
+   "TFLOPS": 1.0
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.444,
+   "GBps": 13.4,
+   "TFLOPS": 1.49
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 1.58,
+   "GBps": 12.3,
+   "TFLOPS": 1.36
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.659,
+   "GBps": 11.7,
+   "TFLOPS": 1.29
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 22.865,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.661,
+   "GBps": 11.7,
+   "TFLOPS": 1.29
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.956,
+   "GBps": 9.9,
+   "TFLOPS": 1.1
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.008,
+   "GBps": 9.7,
+   "TFLOPS": 1.07
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.291,
+   "GBps": 8.3,
+   "TFLOPS": 0.92
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.325,
+   "GBps": 7.4,
+   "TFLOPS": 0.82
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.388,
+   "GBps": 6.2,
+   "TFLOPS": 0.69
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 3.109,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.301,
+   "GBps": 8.1,
+   "TFLOPS": 0.89
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 0.344,
+   "GBps": 7.0,
+   "TFLOPS": 0.78
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.528,
+   "GBps": 4.6,
+   "TFLOPS": 0.51
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.839,
+   "GBps": 11.6,
+   "TFLOPS": 1.28
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.891,
+   "GBps": 10.9,
+   "TFLOPS": 1.2
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.999,
+   "GBps": 9.7,
+   "TFLOPS": 1.07
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 12.549,
+   "GBps": 0.8,
+   "TFLOPS": 0.09
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.997,
+   "GBps": 9.7,
+   "TFLOPS": 1.08
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.161,
+   "GBps": 8.4,
+   "TFLOPS": 0.92
+  },
+  {
+   "matrix": "attn_output",
+   "T": 32,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.074,
+   "GBps": 9.0,
+   "TFLOPS": 1.0
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 33.833,
+   "GBps": 24.7,
+   "TFLOPS": 1.92
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 47.873,
+   "GBps": 17.4,
+   "TFLOPS": 1.36
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 118.634,
+   "GBps": 7.0,
+   "TFLOPS": 0.55
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 119.257,
+   "GBps": 7.0,
+   "TFLOPS": 0.55
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 42.7,
+   "GBps": 19.5,
+   "TFLOPS": 1.52
+  },
+  {
+   "matrix": "output(head)",
+   "T": 32,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 41.297,
+   "GBps": 20.2,
+   "TFLOPS": 1.58
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.436,
+   "GBps": 11.9,
+   "TFLOPS": 1.98
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 6.121,
+   "GBps": 4.8,
+   "TFLOPS": 0.79
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 4.359,
+   "GBps": 6.7,
+   "TFLOPS": 1.11
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 38.231,
+   "GBps": 0.8,
+   "TFLOPS": 0.13
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.759,
+   "GBps": 10.5,
+   "TFLOPS": 1.75
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 4.583,
+   "GBps": 6.3,
+   "TFLOPS": 1.05
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 5.721,
+   "GBps": 5.1,
+   "TFLOPS": 0.84
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.638,
+   "GBps": 11.0,
+   "TFLOPS": 1.83
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 6.296,
+   "GBps": 4.6,
+   "TFLOPS": 0.77
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 4.941,
+   "GBps": 5.9,
+   "TFLOPS": 0.98
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 42.426,
+   "GBps": 0.7,
+   "TFLOPS": 0.11
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 3.244,
+   "GBps": 9.0,
+   "TFLOPS": 1.49
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 5.298,
+   "GBps": 5.5,
+   "TFLOPS": 0.91
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 6.556,
+   "GBps": 4.4,
+   "TFLOPS": 0.74
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.632,
+   "GBps": 11.9,
+   "TFLOPS": 1.97
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 4.028,
+   "GBps": 4.8,
+   "TFLOPS": 0.8
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 3.085,
+   "GBps": 6.3,
+   "TFLOPS": 1.04
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 25.954,
+   "GBps": 0.7,
+   "TFLOPS": 0.12
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.956,
+   "GBps": 9.9,
+   "TFLOPS": 1.65
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.184,
+   "GBps": 6.1,
+   "TFLOPS": 1.01
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 4.34,
+   "GBps": 4.5,
+   "TFLOPS": 0.74
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.932,
+   "GBps": 10.4,
+   "TFLOPS": 1.73
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.195,
+   "GBps": 4.4,
+   "TFLOPS": 0.73
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.721,
+   "GBps": 5.6,
+   "TFLOPS": 0.94
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.244,
+   "GBps": 0.7,
+   "TFLOPS": 0.11
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.156,
+   "GBps": 8.4,
+   "TFLOPS": 1.39
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.845,
+   "GBps": 5.3,
+   "TFLOPS": 0.87
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.25,
+   "GBps": 4.3,
+   "TFLOPS": 0.72
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.943,
+   "GBps": 10.3,
+   "TFLOPS": 1.71
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.197,
+   "GBps": 4.4,
+   "TFLOPS": 0.73
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.727,
+   "GBps": 5.6,
+   "TFLOPS": 0.93
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.272,
+   "GBps": 0.7,
+   "TFLOPS": 0.11
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.157,
+   "GBps": 8.4,
+   "TFLOPS": 1.39
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.846,
+   "GBps": 5.3,
+   "TFLOPS": 0.87
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.255,
+   "GBps": 4.3,
+   "TFLOPS": 0.71
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.628,
+   "GBps": 11.9,
+   "TFLOPS": 1.98
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 4.029,
+   "GBps": 4.8,
+   "TFLOPS": 0.8
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 3.08,
+   "GBps": 6.3,
+   "TFLOPS": 1.05
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 26.079,
+   "GBps": 0.7,
+   "TFLOPS": 0.12
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.953,
+   "GBps": 9.9,
+   "TFLOPS": 1.65
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.193,
+   "GBps": 6.1,
+   "TFLOPS": 1.01
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 4.362,
+   "GBps": 4.4,
+   "TFLOPS": 0.74
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.327,
+   "GBps": 7.4,
+   "TFLOPS": 1.23
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.68,
+   "GBps": 3.6,
+   "TFLOPS": 0.59
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.639,
+   "GBps": 3.8,
+   "TFLOPS": 0.63
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 3.587,
+   "GBps": 0.7,
+   "TFLOPS": 0.11
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.349,
+   "GBps": 6.9,
+   "TFLOPS": 1.15
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 0.526,
+   "GBps": 4.6,
+   "TFLOPS": 0.77
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.933,
+   "GBps": 2.6,
+   "TFLOPS": 0.43
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.946,
+   "GBps": 10.2,
+   "TFLOPS": 1.7
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.196,
+   "GBps": 4.4,
+   "TFLOPS": 0.73
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.73,
+   "GBps": 5.6,
+   "TFLOPS": 0.93
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.236,
+   "GBps": 0.7,
+   "TFLOPS": 0.11
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.159,
+   "GBps": 8.4,
+   "TFLOPS": 1.39
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.842,
+   "GBps": 5.3,
+   "TFLOPS": 0.87
+  },
+  {
+   "matrix": "attn_output",
+   "T": 48,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.242,
+   "GBps": 4.3,
+   "TFLOPS": 0.72
+  },
+  {
+   "matrix": "output(head)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 51.238,
+   "GBps": 16.3,
+   "TFLOPS": 1.91
+  },
+  {
+   "matrix": "output(head)",
+   "T": 48,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 116.36,
+   "GBps": 7.2,
+   "TFLOPS": 0.84
+  },
+  {
+   "matrix": "output(head)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 143.118,
+   "GBps": 5.8,
+   "TFLOPS": 0.68
+  },
+  {
+   "matrix": "output(head)",
+   "T": 48,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 51.201,
+   "GBps": 16.3,
+   "TFLOPS": 1.91
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.474,
+   "GBps": 11.8,
+   "TFLOPS": 2.6
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 6.413,
+   "GBps": 4.5,
+   "TFLOPS": 1.0
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 4.382,
+   "GBps": 6.6,
+   "TFLOPS": 1.47
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 38.1,
+   "GBps": 0.8,
+   "TFLOPS": 0.17
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.748,
+   "GBps": 10.6,
+   "TFLOPS": 2.34
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 4.651,
+   "GBps": 6.3,
+   "TFLOPS": 1.39
+  },
+  {
+   "matrix": "ffn_gate+up",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 5.756,
+   "GBps": 5.1,
+   "TFLOPS": 1.12
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 2.677,
+   "GBps": 10.9,
+   "TFLOPS": 2.41
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 6.564,
+   "GBps": 4.4,
+   "TFLOPS": 0.98
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 4.999,
+   "GBps": 5.8,
+   "TFLOPS": 1.29
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 42.369,
+   "GBps": 0.7,
+   "TFLOPS": 0.15
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 3.237,
+   "GBps": 9.0,
+   "TFLOPS": 1.99
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 5.366,
+   "GBps": 5.4,
+   "TFLOPS": 1.2
+  },
+  {
+   "matrix": "ffn_down",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 6.61,
+   "GBps": 4.4,
+   "TFLOPS": 0.97
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.657,
+   "GBps": 11.7,
+   "TFLOPS": 2.59
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 4.216,
+   "GBps": 4.6,
+   "TFLOPS": 1.02
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 3.126,
+   "GBps": 6.2,
+   "TFLOPS": 1.37
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 26.114,
+   "GBps": 0.7,
+   "TFLOPS": 0.16
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.952,
+   "GBps": 9.9,
+   "TFLOPS": 2.2
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.276,
+   "GBps": 5.9,
+   "TFLOPS": 1.31
+  },
+  {
+   "matrix": "attn_qkv(gdn)",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 4.35,
+   "GBps": 4.5,
+   "TFLOPS": 0.99
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.96,
+   "GBps": 10.1,
+   "TFLOPS": 2.24
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.29,
+   "GBps": 4.2,
+   "TFLOPS": 0.94
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.75,
+   "GBps": 5.5,
+   "TFLOPS": 1.23
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.328,
+   "GBps": 0.7,
+   "TFLOPS": 0.15
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.157,
+   "GBps": 8.4,
+   "TFLOPS": 1.86
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.866,
+   "GBps": 5.2,
+   "TFLOPS": 1.15
+  },
+  {
+   "matrix": "attn_gate(gdn)",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.265,
+   "GBps": 4.3,
+   "TFLOPS": 0.95
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.961,
+   "GBps": 10.1,
+   "TFLOPS": 2.24
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.294,
+   "GBps": 4.2,
+   "TFLOPS": 0.94
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.747,
+   "GBps": 5.6,
+   "TFLOPS": 1.23
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.206,
+   "GBps": 0.7,
+   "TFLOPS": 0.15
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.156,
+   "GBps": 8.4,
+   "TFLOPS": 1.86
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.871,
+   "GBps": 5.2,
+   "TFLOPS": 1.15
+  },
+  {
+   "matrix": "ssm_out",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.272,
+   "GBps": 4.3,
+   "TFLOPS": 0.95
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.656,
+   "GBps": 11.7,
+   "TFLOPS": 2.59
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 4.233,
+   "GBps": 4.6,
+   "TFLOPS": 1.01
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 3.121,
+   "GBps": 6.2,
+   "TFLOPS": 1.38
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 25.91,
+   "GBps": 0.7,
+   "TFLOPS": 0.17
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.952,
+   "GBps": 9.9,
+   "TFLOPS": 2.2
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 3.244,
+   "GBps": 6.0,
+   "TFLOPS": 1.32
+  },
+  {
+   "matrix": "attn_q(full)",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 4.345,
+   "GBps": 4.5,
+   "TFLOPS": 0.99
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.332,
+   "GBps": 7.3,
+   "TFLOPS": 1.61
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 0.71,
+   "GBps": 3.4,
+   "TFLOPS": 0.76
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.639,
+   "GBps": 3.8,
+   "TFLOPS": 0.84
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 3.594,
+   "GBps": 0.7,
+   "TFLOPS": 0.15
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.344,
+   "GBps": 7.1,
+   "TFLOPS": 1.56
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 0.534,
+   "GBps": 4.5,
+   "TFLOPS": 1.01
+  },
+  {
+   "matrix": "attn_kv(full)",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 0.935,
+   "GBps": 2.6,
+   "TFLOPS": 0.57
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 0.958,
+   "GBps": 10.1,
+   "TFLOPS": 2.24
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 2.293,
+   "GBps": 4.2,
+   "TFLOPS": 0.94
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 1.742,
+   "GBps": 5.6,
+   "TFLOPS": 1.23
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 2,
+   "ms": 14.183,
+   "GBps": 0.7,
+   "TFLOPS": 0.15
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 1.161,
+   "GBps": 8.4,
+   "TFLOPS": 1.85
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 2,
+   "ms": 1.866,
+   "GBps": 5.2,
+   "TFLOPS": 1.15
+  },
+  {
+   "matrix": "attn_output",
+   "T": 64,
+   "block_n": 256,
+   "warps": 8,
+   "stages": 1,
+   "ms": 2.265,
+   "GBps": 4.3,
+   "TFLOPS": 0.95
+  },
+  {
+   "matrix": "output(head)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 1,
+   "ms": 52.374,
+   "GBps": 15.9,
+   "TFLOPS": 2.49
+  },
+  {
+   "matrix": "output(head)",
+   "T": 64,
+   "block_n": 64,
+   "warps": 4,
+   "stages": 2,
+   "ms": 122.399,
+   "GBps": 6.8,
+   "TFLOPS": 1.06
+  },
+  {
+   "matrix": "output(head)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 4,
+   "stages": 1,
+   "ms": 144.321,
+   "GBps": 5.8,
+   "TFLOPS": 0.9
+  },
+  {
+   "matrix": "output(head)",
+   "T": 64,
+   "block_n": 128,
+   "warps": 8,
+   "stages": 1,
+   "ms": 53.074,
+   "GBps": 15.7,
+   "TFLOPS": 2.45
+  }
+ ],
+ "step_ms": {
+  "16": 269.3,
+  "32": 342.2,
+  "48": 401.5,
+  "64": 408.5
+ }
+}

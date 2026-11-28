@@ -1,0 +1,2 @@
+write 4 GiB O_DIRECT 64M: 125.8 s = 34 MB/s
+read  4 GiB O_DIRECT 64M x1: 127.1 s = 34 MB/s

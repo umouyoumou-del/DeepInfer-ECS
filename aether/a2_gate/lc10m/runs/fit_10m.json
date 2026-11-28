@@ -1,0 +1,21 @@
+{
+ "slots": 10002048,
+ "free_vram_gib": 8.16,
+ "gpu_slots": 4551165,
+ "host_slots": 5450883,
+ "lbm_gib": 2.78,
+ "rss_before_gib": 2.61,
+ "fill_seconds": 3.6,
+ "rss_staged_gib": 5.87,
+ "locate_17_seconds_per_layer": 5.17,
+ "locate_17_tflops": 1.14,
+ "mass_finite_17": true,
+ "locate_298_seconds_per_layer": 27.48,
+ "locate_298_tflops": 3.78,
+ "mass_finite_298": true,
+ "peak_extra_vram_gib": 3.67,
+ "peak_vram_gib": 8.68,
+ "vram_free_at_end_gib": 1.36,
+ "rss_end_gib": 6.21,
+ "mem_available_gib": 13.19
+}

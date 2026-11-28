@@ -1,0 +1,23 @@
+DeepseekV2ForCausalLM has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+gpu cache enabled: False fused: True
+layer 1: load_experts 16: 38 ms (2.69 GB/s); quant ['Q4_K', 'Q4_K', 'Q8_0']
+  raw read+H2D of 64 experts (385 MiB): 172 ms (2.35 GB/s)
+  dequantized group 16..31 identical to load_experts: True
+  layer.mlp, 1 token(s): 12 ms
+  layer.mlp, 17 token(s): 75 ms
+layer 13: load_experts 16: 33 ms (2.53 GB/s); quant ['Q4_K', 'Q4_K', 'Q5_0']
+  raw read+H2D of 64 experts (319 MiB): 154 ms (2.17 GB/s)
+  dequantized group 16..31 identical to load_experts: True
+  layer.mlp, 1 token(s): 11 ms
+  layer.mlp, 17 token(s): 74 ms
+layer 26: load_experts 16: 36 ms (2.78 GB/s); quant ['Q4_K', 'Q4_K', 'Q8_0']
+  raw read+H2D of 64 experts (385 MiB): 187 ms (2.16 GB/s)
+  dequantized group 16..31 identical to load_experts: True
+  layer.mlp, 1 token(s): 12 ms
+  layer.mlp, 17 token(s): 82 ms
+layer 1: moe_prefill x8 on 16K tokens, 1 distinct output checksum(s) (deterministic) in 4 s
+layer 13: moe_prefill x8 on 16K tokens, 1 distinct output checksum(s) (deterministic) in 4 s
+layer 26: moe_prefill x8 on 16K tokens, 1 distinct output checksum(s) (deterministic) in 4 s

@@ -1,0 +1,41 @@
+--- deepinfer/moe/deepseek_v2_runtime.py	2026-11-05 18:17:41.000000000 -0800
++++ deepinfer/moe/deepseek_v2_runtime.py	2026-11-27 23:18:00.195714317 -0800
+@@ -1151,6 +1151,7 @@
+         down_ready = None
+         if use_cuda:
+             started = time.perf_counter()
++            slot_events = None
+             compute_stream = torch.cuda.current_stream()
+             _streams = self._stage_streams() if self._overlap_down_copy else []
+             copy_stream = (
+@@ -1207,17 +1208,26 @@
+                     down_ready = torch.cuda.Event()
+                     down_ready.record(compute_stream)
+                 # Gate/up are ordered on the compute stream; only down needs a
+-                # consumer-side event wait.
++                # consumer-side event wait.  The staging slot still needs all
++                # three events: its next fill waits for them (``previous_copy``),
++                # or the CPU overwrites pinned bytes whose copy is still queued
++                # behind earlier kernels and the GPU uploads the next chunk's
++                # experts in place of this one's.  Found on an A2 with streamed
++                # experts: of three identical 128K prefills in one process, one
++                # differed from the first MoE layer of its first block on.
++                slot_events = (gate_ready, up_ready, down_ready)
+                 gate_ready = None
+                 up_ready = None
+                 if copy_stream is None:
+                     down_ready = None
++            if slot_events is None:  # the pipelined branch: the same events serve both sides
++                slot_events = (gate_ready, up_ready, down_ready)
+             event_store = (
+                 self._prefetch_events if prefetched is not None else self._pinned_copy_events
+             )
+-            event_store[self._stage_key("gate", slot)] = gate_ready
+-            event_store[self._stage_key("up", slot)] = up_ready
+-            event_store[self._stage_key("down", slot)] = down_ready
++            event_store[self._stage_key("gate", slot)] = slot_events[0]
++            event_store[self._stage_key("up", slot)] = slot_events[1]
++            event_store[self._stage_key("down", slot)] = slot_events[2]
+             self.timings["expert_h2d_seconds"] += time.perf_counter() - started
+         else:
+             packed_gate, packed_up, packed_down = (

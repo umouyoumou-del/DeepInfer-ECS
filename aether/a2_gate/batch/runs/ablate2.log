@@ -1,0 +1,4 @@
+plan: 96 units, splits 1
+halfmma      1.271 ms    5.07 TFLOPS (of the MMAs it runs)
+noload       1.656 ms    7.78 TFLOPS (of the MMAs it runs)
+noload_ns    1.542 ms    8.36 TFLOPS (of the MMAs it runs)

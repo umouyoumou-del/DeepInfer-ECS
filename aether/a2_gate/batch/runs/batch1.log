@@ -1,0 +1,22 @@
+/root/di_work/src/deepinfer/qwen35/fast.py:263: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:208.)
+  self._stage[: nr * rb].copy_(torch.from_numpy(np.ascontiguousarray(raw[r0 * rb:(r0 + nr) * rb])))
+[INFO 11-28 10:48:52 fast.py:149] qwen35 32L (trunk, 1 mtp skipped; 8 full-attn / 24 linear-attn), hidden 4096, ff 12288, heads 16/4x256, delta-net k16x128 v32x128 conv 4, rope 64/256 @ 1e+07, vocab 248320
+[INFO 11-28 10:48:52 fast.py:150] fast qwen35: 4.78 GiB weights on cuda:0 + 546 MiB embedding in host memory in 3.3s, ctx 1024 (fp16 KV), 5460 MiB VRAM free
+loaded: 4.78 GiB weights on the GPU, 5.31 GiB free
+{"batch": 16, "steps": 128, "prefill_s": 7.146, "capture_s": 31.246, "decode_s": 13.143, "decode_tokens": 2048, "decode_tok_s": 155.8, "step_ms": 102.68, "vram_state_gib": 0.95, "vram_free_gib": 3.34, "prompt_tokens": [23, 23, 22, 22, 23, 22, 25, 25, 23, 22, 22, 23, 22, 24, 22, 22], "checks": [{"seq": 0, "compared": 129, "first_diff": null}, {"seq": 1, "compared": 129, "first_diff": null}, {"seq": 2, "compared": 129, "first_diff": 48, "margin": 0.0163, "tokens": [357, 471]}, {"seq": 3, "compared": 129, "first_diff": null}]}
+{"batch": 32, "steps": 128, "prefill_s": 8.441, "capture_s": 0.231, "decode_s": 18.685, "decode_tokens": 4096, "decode_tok_s": 219.2, "step_ms": 145.98, "vram_state_gib": 2.1, "vram_free_gib": 1.55, "prompt_tokens": [23, 23, 22, 22, 23, 22, 25, 25, 23, 22, 22, 23, 22, 24, 22, 22, 23, 22, 23, 22, 23, 23, 23, 22, 22, 23, 22, 21, 23, 21, 22, 22], "checks": [{"seq": 0, "compared": 129, "first_diff": null}, {"seq": 1, "compared": 129, "first_diff": null}, {"seq": 2, "compared": 129, "first_diff": 48, "margin": 0.0163, "tokens": [357, 471]}, {"seq": 3, "compared": 129, "first_diff": null}]}
+Traceback (most recent call last):
+  File "/root/di_work/batch/scripts/batch_bench.py", line 98, in <module>
+    main()
+  File "/root/di_work/batch/scripts/batch_bench.py", line 68, in main
+    outs, stats = dec.generate(ps, args.steps)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/diq/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 158, in no_grad
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/di_work/src/deepinfer/qwen35/batch.py", line 221, in generate
+    self.capture()
+  File "/root/di_work/src/deepinfer/qwen35/batch.py", line 163, in capture
+    saved = [(t, t.clone()) for t in [self.pos, self.ctl, self.ids, *self.S.values(), *self.conv.values()]]
+                 ^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 20.00 MiB. GPU 0 has a total capacity of 14.61 GiB of which 6.19 MiB is free. Process 1125 has 4.11 GiB memory in use. Process 5592 has 54.00 MiB memory in use. Including non-PyTorch memory, this process has 10.42 GiB memory in use. Of the allocated memory 10.28 GiB is allocated by PyTorch, and 46.94 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)

@@ -2,7 +2,7 @@
 
 **ECS = Expert Coordination System。让一个装不进显存的 MoE 大模型，在你已有的显卡上跑起来。**
 
-[![release](https://img.shields.io/badge/release-v1.1.0-blue)](https://github.com/umouyoumou-del/DeepInfer-ECS/releases)
+[![release](https://img.shields.io/badge/release-v1.2.0-blue)](https://github.com/umouyoumou-del/DeepInfer-ECS/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20commercial%20terms-orange)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-green)](pyproject.toml)
 [![cuda](https://img.shields.io/badge/CUDA-12.x-76b900)](docs/LONG_CONTEXT_1M.md)
@@ -13,6 +13,7 @@
 ```
 NVIDIA A2 15 GB · SM 锁 997 MHz · 实测纯读带宽 175 GB/s
 Nyx-RP-9B Q4_K_M      →  28.3–29.2 tok/s，MTP-1 最高 48.2 tok/s（已贴带宽墙）
+批量解码 B=64（冷态）  →  334.5 tok/s（目标 300 达成）；持续负载 210–253 tok/s（governor 降频）
 Qwen3.5-4B Q4_K_M     →  48.2–49.2 tok/s（llama.cpp 24.3，2.0×），显存 3.07 GiB
 OLMoE-1B-7B Q4_K_M    →  51.4 tok/s fused
 Aether 0.4.0 移植回归  →  22354 断言 / 0 失败
@@ -58,15 +59,21 @@ ECS 的做法不是"再写一个推理框架"，而是**在已有的 engine 之�
 | OLMoE-1B-7B，fused 路径 | Q4_K_M，0.741 GB/token | **51.4 tok/s**，等效 38.1 GB/s；eager 23.5、graph 43.9 |
 | OLMoE + 530M 草稿投机（题目 τ=1.4） | 530M Q4_0 353 MiB | **40.5 tok/s**（0.50×），真实接受最好 k=1 51.8（0.64×）——**不划算** |
 | 显存感知门控：强制关 MTP | 同 9B | 空闲显存 3652 → **4794 MiB**（还回 1142 MiB），2782 token 判定 PASS |
+| **批量解码（本版新增）**：B=64，Stream-K tensor-core GEMM | 同 9B | 峰值（冷态 1000 MHz）**334.5 tok/s**；持续（governor 降频 697–751 MHz）**238.7–253.0 tok/s**，81–83 °C 热限 |
+| 同上，GEMM v7 精度与步长 | 同 9B | 误差 3–5e-4 全过、跨运行可复现；单步矩阵 155.7 → 141.2 ms（**9% ↑**） |
 | Aether 移植全量回归 | 26 个脚本 | **pass=22354 / fail=0**；Aether 侧单测 85 passed |
 
 > **4B 上快路径**是本版最大单项收益：原来 `_check_config` 拒收 `hidden_size=2560`，现在按 qtype 支持
 > Q5_K / Q6_K 嵌入与 tied head，从"跑不了"到 49 tok/s。9B 的行为完全不变（8/8 逐字一致，步长不变）。
 
-**300 TPS 在 A2 上物理不可行**：9B 读一遍权重就要 33–36 ms，300 TPS 需要 τ≥10，而 MTP-1 最多 τ≤2。
-4B 做完快路径 + MTP 后，一般对话的现实目标是 **85–120 tok/s**；只有逐字复制型负载（代码编辑、
-RAG 引用、JSON 模板）才有机会摸到 300。完整差距分析与盈亏线见
-[`aether/PORTING_STATUS.md`](aether/PORTING_STATUS.md) 第五、八章和
+**300 TPS：单流物理不可行，批量解码已达成**：9B 单流读一遍权重就要 33–36 ms，300 TPS 需要 τ≥10，
+而 MTP-1 最多 τ≤2——单流路线彻底封死。解法是**批量解码**：一次权重读取服务最多 64 路序列。
+自研 Stream-K tensor-core GEMM（v1→v7 迭代，纯 MMA 峰值约 10 TFLOPS、反量化仅 4%）后，
+**B=64 冷态实测 334.5 tok/s，越过 300 目标**；持续满载下 governor 降到 697–751 MHz，
+实测 238.7–253.0 tok/s（81–83 °C 热限），500 MHz 时不可达。批量 prefill 只适合短提示
+（每提示位占整步）。完整方法、GEMM 演进与热极限见
+[`aether/PORTING_STATUS.md`](aether/PORTING_STATUS.md) 第十章，脚本与数据在
+[`aether/a2_gate/batch/`](aether/a2_gate/batch/)；单流差距分析与盈亏线见第五、八章和
 [`docs/300tps-融合方案.md`](docs/300tps-融合方案.md)。
 
 诚实地说清楚劣势：**单卡 A2 上投机解码目前是负收益**——0.35 GB 的草稿每 token 要 6.26 ms
@@ -143,7 +150,7 @@ Aether 编译需要本机有 Go 1.23+。验证安装：`aether --version` 应输
 ### 方式 A：MSI（Windows，给不碰命令行的用户）
 
 从 [Releases](https://github.com/umouyoumou-del/DeepInfer-ECS/releases) 下载
-`DeepInfer-ECS-1.1.0-x64.msi`，双击安装（约 2.7 MB，per-machine，装到
+`DeepInfer-ECS-1.2.0-x64.msi`，双击安装（约 2.7 MB，per-machine，装到
 `C:\Program Files\DeepInfer-ECS`）。装完在开始菜单的 **DeepInfer-ECS** 目录里有：
 
 | 快捷方式 | 实际命令 | 作用 |
@@ -296,7 +303,7 @@ tests/                pytest
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1
-# 产物 dist\DeepInfer-ECS-1.1.0-x64.msi，脚本会顺带 go build 与 zip 源码包
+# 产物 dist\DeepInfer-ECS-1.2.0-x64.msi，脚本会顺带 go build 与 zip 源码包
 ```
 
 ## 9. Aether 0.4.0 移植层

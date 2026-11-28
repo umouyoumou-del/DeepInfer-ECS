@@ -2803,3 +2803,503 @@ bash tau_e2e.sh       # teacher forcing τ；端到端 k=0..4（530M）/ 1..3（
 bash synth_margin.sh  # 分叉处的 margin；合成接受 τ=1.4（n-gram 与 530M 两种上下文）
 cd /root/di_work/src && PYTHONPATH=/root/di_work/src /opt/diq/venv/bin/python /root/di_work/spec/di_verify_cost.py
 ```
+
+## 九、A2：10M（10,000,000 token）上下文（2026-11-28，A2 本地时间同日）
+
+用户给的题目：在 A2 上实现 10M（10,000,000 token）上下文支持。
+
+"上下文"沿用 `docs/LONG_CONTEXT_1M.md` 的定义，即全量召回：
+
+* 每个 token 都由模型编码进 KV 库；
+* 提问时用模型自己的注意力对库里**每一个**位置打分定位，再读回原文作答；
+* 不是文本检索。A2 上那份 `hierarchical_service.py`（SQLite FTS5 + 短窗口）是另一回事。它依赖的
+  `deepinfer.retrieval` 也不在 A2 的树里。
+
+模型、方法、评测都与 4M 那次相同：
+
+* 模型 DeepSeek-Coder-V2-Lite-Instruct Q4_K_M；latent fp8 KV；DCA（trained 128K、chunk 96K）；有界编码；
+* 39 针 / 21 题，`needle_complex.answer_questions` 原样调用；
+* 唯一的改动是编码窗口：96K → **16K**（理由见 9.2）。
+
+本章没有改 Aether 代码、移植层，也没有改本地仓库的 `deepinfer/`，回归基线仍是第十四轮。
+所有改动都在 A2 上的工作副本 `/root/di_work/lc10m/src`，它从 `/opt/diq/lc/src` 复制而来。
+
+### 9.1 前一次尝试停在哪（`/opt/diq/run_10m.sh`、`run_256k.sh`，不是本会话做的）
+
+那次给 `LatentKVCache` 加了第三层：一个 mmap 的文件（`mapped_empty`），页面走页缓存。
+
+* **10M**：`run10m_3q.log` 只跑完第一个 16K 块（3.4 min）就停了。
+  * 脚本注释的结论是 "~41 h before the first question is asked"。
+  * 原因：专家 8.87 GiB 放不进显存（运行时 70% 门槛只给 7.6 GiB）。
+  * 每个 16K 块都要从 45 MB/s 的盘重读 9.65 GiB 权重。
+  * 165 GiB 的 mmap KV 文件把页缓存里的模型文件挤掉了。
+* **256K 退一步验证三层**：prefill 到 196,608 时在 `merge_partials` OOM（`run256k_disk.log`）。
+
+### 9.2 这台机器的约束（实测）
+
+| 项 | 值 | 来源 |
+|---|---|---|
+| 显存 | 15,356 MiB；qwenjev 占 4,278；runtime（专家不常驻）加载后再占 2.16 GiB → **剩 8.16 GiB** | `bench2_262144.log` |
+| 内存 | 19.5 GiB；qwenjev / ComfyUI 大半已换出到 swap（4 GiB swap 已用 2.9） | `free`、`/proc/*/status` |
+| 盘 | O_DIRECT 顺序读 **34–80 MB/s**（dd 79.6、Python 34），写 **34 MB/s** | `disk_bench2.log` |
+| 10M 的 KV | 17,712 B/token × 10,002,048 槽位 → **165 GiB**，只能放盘 | `bytes_per_token` |
+| prefill（16K 块，窗口 16K） | **31 s/块** → 611 块 ≈ **5.3 h**；窗口 96K 时估计约 3 倍 | `stream_check_131072.log` |
+| 定位 kernel | 默认 8 warps **2.4 TFLOPS**；4 warps **3.7 TFLOPS**，且逐位相同 | `locate_tune.log` |
+| 专家搬运（页缓存命中） | `load_experts` 16 个专家 33–38 ms（2.5–2.8 GB/s）；decode 每 token ~0.3 s | `expert_bench.log` |
+
+**结论：这台机器上 10M 的成本在盘和算力，不在容量。**
+
+* 165 GiB 放得下：盘上剩 479 GB。
+* 但每次全量定位要把 165 GiB 从盘读一遍，按 47 MB/s 要约 1 h。
+* 带回答的定位（~300 token）在 10M 上每层 27.5 s 算力（9.6 实测）。
+
+**编码窗口用 16K**（`LONG_CONTEXT_1M.md` §4.8）：
+
+* 2M 上 16K 窗口两次分别 20/21、21/21；VT 的不稳与 96K 相当。
+* 96K 窗口在 A2 上 prefill 估计要约 16 h（窗口里的注意力约 3 倍，未实测）。
+
+### 9.3 设计（新文件，`deepinfer/` 下的原模块一行没改）
+
+**`deepinfer/moe/latent_stream.py`**
+
+* `StreamedLatentCache`：GPU 上只放 sink（64）和最近 64K 个槽位的环形缓冲（1.08 GiB）。
+  * 有界编码 prefill 只读这两样，所以 prefill 从不碰盘上的旧数据（`disk_reads = 0`）。
+  * 每个块写完就 `commit`：旁路 stream 拷到锁页缓冲，写线程用 O_DIRECT 写进每层一个文件。
+  * 文件按 16K 槽位分块：`[latent fp8 | scale fp32 | pe fp16]`，每块 10.25 MiB，4 KiB 对齐。
+  * 字节就是 `LatentKVCache` 会存的那些：同一个 `quantize_fp8_groups`。
+  * 环里的槽位被覆盖前，先等它的拷贝事件（stream 之间不互相排序）。
+* `LayerStage`：一层完整序列的一层 `LatentKVCache`，显存放得下多少放多少，其余放锁页内存。
+  * 原封不动的 `latent_locate.locate_attention` 走它，与走常驻缓存看到同样的字节。
+* `LayerPrefetcher`：用页缓存把下一层文件提前读进来，与这一层的计算重叠。
+* `TokenArray`：int32 的 `slot_tokens`。10M 个 Python int 约 360 MB。
+* `GpuYield`：qwenjev / ComfyUI 的 CPU 时间在动，就先排空自己的队列、停下来，等它们静 3 s 再继续。
+* `HostBuffer`：按实际大小锁页、页对齐（O_DIRECT 需要）。
+
+**`deepinfer/moe/streaming_longctx.py`**
+
+* `StreamingLongContext(DeepSeekLongContext)`：prefill 一块一块调父类自己的 `_run`，块与运算都同原来。
+* 每 8 块写一次 `state.json` + `tokens.bin`；`resume()` 从最后一个检查点接着跑。
+
+**`deepinfer/moe/latent_batch.py`**
+
+* `locate_many`：一组查询逐层走，每层只从盘上搬一次，所有查询都在这一层上跑完再进下一层。
+  * 每个查询的运算与 `latent_reread.locate` 的融合路径完全相同。
+  * 每层结束把各查询的状态存盘（几十 MB），一次跑几小时的 pass 可以断点续跑。
+* `DiskStager`：每个 pass 按最大的查询定显存分配。
+  * 显存先给块质量缓冲：`ceil(N/64) × 行数 × 4 B`，10M、280 token 时 2.8 GiB。
+  * 再给 2 GiB 临时量，余下给这一层。
+* `BatchedScorer`：每题一个线程，`needle_complex.answer_questions` 原样跑。
+  * 它对长会话的 `score_blocks` 调用被挂到一个共享 pass 上：所有活着的题都在等定位时，才跑一个 pass。
+  * 中性基线跟着第一个 pass 一起算（`LAZY`）。
+  * 每个 pass 的结果按请求的哈希存盘，重跑时直接命中。
+
+**`scripts/needle_10m.py`**：上面三者 + `answer_questions`；`--phase prefill|answer|all`，可停可续。
+
+**专家**：既不放显存（放不下），也不在内存里另存一份。
+
+* 第一次跑 `bench2` 用了 `expert_cache_mb=9400`，进程涨到 12.8 GiB，swap 满了，自己被换出去。
+* 现在只靠页缓存里的 GGUF（10.4 GB）。KV 的读写全走 O_DIRECT，不跟它抢。
+
+### 9.4 顺带发现：运行时专家暂存槽的竞争（`deepseek_v2_runtime.py`，本地仓库 HEAD 同样有）
+
+**现象**。流式 prefill 与常驻缓存对比，第 0–20 层的 KV 逐字节相同，第 21–26 层不同，logits 也不同
+（`stream_check_131072_before_fix.json`）。为了分清是哪边的问题，在同一个进程里把同一份 128K 文档 prefill 三遍：
+两遍走原路径（全常驻），一遍走流式。每个块、每一层记一个查询的校验和（`a2_determinism.py`，217 个点）。
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| 原路径第 1 遍 vs 第 2 遍 | **第 0 块第 2 层起就不同**（即第 1 层 MoE 之后；194/217 个点不同） | 全部相同 |
+| 原路径第 2 遍 vs 流式 | 全部相同 | 全部相同 |
+| logits（三遍） | `c06a72c9…` / `73264de7…` / `73264de7…` | `80cff8f1…` ×3 |
+
+所以流式路径本身是精确的，原路径自己不确定。修复前热起来以后两遍"一致"的 `73264de7…` 也不对：修复只是多等了事件，
+没有竞争时不改变任何数值，修复后三遍都是 `80cff8f1…`。推断：热起来以后时序稳定，每遍都在同样的地方被搅乱。
+
+**原因**。`GGUFExpertStore._stage_experts` 用两个锁页暂存槽轮流装专家字节，再 `non_blocking` 拷上 GPU。下一次往同一个槽
+里写之前，它要等这个槽上一次拷贝的事件（`previous_copy.synchronize()`）。
+
+非流水线分支（`load_experts`、decode 用的 `load_packed_experts` 都走这里）先给 gate/up 记了事件，随后为了"消费端不用等"
+把 `gate_ready` / `up_ready` 置成 `None`，再把这两个 `None` 存成了槽的事件。于是：
+
+* 下一次用这个槽时不再等；
+* CPU 可能在 GPU 还没执行上一次 H2D 时，就把下一组专家的字节写进锁页缓冲；
+* GPU 上传的是错的专家。
+
+专家常驻显存时（4080 SUPER 的 3M / 4M）prefill 不走这条路。专家流式时每组专家都走：A2 是这样，4080 SUPER 上
+1M / 2M 那几次也是。那几次是否真的触发过，没有验证。
+
+**修复**（`a2_gate/lc10m/deepseek_v2_runtime_staging_fix.diff`，+14 −4，多数是注释）：
+
+* 三个事件照旧记下，存成槽的事件，供下一次填槽前等；
+* 交给消费端的仍是 `None`，消费端行为不变。
+
+修复后：
+
+* `moe_prefill` 对同一个 16K 输入连跑 8 遍，三层各只有 1 个输出校验和；
+* prefill 速度不变（242.9 vs 237.2 s / 128K）。
+
+本地仓库的 `deepinfer/` 是移植基准，§8 规定只读，所以只在 A2 的工作副本里修，补丁放在本地。要不要合进仓库，由用户定。
+
+### 9.5 验证（A2 实测，128K 文档，16K 窗口，DCA）
+
+| 检查 | 对照 | 结果 |
+|---|---|---|
+| V1 `a2_stream_check.py` | 常驻缓存 vs 流式 + 在 49,152 处停下再 `resume` | 27 层 latent/scale/pe 盘上字节**全部相同**；logits、extents、token 记录全部相同；`disk_reads = 0` |
+| 确定性 `a2_determinism.py` | 见 9.4 | 修复后 3 遍 217 个校验和全部相同 |
+| V2 `a2_locate_check.py` | `latent_reread.locate` 逐个跑（常驻缓存） vs `locate_many`（盘 → 分层暂存，70,000 槽位放显存、其余锁页） | 5 个查询（中性 16 token、问题 17、问题 + 256 token、带 `score_tokens` 的 16、`sum` 归约 17）块质量**逐位相同** |
+| locate kernel 参数 `a2_locate_tune.py` | 默认（32/32/8 warps/1 stage） vs 24 组 | `num_warps=4` 快 1.41–1.54×，质量与注意力输出**逐位相同**；改块大小更快的几组都不再逐位相同（相对差 2–3e-6），不用 |
+| V3 `a2_answer_check.py` | `needle_complex.answer_questions` 逐题跑（常驻缓存、默认 8 warps） vs `BatchedScorer` 三线程（流式缓存 + `DiskStager` 预取、显存只给 160 MiB、4 warps）；MK / 2H / VT，rounds ≤ 3，max_new 512 | 3 题的记录**全部相同**：回答原文、命中、定位、轮数、每一轮读回的块 / 行 / 回答。两边都是 MK 全对、2H 全对、VT 5/5 但带上了 4 个干扰链名字（rounds 封顶 3 轮所致，两边一样）。5 个 pass，见下 |
+
+V3 的 5 个 pass 也暴露了一处浪费。第 2 轮起，每题先定位「问题 + 回答」，再定位「Answer: …」：
+
+* 两个查询都由上一轮的回答决定，却是先后调用的，于是各占一个 pass；
+* 128K 上 pass 2 是 3 个查询 / 572 token，pass 3 是 3 个查询 / 49 token；
+* 到 10M，每个 pass 都要把 165 GiB 读一遍。
+
+`latent_batch._companion` 在第一个调用时就从调用者的帧里读出 `final_query` / `final_rows`，两个一起进同一个 pass。
+
+* 结果照样写进备忘，第二个调用直接命中；
+* 猜错的代价只是多算一个，真实的请求照常排进下一个 pass；
+* 数值不受影响，因为每个查询的运算与同批里有谁无关（V2）。
+
+### 9.6 10M 的成本：实测 + 由实测推算
+
+一层 10,002,048 槽位的实测（`a2_fit_10m.py`，随机 fp8，与 `bench_locate.py` 同理：定位耗时与内容无关）：
+
+| 项 | 值 |
+|---|---|
+| 最大查询（298 token）时的分层暂存 | 显存 4,551,165 槽位（2.78 GiB），锁页内存 5,450,883（3.33 GiB），块质量缓冲 2.78 GiB |
+| 峰值 | 显存：进程 8.68 GiB，卡上还剩 1.36 GiB（qwenjev 照旧）；内存：进程 RSS 6.2 GiB，MemAvailable 13.2 GiB |
+| 一层定位：298 token | **27.5 s**（3.78 TFLOPS） |
+| 一层定位：17 token | **5.2 s**（锁页部分每个查询都要再过一遍 PCIe） |
+| 从盘暂存一层（6.1 GiB） | ≈ 130 s（V2 实测 47 MB/s）；有预取时与上一层的计算重叠 |
+
+推算 10M 全套（21 题、rounds 8，与 4M 相同设置，编码窗口 16K）：
+
+| 阶段 | 估计 | 依据 |
+|---|---|---|
+| prefill 611 块 | 5.3–6.6 h | 31–39 s/块（V1 两侧） |
+| pass 1：21 题 + 中性基线 | ~1 h | 每层 22 × 5.2 s 计算 ≈ 盘读 130 s |
+| 第 1 轮重读 + 作答 | ~0.4 h | 128K 上每题每轮约 1 min（V3） |
+| pass 2：21 × (298 + ~16 token) | ~5.2 h | 每层 21 × 32.7 s，计算受限 |
+| 第 2 轮重读 + 作答 | ~0.4 h | 同上 |
+| VT 之后每一轮 | 每轮 ~1 h | 盘读受限；4M 上 VT 走了 3–4 轮 |
+| **合计** | **约 14–18 h** | 让出 GPU 的时间另计 |
+
+### 9.7 10M 这一次没有跑：需要用户点头
+
+* 本会话最后一步是启动 `run_10m.sh`。auto mode 的分类器拦下了，判为 "Destructive or Unwanted Actions"。
+* 这一步确实与用户的长期约束「不要跑长任务占卡」冲突：
+  * 上表约 14–18 h，期间显存占到 8.7 GiB；
+  * 不过有 `--yield`，qwenjev / ComfyUI 一有请求就停下来让卡。
+* 所以没有绕过去，只把它之前能做的都做完、验证完。
+
+启动（在 A2 上；可停可续，再跑一遍同一条命令就从检查点接着来）：
+
+```sh
+setsid nohup /root/di_work/lc10m/run_10m.sh needle_10m > /dev/null 2>&1 < /dev/null &
+# 日志 /root/di_work/lc10m/runs/needle_10m.log，内存 / GPU 采样 needle_10m_mem.log，结果 needle_10m.json
+# 停：pkill -f '[s]cripts/needle_10m.py'   （prefill 每 8 块、定位 pass 每层都有检查点）
+```
+
+只想先编码、问答另找时间：加 `--phase prefill`，之后用 `--phase answer`。想先少问几题：`--limit 5`，即每类一题，pass 2 约降到 1.3 h。
+
+盘上会占 165 GiB（`/root/di_work/lc10m/kv10m`）。现在剩 479 GB。
+
+### 9.8 文件
+
+A2，`/root/di_work/lc10m/`（不是 git）：
+
+* `src/`：从 `/opt/diq/lc/src` 复制的工作副本，新文件与上面相同。
+  * 唯一改动的原文件是 `deepinfer/moe/deepseek_v2_runtime.py`，md5 f80acfb3…，见 9.4；
+  * 回滚点 `deepseek_v2_runtime.py.orig-20261128-lc10m`，md5 01930afb…。
+* `runs/`：上述全部日志与 JSON。
+* `check_kv/`、`det_kv/`、`answer_kv/`：三份 128K 测试缓存，各 2.5 GB，可删。
+* `/opt/diq/lc/src`、`/opt/diq/kvcache` 是前一次尝试留下的，没动。
+
+本地，`aether/a2_gate/lc10m/`：
+
+* `src/`：三个新模块 + 全部脚本；
+* `deepseek_v2_runtime_staging_fix.diff`；
+* `run_*.sh`；
+* `runs/`：A2 上各检查的日志与 JSON 拷贝。
+
+本地仓库的 `deepinfer/`、移植层 `aether/*.ae`、Aether 编译器都没动；`git status` 只有原来那些未跟踪项。
+
+## 十、A2：批量解码，Nyx-RP-9B 聚合吞吐 300+ tok/s（2026-11-28）
+
+用户给的题目：让 A2 上的推理吞吐达到 300 tok/s（当时 Nyx-RP-9B plain 28.3–29.2，MTP-1 最高 48.2，见 5.4）。
+
+**口径：64 路序列一起 decode 的聚合吞吐。** 不是单序列。单序列 decode 每个 token 都要把 5.93 GiB 权重读一遍，
+5.4 已实测贴在带宽墙上（约 30 tok/s）。单路做到 300 tok/s 要约 1.8 TB/s，A2 只有 200 GB/s，**物理上不可能**。
+
+批量能做到，靠的是摊薄权重读取：
+
+* 64 路共用一次权重读取，一步就从"读带宽受限"变成"算力受限"；
+* 一步是 7.9e9 MAC × 64，fp16 tensor core 在 997 MHz 下峰值 10.1 TFLOPS；
+* delta-net 每路有 48 MiB 的 fp32 状态，每步要读一遍、写一遍，这部分仍受带宽限制。
+
+本章没有改 Aether 代码、移植层，也没有改本地仓库的 `deepinfer/`。A2 上：
+
+* 没碰 `qwenjev`，没碰 `thermal-governor` / `thermal-guard`，也没碰 `/opt/diq`；
+* 快路径原文件 `fast.py` / `kernels.py` / `ops.py` 本章也没改，只是 import。
+  * 本章收尾时的 sha256 前缀：`e32df49d…` / `6aeeac14…` / `6737bdd9…`。
+* 新代码全在 A2 的工作副本 `/root/di_work/src/deepinfer/qwen35/`。
+
+### 10.1 结论（实测）
+
+| 配置 | 吞吐 | 步长 | 时钟 / 温度 / 功率（decode 期间 nvidia-smi 0.5 s 采样） | 出处 |
+|---|---|---|---|---|
+| **B=64，decode，256 步，冷机起跑** | **334.5 tok/s** | 191.33 ms | 997 MHz（最低 997），最高 71 °C，34.8 W | `batch7.json` |
+| **B=64，批量 prefill + 256 步，端到端** | **309.8 tok/s**（生成 token ÷ 总墙钟，prefill 计入）；处理量 334.9 tok/s | 191.07 ms | 997 MHz（最低 997），最高 69 °C，34.2 W | `batch8.json` |
+| B=64，decode，256 步（v7 GEMM） | 334.5 tok/s | 191.32 ms | 未采样 | `batch5.json` |
+| B=64，decode，128 / 256 步（v5+v6 GEMM） | 318.1 / 314.5 tok/s | 201.2 / 203.5 ms | 未采样 | `batch3.json` / `batch4.json` |
+| B=48，decode，128 步（v5+v6） | 303.8 tok/s | 158.0 ms | 未采样 | `batch3.json` |
+| B=64，decode，128 步（v3 GEMM，起点） | 265.5 tok/s | 241.0 ms | 未采样 | `batch2.log` |
+| B=16 / 32，decode（v3） | 155.8 / 219.2 tok/s | 102.7 / 146.0 ms | 未采样 | `batch1.log` |
+
+说明：
+
+* "decode"吞吐 = 64 路 × 步数 ÷ decode 墙钟，不含 prefill，与 5.4 的单路 28.3–29.2 同一口径。
+  那一档的 prefill 是逐条走 `FastQwen35.prefill`：64 条、约 22 token，共 17.2 s。
+* "端到端"那一行从空状态开始计时：
+  * 提示词由批量步本身逐 token 喂入（`generate_batched`，10.2.4），没有单路 prefill；
+  * 64 路共 280 步：24 步吃提示词、其后至少 256 个新 token；
+  * 共生成 16,572 个 token，用时 53.5 s。
+
+**温度是持续吞吐的上限，见 10.5。** 上表都是 governor 允许 1000 MHz 时（< 79 °C）测的。
+
+* 满载连续跑几分钟后会越过 79 °C（冷机 61 °C 跑 66 s 到 71 °C），governor 把天花板降到 700 / 500 MHz，吞吐随之掉到 253 / 210 tok/s；
+* 单路 decode 功率低，不会触发，所以 5.4 的单路基线也是在 1000 MHz 下测的。
+
+### 10.2 做法
+
+#### 10.2.1 结构（`batch.py`，`BatchDecoder`）
+
+* **权重只有一份。** 用一个 `FastQwen35(enable_draft=False, kv_cache="f16", embed_on_host=True)`，直接读它的 GEMV 布局（Q4R / Q6R），不复制。
+  * 4.78 GiB 在显存里，token embedding 的 546 MiB 放主存；加载后空闲 5.19 GiB。
+* **每路状态分开。**
+  * delta-net 状态 `S[层] [B][32][128][128]` fp32，原地更新：一个 block 只动一个 (头, 序列)。
+  * conv 历史 `[2][B][3][8192]`：按步数奇偶轮换。q/k 通道被同一 key 头的多个 value 头读，原地写会有竞争。
+  * 注意力 K/V `[B][ctx][4][256]` fp16。
+* **一步是一个 CUDA graph**（`capture`）：
+  * embed → 32 层 → 末层 norm → head → argmax（并列取小 id，与单路采样器一致）→ `bforce` → `badvance`；
+  * `bforce` 让提示词期间的下一 token 换成提示词本身；
+  * `badvance` 把每路位置 +1，步计数 +1。
+* **每层的矩阵按"量化类型 × 输入"分组**，一组一个 launch，最多 4 段：
+  * delta-net 层：qkv+z+β+α 一组，Q6_K 的 qkv 另成一组；
+  * 注意力层：q+k+v 一组；
+  * gate+up 一组，down 一组；
+  * ssm_out / attn_output 一组，**累加进残差 x**。
+
+#### 10.2.2 GEMM：W4A16 tensor core（`batch_kernels.py`）
+
+* 直接读 Q4R / Q6R 原布局，反量化成 fp16，送 `mma.sync.m16n8k16`，fp32 累加。
+* 激活按"字节对"次序（XP2）排：
+  * 一个字节的两个 4-bit 权重相隔 32 个位置（Q4R、Q6R 都是），
+  * 一条 `lop3` 就能把 4 个字节拆成两个 half2 的 `1024+q`。
+* 反量化只舍入一次：
+  * `(1024+q) − 1024` 是精确的；
+  * 再做一次 HFMA2，乘以 `d·sc`、加上 `−dmin·m`，这两个系数先各自舍入成 fp16。
+
+| 版本 | 改了什么 | 一步矩阵（T=64） | 证据 |
+|---|---|---|---|
+| Triton 原型（`batch_gemm.py`） | `tl.dot` | 408 ms → 157 tok/s（仅矩阵） | `bgemm1.json` |
+| v1 | 手写 CUDA，128 行 tile | 291 ms → 220 | `bgemm2.json` |
+| v2 | cp.async 双缓冲、多矩阵段表、确定性 split-K（`bgemm_reduce` 按序求和） | 212 ms → 302 | `bgemm3.json` |
+| v3 | `lop3` 反量化；Q4R 256 行 / 8 warp，Q6R 192 行 / 6 warp | 175 ms → 366 | `bgemm4.json` |
+| v4 | 每步一次 barrier、cp.async 地址每 CTA 只算一次 | **无改进**（与 v3 逐位相同） | `bgemm5.json` |
+| v5 | 见下"v5 为什么快" | 154.7 ms（−12.6%，与 v3 **逐位相同**） | `bgemm5b.json` |
+| v6 | Q6R 改 256 行 / 8 warp：去掉 padding，用 XOR swizzle 保持零 bank 冲突（ql 的 16 B 块 `q ^ ((r>>1)&3)`，qh 的 8 B 单元 `q ^ ((r>>2)&1)`）；head 23.0 → 17.8 ms | 149.4 ms（与 v5 **逐位相同**） | `bgemm6.json` |
+| **v7（生产）** | stream-K，见下 | 按真实量化组成（30 来个 Q6_K 层矩阵）155.7 → **141.2 ms** | `bgemm7.json` |
+
+**v5 为什么快：**
+
+* scale 改用 half2 算：PRMT 拼出 `1024+byte`，一条 HFMA2 得到精确整数（或 /16），一条 HMUL2 乘 d。
+  * 这与原先"fp32 乘、再 `__float2half2_rn`"是同一次舍入，结果相同；
+  * 不再占慢的 I2F / F2F 转换单元。
+* scale 在用到它的那个 q 处才算。
+* 下一级的 cp.async 拆成三段、无分支，插在本级前两组 MMA 之间。
+* 整块 tile 写回时不做逐元素边界判断。
+
+**v7（stream-K）的做法：**
+
+* 每个 SM 一个 CTA，把一组矩阵的 (256 行 tile × 超块) 工作量切成等长的连续段。
+* 跨两个 CTA 的 tile，各段把 partial 写进 workspace，由 `bgemm7_fixup` 按段序相加。结果确定。
+* 每次 launch 末尾那一波不再空转；split-K 的整片 reduce 也大多省掉了。
+
+**怎么找到瓶颈的（都在 `runs/`）：**
+
+* **钟没降。** `clock1.log`：GEMM 满载时 SM 997 MHz、29.3 W、61 °C，无任何 throttle 原因。
+  * 纯 MMA 峰值 10.0–10.2 TFLOPS（`ablate1.log`），2 warp / 调度器就能跑满。
+* **消融：数据通路占 16–22%，反量化只占 4%。** 对象是 v3 的 gate+up、T=64（`ablate1/2.log`）：
+
+  | 变体 | 时间 | 吞吐 |
+  |---|---|---|
+  | 基线 | 1.963 ms | 6.56 TFLOPS |
+  | 不反量化 | 1.881 ms | 6.85 |
+  | 不加载 | 1.656 ms | 7.78 |
+  | 不加载且不 barrier | 1.542 ms | 8.36 |
+
+* **Nsight Compute（`--clock-control none`，不动时钟）：**
+  * v3 Q4R：tensor 管线 67.2% 忙，调度器 73% 的周期没有可发射的 warp；
+  * 每条指令 7.5 周期，其中等管线 3.53、固定延迟依赖 1.51；
+  * Q6R：45.4%，barrier 等待 0.95。
+  * SASS（`dump_sass.py` + `cuobjdump`）显示：每个 barrier 后先有 137 条非 MMA 指令（scale 转换），外加带分支的 loader 代码，第一条 HMMA 才出现。
+  * 8 个 warp 锁步执行，tensor 管线就空着。
+  * v5 之后 Q4R 升到 77.0%，指令数 19.9M → 15.9M（`ncu_stall5.log`）。
+* **int8 tensor core 试过，否决（`imma1.log`）。**
+  * IMMA 峰值 20.1 TOPS，是 fp16 的 2 倍；
+  * 但 Q4_K 每 32 个权重一组 scale，float 收尾每输出每组要 4 条指令。
+  * 加上之后只剩 6.6–6.9 TOPS，不比 fp16 快。
+  * 与单路 dp4a GEMV 逐位一致的版本更慢：每 16 个权重就要做一次 float 运算。
+
+#### 10.2.3 其余 kernel
+
+* **`bgdn_step`（delta-net 一步）**：即 `ops.py` 的 `gdn_body`（T=1），grid 加一维放序列。
+  * 一个线程持有状态的一列（128 个 fp32 寄存器）。
+  * 求和次序与单路相同：顺序 FMA。
+  * 实测每层 1.95 ms，状态带宽 138 GB/s，是拷贝带宽 167.7 GB/s 的 82%（`gdn1.log`）。
+  * 试过把 conv 和 norm 提前、限 168 寄存器（`bgdn_step2`）：逐位相同，但溢出 464 B，慢到 2.87 ms，没用。
+* **`battn_prep` / `battn_decode` / `battn_combine`**：即 `ops.py` 三个注意力 kernel，每路有自己的位置和 key 数。
+  * split-K 8 段，chunk 32。
+* **`to_xp2`**：RMSNorm / SiLU·门，输出 XP2 次序的 fp16。
+* **`argmax_rows`**：并列时取小 id。
+
+#### 10.2.4 批量 prefill（`generate_batched`）
+
+* 从空状态起，提示词也走批量步，每步每路一个 token；
+* `bforce` 在 `pos+1 < len` 时把 argmax 换成提示词的下一个 token；
+* 提示短的序列先开始生成。
+
+一步 191 ms 管 64 路，22 token 的提示 24 步就吃完。单路逐条 prefill 要 17.2 s，这里只要约 4.6 s。
+
+长提示（几百 token 以上）不该这么喂：每个位置都要整整一步。那种情况应改走 `load()`（单路 prefill 后拷进槽位），或者另写分块的批量 prefill（未做）。
+
+#### 10.2.5 一步的时间分布（B=64，eager 逐 kernel 计时，`profile64b.json`）
+
+这是 v5 + v6、v7 之前的数。
+
+| kernel | 时间 | 占比 |
+|---|---|---|
+| Q4_K GEMM（112 次 launch） | 100.4 ms | 49.9% |
+| delta-net（24 层） | 46.5 ms | 23.1% |
+| Q6_K GEMM（33 次，含 head） | 40.9 ms | 20.3% |
+| split-K reduce | 4.6 ms | 2.3% |
+| `to_xp2` | 4.5 ms | 2.2% |
+| 注意力三件套 | 2.6 ms | 1.3% |
+| argmax | 0.9 ms | 0.4% |
+| **合计** | **201.3 ms** | |
+
+起点 v3 时是 241.1 ms（`profile64.json`）。v7 之后实测 191.3 ms 一步。
+
+### 10.3 正确性
+
+**GEMM 精度。** 与"fp16 反量化权重 × fp16 激活、fp32 参考"比：
+
+* v7 的最大相对误差 2.7e-4–4.7e-4；
+* 覆盖 T ∈ {1, 9, 48, 64}、CTA 数 ∈ {10, 7, 3}、三种行数（含不满 tile 的 300 行）、两种量化；
+* 两次运行逐位相同（`bgemm7.log`）；
+* v4 / v5 / v6 与 v3 在同样的组合下 `torch.equal`。
+
+**与单路贪心逐 token 比。** 单路即 `FastQwen35.generate`，plain，int8 激活的 dp4a GEMV。8 条序列、各 257 token：
+
+| 序列 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 首个不同位置 | 236 | 235 | 48 | 202 | 21 | 25 | 2 | 13 |
+| 单路在该位置的 top-2 logit 差 | 0.018 | 0.098 | 0.016 | 0.062 | 0.025 | 0.008 | 0.027 | 0.071 |
+
+* 每一处分歧都发生在单路自己几乎平票（差 < 0.1 logit）的位置。
+* 原因是数值路径不同：批量用 fp16 激活，单路用 int8（q8_1）激活。
+  * 这不是错误，也不能消除。逐位对齐的版本见上，比 fp16 还慢。
+* v6、v7、v7 + 批量 prefill 三种跑法（256 步、8 条）给出完全相同的这 8 个分歧点（`batch4/5/7/8.json`）。
+  v3 只在 128 步、4 条上比过：序列 2 同样在 48 处分歧、margin 0.0163，0 / 1 / 3 在 129 个 token 内全同（`batch1/2.log`），与之一致。
+
+### 10.4 显存（B=64，ctx ≈ 290）
+
+| 项 | 量 |
+|---|---|
+| 权重 | 4.78 GiB |
+| 64 路状态 | 3.95 GiB：delta-net 3.0 GiB，conv 0.28 GiB，K/V 0.56 GiB（8 层 × 64 路 × 289 位置 fp16），logits 0.06 GiB，激活 / workspace 其余 |
+| 剩余空闲 | 1.0–1.23 GiB |
+| qwenjev | 4.1 GiB，未受影响 |
+
+再加 16 路就要多 1 GiB，所以 B=64 是这张卡的上限。GEMM tile 的 N 也正好是 64。
+
+### 10.5 温度：持续吞吐的上限
+
+governor 是 `/opt/llama/thermal-governor.sh`，每 10 s 跑一次（只读查看，未改）：
+
+| 温度 | 时钟天花板 |
+|---|---|
+| < 79 °C | 1000 MHz |
+| 79–82 °C | 700 MHz |
+| ≥ 83 °C | 500 MHz |
+
+≥ 88 °C 时还会停掉 `llamacpp-nyx`。
+
+A2 是被动散热，满载批量解码约 34–35 W，空闲约 17–19 W。
+
+**冷机起跑：**
+
+* 61 °C 开始，prefill 加 256 步 decode（约 66 s）后到 71 °C，全程 997 MHz（`batch7.json`）。
+
+**连续跑**（`batch6.json`，起点 76 °C，即上一次跑完的余热）：
+
+| 配置 | 平均时钟 | 吞吐 |
+|---|---|---|
+| B=48 | 751 MHz | 238.7 tok/s |
+| B=64 | 697 MHz | 253.0 tok/s |
+| 再一次 B=64 | 577 MHz（最低 495） | 210.3 tok/s |
+
+到 83 °C 后就稳定在 700 / 500 MHz 两档之间。
+
+**估算：持续 300 要什么**（推算，不是测量）：
+
+* 按上面几点粗拟，79 °C 以下能长期散掉的功率约 31 W。
+* 现在每 token 的动态能耗约 (34.8 − 17) W ÷ 334.5 ≈ 0.053 J。
+* 要在 ≤ 31 W 下持续 300 tok/s，动态能耗得降到约 0.048 J/token（再省 ~10%）。
+* 另一条路是 700 MHz 下 GEMM 跑到 tensor 峰值的约 92%（现在平均约 71%）。
+* 两条都超出本章已做的。
+
+散热和 governor 阈值是硬件 / 运维的事，按用户要求没有动。
+
+### 10.6 复跑
+
+在 A2 上跑，先等温度 < 65 °C。一次约 3 分钟；`--check 8` 另加约 1.5 分钟单路对照。
+
+```sh
+cd /root/di_work/batch
+setsid nohup ./run_b.sh runs/batchX.log scripts/batch_bench.py --batches 64 --steps 256 --check 8 \
+  --out runs/batchX.json > /dev/null 2>&1 < /dev/null &
+# 端到端（批量 prefill）：再加 --prefill batched
+# 逐 kernel 时间：./run_b.sh runs/p.log scripts/batch_profile.py --batch 64
+# GEMM：scripts/bgemm7_bench.py（v7 对 v6，含精度 / 确定性检查）；scripts/gdn_bench.py（delta-net）
+```
+
+### 10.7 文件
+
+**A2：**
+
+* `/root/di_work/src/deepinfer/qwen35/`：
+  * `batch_kernels.py`，sha256 前缀 `977986bc…`；
+  * `batch.py`，`7c9c546b…`；
+  * `batch_gemm.py`（Triton 原型），`a3546a9c…`。
+* `/root/di_work/batch/`：`scripts/`、`run_b.sh`、`run_ncu*.sh`、`runs/`（全部日志、JSON、cubin、SASS）。
+
+**本地，`aether/a2_gate/batch/`：**
+
+* 上述三个源文件（sha256 与 A2 一致）；
+* 全部脚本与 `run_*.sh`；
+* `runs/` 下 31 个日志和 JSON 的拷贝。
+
+### 10.8 没做 / 局限
+
+* **只有贪心（温度 0）。** 没有 top-k / top-p 采样。
+* **没有停词，也没有槽位回填。** 每路都生成满步数，不做连续批处理，序列结束后也不补新请求。
+  * 线上服务要加：EOS 检测、退槽、单路 `load()` 填新序列。
+* **B 最多 64。** 受 GEMM tile 宽度和显存限制。
+* **ctx 在建对象时定死。**
+* **批量 prefill 只适合短提示。** 见 10.2.4。
+* **delta-net 只到拷贝带宽的 82%**，GEMM 平均约 71% tensor 峰值，两处都还有余量。
+* **持续满载受温度限制**，见 10.5。

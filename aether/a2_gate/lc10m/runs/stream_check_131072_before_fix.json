@@ -1,0 +1,61 @@
+{
+ "tokens": 131072,
+ "split": 49152,
+ "encode_window": 16384,
+ "reference_seconds": 237.2,
+ "reference_block_seconds": [
+  19.66,
+  30.79,
+  31.0,
+  31.03,
+  31.01,
+  31.0,
+  31.37,
+  31.38
+ ],
+ "stream_seconds": 256.3,
+ "stream_block_seconds": [
+  19.68,
+  30.79,
+  31.03,
+  41.41,
+  31.04,
+  31.03,
+  34.2,
+  36.99
+ ],
+ "resumed_at": 49152,
+ "write_seconds": 1.9,
+ "writer_wait_seconds": 0.0,
+ "ring_gib": 1.08,
+ "disk_reads": 0,
+ "kv_identical": false,
+ "kv_mismatched": [
+  "latent[21]",
+  "scale[21]",
+  "pe[21]",
+  "latent[22]",
+  "scale[22]",
+  "pe[22]",
+  "latent[23]",
+  "scale[23]",
+  "pe[23]",
+  "latent[24]",
+  "scale[24]",
+  "pe[24]",
+  "latent[25]",
+  "scale[25]",
+  "pe[25]",
+  "latent[26]",
+  "scale[26]",
+  "pe[26]"
+ ],
+ "logits_identical": false,
+ "logits_sha": [
+  "126940d8a6ae7ad2",
+  "73264de765db0bae"
+ ],
+ "extents_identical": true,
+ "tokens_identical": true,
+ "kv_sha_layer0_latent": "d27aeca7ba74c2e4"
+}

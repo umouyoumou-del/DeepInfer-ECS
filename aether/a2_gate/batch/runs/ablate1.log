@@ -1,0 +1,20 @@
+plan: 96 units, splits 1
+  bgemm3_q12_n8  regs 142  local(spill) 0 B  max threads 256
+  bgemm3_q14_n8  regs 153  local(spill) 0 B  max threads 192
+  bgdn_step      regs 255  local(spill) 48 B  max threads 128
+  to_xp2         regs  24  local(spill) 0 B  max threads 256
+base         1.963 ms    6.56 TFLOPS (of the MMAs it runs)
+peak        10 CTAs x 8 warps:  10.01 TFLOPS
+peak        20 CTAs x 8 warps:  10.11 TFLOPS
+peak        40 CTAs x 8 warps:  10.17 TFLOPS
+nodeq        1.881 ms    6.85 TFLOPS (of the MMAs it runs)
+Traceback (most recent call last):
+  File "/root/di_work/batch/scripts/bgemm_ablate.py", line 144, in <module>
+    main()
+  File "/root/di_work/batch/scripts/bgemm_ablate.py", line 100, in main
+    mod = cp.RawModule(code=PRE + variant(name), options=("--std=c++17",))
+                                  ^^^^^^^^^^^^^
+  File "/root/di_work/batch/scripts/bgemm_ablate.py", line 70, in variant
+    assert src.count(MMA2) == 2
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError

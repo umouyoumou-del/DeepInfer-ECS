@@ -1,0 +1,192 @@
+{
+ "checks": [
+  {
+   "qtype": 12,
+   "T": 1,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 1,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 1,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 9,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 9,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 9,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 48,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 48,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 48,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 64,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 64,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 12,
+   "T": 64,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 1,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 1,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 1,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 9,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 9,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 9,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 48,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 48,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 48,
+   "splits": 4,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 64,
+   "splits": 1,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 64,
+   "splits": 2,
+   "identical": true
+  },
+  {
+   "qtype": 14,
+   "T": 64,
+   "splits": 4,
+   "identical": true
+  }
+ ],
+ "times": [
+  {
+   "group": "gate+up",
+   "T": 64,
+   "old_ms": 1.8,
+   "new_ms": 1.798
+  },
+  {
+   "group": "ffn_down",
+   "T": 64,
+   "old_ms": 0.991,
+   "new_ms": 0.986
+  },
+  {
+   "group": "gdn qkv+z",
+   "T": 64,
+   "old_ms": 0.945,
+   "new_ms": 0.936
+  },
+  {
+   "group": "ssm_out",
+   "T": 64,
+   "old_ms": 0.434,
+   "new_ms": 0.44
+  },
+  {
+   "group": "attn q+k+v",
+   "T": 64,
+   "old_ms": 0.754,
+   "new_ms": 0.758
+  },
+  {
+   "group": "attn_output",
+   "T": 64,
+   "old_ms": 0.443,
+   "new_ms": 0.434
+  },
+  {
+   "group": "head",
+   "T": 64,
+   "old_ms": 23.017,
+   "new_ms": 17.795
+  }
+ ]
+}

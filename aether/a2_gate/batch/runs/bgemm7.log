@@ -1,0 +1,38 @@
+check q12 T  1 ctas 10: err 4.7e-04 3.4e-04 3.5e-04  det True  pieces 26 split 7
+check q12 T  1 ctas  7: err 4.5e-04 3.4e-04 3.6e-04  det True  pieces 24 split 5
+check q12 T  1 ctas  3: err 4.6e-04 3.4e-04 3.6e-04  det True  pieces 21 split 2
+check q12 T  9 ctas 10: err 3.9e-04 4.3e-04 4.0e-04  det True  pieces 26 split 7
+check q12 T  9 ctas  7: err 3.9e-04 4.3e-04 3.9e-04  det True  pieces 24 split 5
+check q12 T  9 ctas  3: err 3.9e-04 4.3e-04 3.8e-04  det True  pieces 21 split 2
+check q12 T 48 ctas 10: err 3.9e-04 3.3e-04 3.7e-04  det True  pieces 26 split 7
+check q12 T 48 ctas  7: err 3.8e-04 3.3e-04 3.7e-04  det True  pieces 24 split 5
+check q12 T 48 ctas  3: err 3.9e-04 3.3e-04 3.8e-04  det True  pieces 21 split 2
+check q12 T 64 ctas 10: err 3.7e-04 4.4e-04 3.7e-04  det True  pieces 26 split 7
+check q12 T 64 ctas  7: err 3.7e-04 4.4e-04 3.8e-04  det True  pieces 24 split 5
+check q12 T 64 ctas  3: err 3.7e-04 4.4e-04 3.7e-04  det True  pieces 21 split 2
+check q14 T  1 ctas 10: err 3.3e-04 2.5e-04 3.9e-04  det True  pieces 26 split 7
+check q14 T  1 ctas  7: err 3.3e-04 2.5e-04 3.8e-04  det True  pieces 24 split 5
+check q14 T  1 ctas  3: err 3.2e-04 2.5e-04 3.8e-04  det True  pieces 21 split 2
+check q14 T  9 ctas 10: err 3.1e-04 3.0e-04 3.3e-04  det True  pieces 26 split 7
+check q14 T  9 ctas  7: err 3.1e-04 3.0e-04 3.3e-04  det True  pieces 24 split 5
+check q14 T  9 ctas  3: err 3.1e-04 3.0e-04 3.3e-04  det True  pieces 21 split 2
+check q14 T 48 ctas 10: err 3.2e-04 4.1e-04 2.9e-04  det True  pieces 26 split 7
+check q14 T 48 ctas  7: err 3.3e-04 4.1e-04 3.0e-04  det True  pieces 24 split 5
+check q14 T 48 ctas  3: err 3.2e-04 4.1e-04 2.9e-04  det True  pieces 21 split 2
+check q14 T 64 ctas 10: err 2.8e-04 3.7e-04 3.6e-04  det True  pieces 26 split 7
+check q14 T 64 ctas  7: err 2.7e-04 3.7e-04 3.5e-04  det True  pieces 24 split 5
+check q14 T 64 ctas  3: err 2.8e-04 3.7e-04 3.6e-04  det True  pieces 21 split 2
+CHECKS PASS
+T 64 gate+up       v6   1.796 ms (splits 1, units 96)  v7   1.683 ms ( 7.66 TFLOPS, 104 pieces, 8 split tiles)  x32
+T 64 ffn_down q4   v6   0.993 ms (splits 3, units 48)  v7   0.871 ms ( 7.39 TFLOPS, 24 pieces, 8 split tiles)  x16
+T 64 ffn_down q6   v6   1.039 ms (splits 3, units 48)  v7   0.953 ms ( 6.76 TFLOPS, 24 pieces, 8 split tiles)  x16
+T 64 gdn qkv+z q4  v6   0.944 ms (splits 1, units 50)  v7   0.896 ms ( 7.23 TFLOPS, 50 pieces, 0 split tiles)  x12
+T 64 gdn z q4      v6   0.488 ms (splits 4, units 72)  v7   0.377 ms ( 5.78 TFLOPS, 26 pieces, 8 split tiles)  x12
+T 64 gdn qkv q6    v6   0.806 ms (splits 2, units 64)  v7   0.667 ms ( 6.44 TFLOPS, 40 pieces, 8 split tiles)  x12
+T 64 ssm_out       v6   0.434 ms (splits 4, units 64)  v7   0.350 ms ( 6.14 TFLOPS, 24 pieces, 8 split tiles)  x24
+T 64 attn q+k(+v)  v6   0.758 ms (splits 1, units 40)  v7   0.723 ms ( 7.42 TFLOPS, 40 pieces, 0 split tiles)  x4
+T 64 attn q+k      v6   0.856 ms (splits 2, units 72)  v7   0.683 ms ( 7.07 TFLOPS, 44 pieces, 8 split tiles)  x4
+T 64 attn v q6     v6   0.170 ms (splits 4, units 16)  v7   0.157 ms ( 3.41 TFLOPS, 12 pieces, 4 split tiles)  x4
+T 64 attn_output   v6   0.434 ms (splits 4, units 64)  v7   0.348 ms ( 6.17 TFLOPS, 24 pieces, 8 split tiles)  x8
+T 64 head          v6  17.794 ms (splits 1, units 970)  v7  17.400 ms ( 7.48 TFLOPS, 970 pieces, 0 split tiles)  x1
+T 64: one step's matrices v6 155.7 ms, v7 141.2 ms -> 453 tok/s (matrices only)

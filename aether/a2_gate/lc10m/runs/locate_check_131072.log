@@ -1,0 +1,142 @@
+Token indices sequence length is longer than the specified maximum sequence length for this model (27594 > 16384). Running this sequence through the model will result in indexing errors
+DeepseekV2ForCausalLM has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+/opt/diq/venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+reference locate 16 tokens (max): 11.0 s
+reference locate 17 tokens (max): 3.5 s
+reference locate 274 tokens (max): 17.5 s
+reference locate 16 tokens (max): 2.7 s
+reference locate 17 tokens (sum): 3.0 s
+{
+ "tokens": 131072,
+ "stage_gpu_slots": 70000,
+ "requests": [
+  {
+   "tokens": 16,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 11.0,
+   "batched_seconds": 3.0,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 17,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 3.5,
+   "batched_seconds": 3.2,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 274,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 17.5,
+   "batched_seconds": 17.6,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 16,
+   "reduce": "max",
+   "score_tokens": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 2.7,
+   "batched_seconds": 2.9,
+   "top5_ref": [
+    0,
+    2047,
+    2020,
+    2045,
+    2012
+   ],
+   "top5_batched": [
+    0,
+    2047,
+    2020,
+    2045,
+    2012
+   ]
+  },
+  {
+   "tokens": 17,
+   "reduce": "sum",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 3.0,
+   "batched_seconds": 3.2,
+   "top5_ref": [
+    0,
+    2047,
+    2046,
+    2045,
+    2012
+   ],
+   "top5_batched": [
+    0,
+    2047,
+    2046,
+    2045,
+    2012
+   ]
+  }
+ ],
+ "batched_total_seconds": 81.5,
+ "staging_seconds": 51.6,
+ "stage_read_seconds": 49.6
+}
+RESULT PASS

@@ -1,0 +1,9 @@
+IDENTICAL PASS
+T 64 gate+up      old   2.049 ms  new   1.796 ms ( 7.17 TFLOPS, splits 1, units 96)  x32
+T 64 ffn_down     old   1.100 ms  new   0.982 ms ( 6.56 TFLOPS, splits 3, units 48)  x32
+T 64 gdn qkv+z    old   1.069 ms  new   0.943 ms ( 6.83 TFLOPS, splits 1, units 48)  x24
+T 64 ssm_out      old   0.482 ms  new   0.442 ms ( 4.86 TFLOPS, splits 4, units 64)  x24
+T 64 attn q+k+v   old   0.867 ms  new   0.757 ms ( 7.10 TFLOPS, splits 1, units 40)  x8
+T 64 attn_output  old   0.481 ms  new   0.440 ms ( 4.88 TFLOPS, splits 4, units 64)  x8
+T 64 head         old  28.339 ms  new  23.018 ms ( 5.66 TFLOPS, splits 1, units 1294)  x1
+T 64: one step's matrices old 177.1 ms, new 154.7 ms -> 414 tok/s (matrices only)

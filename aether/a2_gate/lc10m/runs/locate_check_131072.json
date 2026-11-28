@@ -1,0 +1,129 @@
+{
+ "tokens": 131072,
+ "stage_gpu_slots": 70000,
+ "requests": [
+  {
+   "tokens": 16,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 11.0,
+   "batched_seconds": 3.0,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 17,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 3.5,
+   "batched_seconds": 3.2,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 274,
+   "reduce": "max",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 17.5,
+   "batched_seconds": 17.6,
+   "top5_ref": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ],
+   "top5_batched": [
+    2047,
+    0,
+    2045,
+    2046,
+    2043
+   ]
+  },
+  {
+   "tokens": 16,
+   "reduce": "max",
+   "score_tokens": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 2.7,
+   "batched_seconds": 2.9,
+   "top5_ref": [
+    0,
+    2047,
+    2020,
+    2045,
+    2012
+   ],
+   "top5_batched": [
+    0,
+    2047,
+    2020,
+    2045,
+    2012
+   ]
+  },
+  {
+   "tokens": 17,
+   "reduce": "sum",
+   "score_tokens": null,
+   "identical": true,
+   "max_abs_diff": 0.0,
+   "reference_seconds": 3.0,
+   "batched_seconds": 3.2,
+   "top5_ref": [
+    0,
+    2047,
+    2046,
+    2045,
+    2012
+   ],
+   "top5_batched": [
+    0,
+    2047,
+    2046,
+    2045,
+    2012
+   ]
+  }
+ ],
+ "batched_total_seconds": 81.5,
+ "staging_seconds": 51.6,
+ "stage_read_seconds": 49.6
+}

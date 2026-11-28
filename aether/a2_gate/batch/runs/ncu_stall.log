@@ -1,0 +1,75 @@
+==WARNING== Could not determine user home directory for section deployment.
+==WARNING== Using "/usr/lib/x86_64-linux-gnu/nsight-compute/target/linux-desktop-glibc_2_11_3-x64/../../sections" instead.
+==WARNING== See https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#faq.
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 143217 (/usr/bin/python3.12)
+==PROF== Profiling "bgemm3_q14_n8": 0%....50%....100% - 8 passes
+==PROF== Profiling "bgemm3_q12_n8": 0%....50%....100% - 8 passes
+done
+==PROF== Disconnected from process 143217
+[143217] python3.12@127.0.0.1
+  bgemm3_q14_n8 (128, 1, 1)x(192, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Command line profiler metrics
+    ----------------------------------------------------------------------------------- ----------- ------------
+    Metric Name                                                                         Metric Unit Metric Value
+    ----------------------------------------------------------------------------------- ----------- ------------
+    gpu__time_duration.sum                                                                  msecond         2.84
+    smsp__average_warps_issue_stalled_barrier_per_issue_active.ratio                           inst         0.95
+    smsp__average_warps_issue_stalled_branch_resolving_per_issue_active.ratio                  inst         0.09
+    smsp__average_warps_issue_stalled_dispatch_stall_per_issue_active.ratio                    inst         0.08
+    smsp__average_warps_issue_stalled_drain_per_issue_active.ratio                             inst         0.00
+    smsp__average_warps_issue_stalled_imc_miss_per_issue_active.ratio                          inst         0.00
+    smsp__average_warps_issue_stalled_lg_throttle_per_issue_active.ratio                       inst         0.00
+    smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio                   inst         0.11
+    smsp__average_warps_issue_stalled_long_scoreboard_pipe_l1tex_per_issue_active.ratio        inst         0.11
+    smsp__average_warps_issue_stalled_math_pipe_throttle_per_issue_active.ratio                inst         1.84
+    smsp__average_warps_issue_stalled_membar_per_issue_active.ratio                            inst            0
+    smsp__average_warps_issue_stalled_mio_throttle_per_issue_active.ratio                      inst         0.15
+    smsp__average_warps_issue_stalled_mio_throttle_pipe_mio_per_issue_active.ratio             inst         0.15
+    smsp__average_warps_issue_stalled_misc_per_issue_active.ratio                              inst         0.00
+    smsp__average_warps_issue_stalled_no_instruction_per_issue_active.ratio                    inst         0.05
+    smsp__average_warps_issue_stalled_not_selected_per_issue_active.ratio                      inst         0.21
+    smsp__average_warps_issue_stalled_selected_per_issue_active.ratio                          inst            1
+    smsp__average_warps_issue_stalled_short_scoreboard_per_issue_active.ratio                  inst         0.13
+    smsp__average_warps_issue_stalled_sleeping_per_issue_active.ratio                          inst            0
+    smsp__average_warps_issue_stalled_tex_throttle_per_issue_active.ratio                      inst            0
+    smsp__average_warps_issue_stalled_wait_per_issue_active.ratio                              inst         1.27
+    sm__inst_executed_pipe_tensor_op_hmma.sum                                                  inst    3,145,728
+    sm__pipe_tensor_op_hmma_cycles_active.avg.pct_of_peak_sustained_active                        %        45.38
+    smsp__inst_executed.sum                                                                    inst   28,258,176
+    ----------------------------------------------------------------------------------- ----------- ------------
+
+  bgemm3_q12_n8 (96, 1, 1)x(256, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Command line profiler metrics
+    ----------------------------------------------------------------------------------- ----------- ------------
+    Metric Name                                                                         Metric Unit Metric Value
+    ----------------------------------------------------------------------------------- ----------- ------------
+    gpu__time_duration.sum                                                                  msecond         1.96
+    smsp__average_warps_issue_stalled_barrier_per_issue_active.ratio                           inst         0.28
+    smsp__average_warps_issue_stalled_branch_resolving_per_issue_active.ratio                  inst         0.09
+    smsp__average_warps_issue_stalled_dispatch_stall_per_issue_active.ratio                    inst         0.07
+    smsp__average_warps_issue_stalled_drain_per_issue_active.ratio                             inst         0.00
+    smsp__average_warps_issue_stalled_imc_miss_per_issue_active.ratio                          inst         0.00
+    smsp__average_warps_issue_stalled_lg_throttle_per_issue_active.ratio                       inst         0.00
+    smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio                   inst         0.29
+    smsp__average_warps_issue_stalled_long_scoreboard_pipe_l1tex_per_issue_active.ratio        inst         0.29
+    smsp__average_warps_issue_stalled_math_pipe_throttle_per_issue_active.ratio                inst         3.53
+    smsp__average_warps_issue_stalled_membar_per_issue_active.ratio                            inst            0
+    smsp__average_warps_issue_stalled_mio_throttle_per_issue_active.ratio                      inst         0.14
+    smsp__average_warps_issue_stalled_mio_throttle_pipe_mio_per_issue_active.ratio             inst         0.14
+    smsp__average_warps_issue_stalled_misc_per_issue_active.ratio                              inst         0.00
+    smsp__average_warps_issue_stalled_no_instruction_per_issue_active.ratio                    inst         0.04
+    smsp__average_warps_issue_stalled_not_selected_per_issue_active.ratio                      inst         0.38
+    smsp__average_warps_issue_stalled_selected_per_issue_active.ratio                          inst            1
+    smsp__average_warps_issue_stalled_short_scoreboard_per_issue_active.ratio                  inst         0.16
+    smsp__average_warps_issue_stalled_sleeping_per_issue_active.ratio                          inst            0
+    smsp__average_warps_issue_stalled_tex_throttle_per_issue_active.ratio                      inst            0
+    smsp__average_warps_issue_stalled_wait_per_issue_active.ratio                              inst         1.51
+    sm__inst_executed_pipe_tensor_op_hmma.sum                                                  inst    3,145,728
+    sm__pipe_tensor_op_hmma_cycles_active.avg.pct_of_peak_sustained_active                        %        67.20
+    smsp__inst_executed.sum                                                                    inst   19,940,448
+    ----------------------------------------------------------------------------------- ----------- ------------
+
+exit 0

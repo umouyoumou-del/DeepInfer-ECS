@@ -29,7 +29,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 
 const banner = `
   DeepInfer-ECS %s - Expert Coordination System

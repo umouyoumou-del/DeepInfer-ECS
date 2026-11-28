@@ -1,0 +1,14 @@
+Token indices sequence length is longer than the specified maximum sequence length for this model (27594 > 16384). Running this sequence through the model will result in indexing errors
+DeepseekV2ForCausalLM has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+runtime loaded: 2.16 GiB allocated, 8.16 GiB free
+filled 262,144 tokens (264,192 on the GPU) in 1 s
+/opt/diq/venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+locate neutral (16 tokens): [{'seconds': 65.77, 'peak_extra_gib': 0.75}, {'seconds': 13.93, 'peak_extra_gib': 0.75}]
+locate question (17 tokens): [{'seconds': 9.83, 'peak_extra_gib': 0.76}, {'seconds': 3.95, 'peak_extra_gib': 0.76}]
+locate question+answer (274 tokens): [{'seconds': 46.51, 'moe': 18.497, 'peak_extra_gib': 0.84}, {'seconds': 44.63, 'moe': 16.645, 'peak_extra_gib': 0.84}]
+refine 7684 -> 162 tokens: [{'seconds': 156.88, 'attention': 2.258, 'moe': 60.769, 'short_prefill': 53.865, 'block_mass': 1.327}, {'seconds': 120.18, 'attention': 2.2, 'moe': 30.129, 'short_prefill': 19.354, 'block_mass': 1.228}]
+Terminated

@@ -1,0 +1,177 @@
+Token indices sequence length is longer than the specified maximum sequence length for this model (27594 > 16384). Running this sequence through the model will result in indexing errors
+DeepseekV2ForCausalLM has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+/opt/diq/venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+[feedback]  1 MK FULL 1/1 located 1/1 rounds 2 (133 s) | What is the special magic number for crimson falcon? -> "First, let's identify the relevant information from the provided text:\n\n1. The special magic number for crimson falcon i"
+[feedback]  2 2H FULL 1/1 located 2/2 rounds 2 (154 s) | What is the employee badge number of the person who holds th -> 'The employee badge number of Kaila Brenn is 1877827.\n\nTo find the employee badge number of the person who holds the vaul'
+[feedback]  3 VT MISS 5/5 extras ['ACSYD', 'AVAGG', 'KYHQJ', 'MDJMC'] DECOY ['ACSYD', 'AVAGG', 'KYHQJ', 'MDJMC'] located 5/5 rounds 3 (1124 s) | Find all variables that are assigned the value 14673, direct -> 'To find all variables that are assigned the value 14673, we need to follow the assignments step by step. Here are the VA'
+[feedback] questions fully right 2/3, items 7/7, by kind {'MK': '1/1', '2H': '1/1', 'VT': '0/1'}
+pass 1: 4 locates, 102 query tokens
+  stage: 131,072 slots in VRAM, 0 pinned (largest query 41 tokens, block mass 0.01 GiB)
+  layer 1/27, 0.1 min (staging 0.0 min)
+  layer 7/27, 0.2 min (staging 0.1 min)
+  layer 14/27, 0.3 min (staging 0.2 min)
+  layer 21/27, 0.4 min (staging 0.2 min)
+  layer 27/27, 0.6 min (staging 0.3 min)
+pass 1 done in 0.6 min
+pass 2: 3 locates, 572 query tokens
+  stage: 93,908 slots in VRAM, 37,164 pinned (largest query 298 tokens, block mass 0.04 GiB)
+  layer 1/27, 0.0 min (staging 0.0 min)
+  layer 7/27, 0.2 min (staging 0.0 min)
+  layer 14/27, 0.3 min (staging 0.1 min)
+  layer 21/27, 0.5 min (staging 0.1 min)
+  layer 27/27, 0.6 min (staging 0.1 min)
+pass 2 done in 0.6 min
+pass 3: 3 locates, 49 query tokens
+  stage: 131,072 slots in VRAM, 0 pinned (largest query 17 tokens, block mass 0.00 GiB)
+  layer 1/27, 0.0 min (staging 0.0 min)
+  layer 7/27, 0.2 min (staging 0.1 min)
+  layer 14/27, 0.3 min (staging 0.3 min)
+  layer 21/27, 0.5 min (staging 0.4 min)
+  layer 27/27, 0.6 min (staging 0.5 min)
+pass 3 done in 0.6 min
+[feedback]  1 2H FULL 1/1 located 2/2 rounds 2 (703 s) | What is the employee badge number of the person who holds th -> 'The employee badge number of Kaila Brenn is 1877827.\n\nTo find the employee badge number of the person who holds the vaul'
+[feedback] questions fully right 1/1, items 1/1, by kind {'2H': '1/1'}
+[feedback]  1 MK FULL 1/1 located 1/1 rounds 2 (756 s) | What is the special magic number for crimson falcon? -> "First, let's identify the relevant information from the provided text:\n\n1. The special magic number for crimson falcon i"
+[feedback] questions fully right 1/1, items 1/1, by kind {'MK': '1/1'}
+pass 4: 1 locates, 298 query tokens
+  stage: 93,908 slots in VRAM, 37,164 pinned (largest query 298 tokens, block mass 0.04 GiB)
+  layer 1/27, 0.0 min (staging 0.0 min)
+  layer 7/27, 0.2 min (staging 0.1 min)
+  layer 14/27, 0.3 min (staging 0.2 min)
+  layer 21/27, 0.5 min (staging 0.3 min)
+  layer 27/27, 0.6 min (staging 0.4 min)
+pass 4 done in 0.6 min
+pass 5: 1 locates, 16 query tokens
+  stage: 131,072 slots in VRAM, 0 pinned (largest query 16 tokens, block mass 0.00 GiB)
+  layer 1/27, 0.0 min (staging 0.0 min)
+  layer 7/27, 0.2 min (staging 0.1 min)
+  layer 14/27, 0.3 min (staging 0.3 min)
+  layer 21/27, 0.5 min (staging 0.4 min)
+  layer 27/27, 0.6 min (staging 0.6 min)
+pass 5 done in 0.6 min
+[feedback]  1 VT MISS 5/5 extras ['ACSYD', 'AVAGG', 'KYHQJ', 'MDJMC'] DECOY ['ACSYD', 'AVAGG', 'KYHQJ', 'MDJMC'] located 5/5 rounds 3 (1521 s) | Find all variables that are assigned the value 14673, direct -> 'To find all variables that are assigned the value 14673, we need to follow the assignments step by step. Here are the VA'
+[feedback] questions fully right 0/1, items 5/5, by kind {'VT': '0/1'}
+{
+ "tokens": 131072,
+ "document_sha256": "965501c37a66476493a2c5a2ac059acb0ff0a0894b7240ffa4762ee939915ed8",
+ "questions": [
+  "What is the special magic number for crimson falcon?",
+  "What is the employee badge number of the person who holds the vault key of the Orrin observatory?",
+  "Find all variables that are assigned the value 14673, directly or through a chain of assignments (VAR B = VAR A gives B the value of A)."
+ ],
+ "reference_prefill_seconds": 237.8,
+ "reference_answer_seconds": 1416.0,
+ "stream_prefill_seconds": 237.6,
+ "batched_answer_seconds": 1521.2,
+ "passes": [
+  {
+   "locates": 4,
+   "query_tokens": 102,
+   "seconds": 33.9,
+   "staging_seconds": 18.0,
+   "per_locate_seconds": [
+    3.3,
+    5.2,
+    4.4,
+    2.5
+   ]
+  },
+  {
+   "locates": 3,
+   "query_tokens": 572,
+   "seconds": 36.9,
+   "staging_seconds": 7.0,
+   "per_locate_seconds": [
+    8.4,
+    7.9,
+    13.4
+   ]
+  },
+  {
+   "locates": 3,
+   "query_tokens": 49,
+   "seconds": 37.3,
+   "staging_seconds": 29.4,
+   "per_locate_seconds": [
+    2.4,
+    2.4,
+    2.5
+   ]
+  },
+  {
+   "locates": 1,
+   "query_tokens": 298,
+   "seconds": 36.5,
+   "staging_seconds": 22.9,
+   "per_locate_seconds": [
+    13.4
+   ]
+  },
+  {
+   "locates": 1,
+   "query_tokens": 16,
+   "seconds": 36.3,
+   "staging_seconds": 33.6,
+   "per_locate_seconds": [
+    2.4
+   ]
+  }
+ ],
+ "stages": [
+  {
+   "gpu_slots": 131072,
+   "host_slots": 0,
+   "lbm_gib": 0.01,
+   "alloc_seconds": 0.0,
+   "prefetch_seconds": 28.4,
+   "fill_seconds": 3.3,
+   "read_seconds": 0.7
+  },
+  {
+   "gpu_slots": 93908,
+   "host_slots": 37164,
+   "lbm_gib": 0.04,
+   "alloc_seconds": 0.0,
+   "prefetch_seconds": 31.8,
+   "fill_seconds": 3.2,
+   "read_seconds": 0.7
+  },
+  {
+   "gpu_slots": 131072,
+   "host_slots": 0,
+   "lbm_gib": 0.0,
+   "alloc_seconds": 0.0,
+   "prefetch_seconds": 33.6,
+   "fill_seconds": 3.1,
+   "read_seconds": 0.7
+  },
+  {
+   "gpu_slots": 93908,
+   "host_slots": 37164,
+   "lbm_gib": 0.04,
+   "alloc_seconds": 0.0,
+   "prefetch_seconds": 32.5,
+   "fill_seconds": 3.2,
+   "read_seconds": 0.7
+  },
+  {
+   "gpu_slots": 131072,
+   "host_slots": 0,
+   "lbm_gib": 0.0,
+   "alloc_seconds": 0.0,
+   "prefetch_seconds": 32.9,
+   "fill_seconds": 3.0,
+   "read_seconds": 0.8
+  }
+ ],
+ "identical": [
+  true,
+  true,
+  true
+ ]
+}
+RESULT PASS

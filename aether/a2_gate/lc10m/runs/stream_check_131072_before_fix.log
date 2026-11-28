@@ -1,0 +1,69 @@
+Token indices sequence length is longer than the specified maximum sequence length for this model (27594 > 16384). Running this sequence through the model will result in indexing errors
+DeepseekV2ForCausalLM has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+reference: 237.2 s, blocks [19.66, 30.79, 31.0, 31.03, 31.01, 31.0, 31.37, 31.38]
+streamed: 256.3 s, blocks [19.68, 30.79, 31.03, 41.41, 31.04, 31.03, 34.2, 36.99]
+{
+ "tokens": 131072,
+ "split": 49152,
+ "encode_window": 16384,
+ "reference_seconds": 237.2,
+ "reference_block_seconds": [
+  19.66,
+  30.79,
+  31.0,
+  31.03,
+  31.01,
+  31.0,
+  31.37,
+  31.38
+ ],
+ "stream_seconds": 256.3,
+ "stream_block_seconds": [
+  19.68,
+  30.79,
+  31.03,
+  41.41,
+  31.04,
+  31.03,
+  34.2,
+  36.99
+ ],
+ "resumed_at": 49152,
+ "write_seconds": 1.9,
+ "writer_wait_seconds": 0.0,
+ "ring_gib": 1.08,
+ "disk_reads": 0,
+ "kv_identical": false,
+ "kv_mismatched": [
+  "latent[21]",
+  "scale[21]",
+  "pe[21]",
+  "latent[22]",
+  "scale[22]",
+  "pe[22]",
+  "latent[23]",
+  "scale[23]",
+  "pe[23]",
+  "latent[24]",
+  "scale[24]",
+  "pe[24]",
+  "latent[25]",
+  "scale[25]",
+  "pe[25]",
+  "latent[26]",
+  "scale[26]",
+  "pe[26]"
+ ],
+ "logits_identical": false,
+ "logits_sha": [
+  "126940d8a6ae7ad2",
+  "73264de765db0bae"
+ ],
+ "extents_identical": true,
+ "tokens_identical": true,
+ "kv_sha_layer0_latent": "d27aeca7ba74c2e4"
+}
+RESULT FAIL
