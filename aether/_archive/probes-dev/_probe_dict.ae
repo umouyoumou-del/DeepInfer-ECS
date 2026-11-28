@@ -1,0 +1,32 @@
+import binpack
+
+def f() -> (int, int):
+    return 3, 4
+
+def run_all():
+    d: dict[int, list[int]] = {}
+    d[2] = [32, 18]
+    d[40] = [64, 36]
+    print("d[2]      =", str(d[2]))
+    print("contains  =", str(d.contains(2)), str(d.contains(99)))
+    t = f()
+    print("tuple0    =", str(t[0]), "tuple1 =", str(t[1]))
+    print("tuple type=", type_name(t))
+    # list[u8] -> list[int]
+    raw = binpack.pack_ints("<BBBB", [200, 5, 7, 9])
+    vals: list[int] = [int(x) for x in raw]
+    print("vals      =", str(vals))
+    print("vals type =", type_name(vals[0]))
+    # 负数取模/除法
+    print("-8 // 3   =", str(-8 // 3))
+    print("-8 % 3    =", str(-8 % 3))
+    # 字符串乘法 / 拼接
+    s = "ab"
+    print("concat    =", s + "cd")
+    print("len str   =", str(len(s)))
+    # 大 int 移位的 u64 边界
+    v = (1 << 31)
+    print("1<<31     =", str(v), type_name(v))
+    print("1<<32     =", str((1 << 32)), type_name(1 << 32))
+
+run_all()

@@ -1,0 +1,579 @@
+{
+  "cases": {
+    "alias_auto_gptq": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "alias_auto_gptq",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "alias_autoawq": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "alias_autoawq",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "alias_gptqmodel": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "alias_gptqmodel",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "already_w4a16": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "the source is already a DeepInfer-SM86 W4A16 checkpoint"
+    },
+    "alt_bit_key": {
+      "ok": {
+        "bits": 2,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 128,
+        "layout": "gptq",
+        "path_suffix": "alt_bit_key",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "alt_keys": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 64,
+        "layout": "gptq",
+        "path_suffix": "alt_keys",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "awq_autoawq_layout": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "autoawq",
+        "path_suffix": "awq_autoawq_layout",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "awq_bits_8": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "AWQ bits=8 is not supported; supported: 4"
+    },
+    "awq_gemm": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "awq_gemm",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "awq_layout_illegal": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "AWQ layout 'gemv' is not supported; pack the checkpoint with the AutoAWQ GEMM layout"
+    },
+    "awq_zero_point_only": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "awq_zero_point_only",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "bits_float": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "bits_float",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "bits_list": {
+      "error": "TypeError",
+      "message": "",
+      "message_ignored": true
+    },
+    "bits_null": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "bits_null",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "bits_str": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 64,
+        "layout": "gptq",
+        "path_suffix": "bits_str",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "bits_str_bad": {
+      "error": "ValueError",
+      "message": "",
+      "message_ignored": true
+    },
+    "config_bad_json": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "config_bad_json",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "config_not_object": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "config_not_object",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "dir_named_gguf": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\dir_named.gguf: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "empty_dir": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\empty_dir: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "five_shards_qweight_last": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\five_shards_qweight_last: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "four_shards_qweight_last": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "four_shards_qweight_last",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gguf_dir": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gguf",
+        "group_size": null,
+        "layout": "",
+        "path_suffix": "model.gguf",
+        "quant_method": "gguf",
+        "symmetric": null
+      }
+    },
+    "gguf_file": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gguf",
+        "group_size": null,
+        "layout": "",
+        "path_suffix": "single.gguf",
+        "quant_method": "gguf",
+        "symmetric": null
+      }
+    },
+    "gguf_split": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "split GGUF checkpoints are not supported yet; merge the shards into one .gguf file first"
+    },
+    "gguf_upper": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gguf",
+        "group_size": null,
+        "layout": "",
+        "path_suffix": "MODEL.GGUF",
+        "quant_method": "gguf",
+        "symmetric": null
+      }
+    },
+    "gptq_autogptq": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "autogptq",
+        "path_suffix": "gptq_autogptq",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_bits_2": {
+      "ok": {
+        "bits": 2,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 128,
+        "layout": "gptq",
+        "path_suffix": "gptq_bits_2",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_bits_3": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "GPTQ bits=3 is not supported; supported: 2, 4, 8"
+    },
+    "gptq_bits_8": {
+      "ok": {
+        "bits": 8,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 128,
+        "layout": "gptq",
+        "path_suffix": "gptq_bits_8",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_ckpt_format": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "auto-gptq",
+        "path_suffix": "gptq_ckpt_format",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_layout_illegal": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "GPTQ checkpoint layout 'marlin' is not supported; supported layout is the standard GPTQ int32 qweight layout"
+    },
+    "gptq_packed_only": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "gptq_packed_only",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_packed_shard2": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "gptq_packed_shard2",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_quantize_config": {
+      "ok": {
+        "bits": 8,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 128,
+        "layout": "gptq",
+        "path_suffix": "gptq_quantize_config",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "gptq_standard": {
+      "ok": {
+        "bits": 4,
+        "desc_act": false,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "gptq_standard",
+        "quant_method": "gptq",
+        "symmetric": true
+      }
+    },
+    "group_size_false": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "per-channel group_size=False is not supported; use a grouped GPTQ/AWQ checkpoint"
+    },
+    "group_size_neg": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "per-channel group_size=-1 is not supported; use a grouped GPTQ/AWQ checkpoint"
+    },
+    "group_size_null": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "group_size_null",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "group_size_str": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 128,
+        "layout": "gptq",
+        "path_suffix": "group_size_str",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "group_size_zero": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "per-channel group_size=0 is not supported; use a grouped GPTQ/AWQ checkpoint"
+    },
+    "header_not_json": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\header_not_json: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "header_not_object": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\header_not_object: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "header_oob": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\header_oob: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "key_method": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "key_method",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "key_quant_type": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "key_quant_type",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "malformed_st": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\malformed_st: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "manifest_bad_json": {
+      "ok": {
+        "bits": 4,
+        "desc_act": false,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "manifest_bad_json",
+        "quant_method": "gptq",
+        "symmetric": true
+      }
+    },
+    "manifest_case": {
+      "ok": {
+        "bits": 4,
+        "desc_act": false,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "manifest_case",
+        "quant_method": "gptq",
+        "symmetric": true
+      }
+    },
+    "manifest_empty": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "manifest_empty",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "manifest_other": {
+      "ok": {
+        "bits": 4,
+        "desc_act": false,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "manifest_other",
+        "quant_method": "gptq",
+        "symmetric": true
+      }
+    },
+    "manifest_prefix_only": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "the source is already a DeepInfer-SM86 W4A16 checkpoint"
+    },
+    "metadata_only": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\metadata_only: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "method_empty": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\method_empty: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "missing_path": {
+      "error": "FileNotFoundError",
+      "message": "quantized checkpoint not found: {ROOT}\\does_not_exist"
+    },
+    "no_bits_no_group": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "no_bits_no_group",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "plain_file": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported checkpoint path {ROOT}\\plain.bin; expected an HF/GPTQ/AWQ directory or a .gguf file"
+    },
+    "quant_cfg_not_object": {
+      "ok": {
+        "bits": 4,
+        "desc_act": null,
+        "format": "awq",
+        "group_size": 32,
+        "layout": "gemm",
+        "path_suffix": "quant_cfg_not_object",
+        "quant_method": "awq",
+        "symmetric": null
+      }
+    },
+    "qweight_not_suffix": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\qweight_not_suffix: quant_method='<missing>'; supported: GPTQ, AWQ, GGUF"
+    },
+    "st_upper_suffix": {
+      "ok": {
+        "bits": null,
+        "desc_act": null,
+        "format": "gptq",
+        "group_size": null,
+        "layout": "gptq",
+        "path_suffix": "st_upper_suffix",
+        "quant_method": "gptq",
+        "symmetric": null
+      }
+    },
+    "sym_alias": {
+      "ok": {
+        "bits": 4,
+        "desc_act": true,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "sym_alias",
+        "quant_method": "gptq",
+        "symmetric": false
+      }
+    },
+    "sym_falsy_zero": {
+      "ok": {
+        "bits": 4,
+        "desc_act": false,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "sym_falsy_zero",
+        "quant_method": "gptq",
+        "symmetric": false
+      }
+    },
+    "sym_true": {
+      "ok": {
+        "bits": 4,
+        "desc_act": true,
+        "format": "gptq",
+        "group_size": 32,
+        "layout": "gptq",
+        "path_suffix": "sym_true",
+        "quant_method": "gptq",
+        "symmetric": true
+      }
+    },
+    "unknown_method": {
+      "error": "UnsupportedQuantFormatError",
+      "message": "unsupported quantization format in {ROOT}\\unknown_method: quant_method='fp8'; supported: GPTQ, AWQ, GGUF"
+    }
+  },
+  "supported": [
+    "gptq",
+    "awq",
+    "gguf"
+  ]
+}

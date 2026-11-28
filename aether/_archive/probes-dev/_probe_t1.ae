@@ -1,0 +1,42 @@
+import gguf_table as gt
+import binpack
+
+def run_all():
+    print("sizes count =", str(len(gt.GGML_QUANT_SIZES.keys())))
+    print("names count =", str(len(gt.QTYPE_NAMES.keys())))
+    print("Q4_K        =", str(gt.GGML_QUANT_SIZES[12]))
+    print("NVFP4       =", str(gt.GGML_QUANT_SIZES[40]))
+    print("name 40     =", gt.qtype_name(40))
+    print("value Q6_K  =", str(gt.QTYPE_VALUES["Q6_K"]))
+    print("is_quant 30 =", str(gt.is_quantized(30)))
+    print("is_deq 30   =", str(gt.is_dequantizable(30)))
+    print("is_deq 9    =", str(gt.is_dequantizable(9)))
+    print("block 2     =", str(gt.block_size_of(2)))
+    print("type 2      =", str(gt.type_size_of(2)))
+    # f16
+    print("f16(1,0)=1  =", str(gt.f16_to_f32(0x00, 0x3C)))
+    print("f16 = -2    =", str(gt.f16_to_f32(0x00, 0xC0)))
+    print("f16 inf     =", str(gt.f16_to_f32(0x00, 0x7C)))
+    print("f16 nan     =", str(gt.f16_to_f32(0x01, 0x7C)))
+    print("f16 nan hex =", binpack.hex_of(binpack.pack("<f", [gt.f16_to_f32(0x01, 0x7C)])))
+    print("f16 sub min =", str(gt.f16_to_f32(0x01, 0x00)))
+    print("f16 sub max =", str(gt.f16_to_f32(0xFF, 0x03)))
+    print("f16 max     =", str(gt.f16_to_f32(0xFF, 0x7B)))
+    print("f16 neg zero=", binpack.hex_of(binpack.pack("<f", [gt.f16_to_f32(0x00, 0x80)])))
+    # bf16
+    print("bf16 1.0    =", str(gt.bf16_to_f32(0x80, 0x3F)))
+    # e8m0
+    print("e8m0 0      =", str(gt.e8m0_to_fp32(0)))
+    print("e8m0 1      =", str(gt.e8m0_to_fp32(1)))
+    print("e8m0 2      =", str(gt.e8m0_to_fp32(2)))
+    print("e8m0 127    =", str(gt.e8m0_to_fp32(127)))
+    print("e8m0 255    =", str(gt.e8m0_to_fp32(255)))
+    # ue4m3
+    print("ue4m3 0x38  =", str(gt.ue4m3_to_fp32(0x38)))
+    print("ue4m3 0x00  =", str(gt.ue4m3_to_fp32(0x00)))
+    print("ue4m3 0x7F  =", str(gt.ue4m3_to_fp32(0x7F)))
+    # f32 溢出
+    print("f32 1e300   =", str(gt.f32(1.0e300)))
+    print("f32 1.1     =", str(gt.f32(1.1)))
+
+run_all()

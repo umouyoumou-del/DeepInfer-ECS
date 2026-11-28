@@ -1,0 +1,90 @@
+# 语言探针：expert_worker_pool 移植前需要确认的四件事。
+#
+# 1. 通过 any 变量给对象的公开字段赋值（对应 `pending.owner = client`）
+# 2. __slots__ 式的「字段不存在」能否在赋值时抛 AttributeError（对应 sealed pending）
+# 3. try/except AttributeError 能否精确捕获它
+# 4. setattr 失败后对象是否保持原状
+
+class Holder:
+    owner: any
+    tokens: str
+    _slots_like: bool
+
+    def __init__(self, tokens: str):
+        self.tokens = tokens
+        self._slots_like = false
+
+
+# 没有 owner 字段的类：用来模拟 Python 的 __slots__ 对象
+class Sealed:
+    tokens: str
+
+    def __init__(self, tokens: str):
+        self.tokens = tokens
+
+
+def main_probe():
+    print("== probe 1: assign public field through any ==")
+    h = Holder("t0")
+    boxed: any = h
+    client_like: any = "client-a"
+    try:
+        boxed.owner = client_like
+        print("assign_ok")
+    except Exception as e:
+        print(f"assign_fail {type_name(e)}: {e.message}")
+    print(f"read_back={h.owner}")
+
+    print("== probe 2: field not declared at all ==")
+    s = Sealed("t1")
+    sbox: any = s
+    err = "none"
+    try:
+        sbox.owner = client_like
+    except Exception as e:
+        err = type_name(e)
+    print(f"sealed_assign_error={err}")
+
+    print("== probe 3: catch specific AttributeError ==")
+    caught = "none"
+    try:
+        sbox.owner = client_like
+    except AttributeError as e:
+        caught = f"AttributeError:{e.message}"
+    except Exception as e:
+        caught = f"other:{type_name(e)}"
+    print(f"specific_catch={caught}")
+
+    print("== probe 4: dynamic attribute on a class with __init__ only ==")
+    plain = Sealed("t2")
+    pbox: any = plain
+    dyn = "none"
+    try:
+        pbox.extra = 1
+    except Exception as e:
+        dyn = type_name(e)
+    print(f"dynamic_attr_error={dyn}")
+
+    print("== probe 5: any field read when unset ==")
+    unset = "none"
+    try:
+        v = boxed.missing_thing
+        unset = f"value:{v}"
+    except Exception as e:
+        unset = f"{type_name(e)}: {e.message}"
+    print(f"unset_read={unset}")
+
+    print("== probe 6: int() coercion of str/float/list via any ==")
+    for label in ["s", "f", "l", "n"]:
+        pass
+    sv: any = "7"
+    iv = sv as? int
+    print(f"str_as_int={iv}")
+    fv: any = 3.9
+    print(f"float_as_int={fv as? int}")
+    lv: any = [1, 2]
+    print(f"list_as_int={lv as? int}")
+    print(f"int_of_str_converted={int(sv as? any)}")
+
+
+main_probe()

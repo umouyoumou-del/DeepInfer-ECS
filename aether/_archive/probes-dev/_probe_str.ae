@@ -1,0 +1,12 @@
+import binpack
+
+S1 = "ab" + "cd"
+S2 = (
+    "ab"
+    + "cd"
+)
+print("S1 =", S1)
+print("S2 =", S2)
+print("S1 == 'abcd'", S1 == "abcd")
+print("slice", S1[1:3])
+print("int hex", binpack.unpack_ints("<H", binpack.pack_ints("<H", [0]), 0))

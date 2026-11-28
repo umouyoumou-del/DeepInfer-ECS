@@ -1,0 +1,31 @@
+import json
+import pyrepr
+
+class Case:
+    tag: str
+    path: str
+
+    def __init__(self, tag: str, path: str):
+        self.tag = tag
+        self.path = path
+
+
+def main() -> void:
+    text: str = "{\"cases\": {\"a\": {\"ok\": {\"bits\": 4, \"symmetric\": null, \"format\": \"gptq\"}}, \"b\": {\"error\": \"ValueError\", \"message\": \"bad\"}}}"
+    data = json.loads_dict(text)
+    cases = data["cases"] as dict[str, any]
+    print(str(len(cases)))
+    a = cases["a"] as dict[str, any]
+    print(str(a.contains("ok")))
+    snap = a["ok"] as dict[str, any]
+    print("fmt=" + str(snap["format"] as str))
+    print("bits=" + pyrepr.py_repr(snap["bits"]))
+    print("sym=" + pyrepr.py_repr(snap["symmetric"]))
+    items: list[Case] = []
+    items.append(Case("t", "p"))
+    print(items[0].tag + "|" + items[0].path)
+    problems: list[str] = []
+    problems.append("x")
+    print("n=" + str(len(problems)))
+    b = cases["b"] as dict[str, any]
+    print("err=" + str(b["error"] as str) + " msg=" + str(b["message"] as str))

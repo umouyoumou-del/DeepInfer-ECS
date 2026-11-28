@@ -1,0 +1,67 @@
+import json
+
+# 语言探针 6：普通字段能否满足「带 setter 的接口」，以及写入是否落到字段上。
+
+interface WritableOwner:
+    prop owner -> any:
+        get:
+            return null
+        set(v):
+            pass
+
+
+interface ReadableOwner:
+    prop owner -> any
+
+
+class PlainField:
+    owner: any
+    tokens: str
+
+    def __init__(self):
+        self.owner = null
+        self.tokens = "t"
+
+
+class ReadOnlyProp:
+    _o: any
+
+    def __init__(self):
+        self._o = null
+
+    prop owner -> any:
+        return self._o
+
+
+class Sealed:
+    tokens: str
+
+    def __init__(self):
+        self.tokens = "s"
+
+
+def probe():
+    p: any = PlainField()
+    print(f"plain_readable_null={(p as? ReadableOwner) == null}")
+    print(f"plain_writable_null={(p as? WritableOwner) == null}")
+
+    w = p as? WritableOwner
+    if w != null:
+        try:
+            w.owner = "client-a"
+            print("plain_write_ok")
+        except Exception as e:
+            print(f"plain_write_error={type_name(e)}: {e.message}")
+    pf = p as PlainField
+    print(f"plain_field_after={pf.owner}")
+
+    r: any = ReadOnlyProp()
+    print(f"ro_readable_null={(r as? ReadableOwner) == null}")
+    print(f"ro_writable_null={(r as? WritableOwner) == null}")
+
+    s: any = Sealed()
+    print(f"sealed_readable_null={(s as? ReadableOwner) == null}")
+    print(f"sealed_writable_null={(s as? WritableOwner) == null}")
+
+
+probe()

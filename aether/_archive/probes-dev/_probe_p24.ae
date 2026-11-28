@@ -1,0 +1,27 @@
+def try_int(s: str) -> str:
+    try:
+        return "ok " + str(int(s))
+    except ValueError:
+        return "caught-no-as"
+
+def try_int2(s: str) -> str:
+    try:
+        return "ok " + str(int(s))
+    except ValueError as exc:
+        return "caught-as"
+
+def reraiser(s: str) -> int:
+    try:
+        return int(s)
+    except ValueError as exc:
+        raise ValueError("invalid literal for int() with base 10: '" + s + "'")
+
+print("a", try_int("zz"))
+print("b", try_int2("zz"))
+try:
+    reraiser("abc")
+except Exception as e:
+    print("c", type_name(e), e.message)
+
+# int() 对 bool/float
+print("d", int(true), int(3.9), int(-3.9))

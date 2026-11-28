@@ -1,0 +1,309 @@
+{
+  "add_empty": {
+    "added": [],
+    "num_spans": 0
+  },
+  "add_exact": {
+    "added": [
+      0,
+      1,
+      2
+    ],
+    "num_spans": 3,
+    "spans": [
+      {
+        "length": 4,
+        "span_id": 0,
+        "start": 0,
+        "token_ids": [
+          10,
+          20,
+          30,
+          40
+        ]
+      },
+      {
+        "length": 4,
+        "span_id": 1,
+        "start": 4,
+        "token_ids": [
+          50,
+          60,
+          70,
+          80
+        ]
+      },
+      {
+        "length": 1,
+        "span_id": 2,
+        "start": 8,
+        "token_ids": [
+          90
+        ]
+      }
+    ]
+  },
+  "add_neg_span_size": "ValueError: span_size must be positive",
+  "add_one": {
+    "added": [
+      0,
+      1,
+      2
+    ],
+    "num_spans": 3
+  },
+  "add_oversize": {
+    "added": [
+      0
+    ],
+    "num_spans": 1
+  },
+  "add_remainder": {
+    "added": [
+      0,
+      1
+    ],
+    "spans": [
+      {
+        "length": 2,
+        "span_id": 0,
+        "start": 0,
+        "token_ids": [
+          1,
+          2
+        ]
+      },
+      {
+        "length": 1,
+        "span_id": 1,
+        "start": 2,
+        "token_ids": [
+          3
+        ]
+      }
+    ]
+  },
+  "add_zero_span_size": "ValueError: span_size must be positive",
+  "assemble": {
+    "len": 8,
+    "positions": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "provenance": [
+      "sink:-1",
+      "sink:-1",
+      "retrieved:0",
+      "retrieved:0",
+      "retrieved:1",
+      "recent:-1",
+      "recent:-1",
+      "recent:-1"
+    ],
+    "token_ids": [
+      1,
+      2,
+      10,
+      11,
+      20,
+      30,
+      31,
+      32
+    ]
+  },
+  "assemble_empty": {
+    "len": 0,
+    "positions": [],
+    "provenance": [],
+    "token_ids": []
+  },
+  "assemble_from_index": {
+    "context": {
+      "len": 7,
+      "positions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "provenance": [
+        "sink:-1",
+        "retrieved:0",
+        "retrieved:0",
+        "retrieved:1",
+        "retrieved:1",
+        "recent:-1",
+        "recent:-1"
+      ],
+      "token_ids": [
+        100,
+        1,
+        1,
+        2,
+        2,
+        200,
+        201
+      ]
+    },
+    "ranked": [
+      [
+        3,
+        "1.0"
+      ],
+      [
+        4,
+        "1.0"
+      ]
+    ]
+  },
+  "assemble_from_index_nohit": {
+    "context": {
+      "len": 2,
+      "positions": [
+        0,
+        1
+      ],
+      "provenance": [
+        "sink:-1",
+        "recent:-1"
+      ],
+      "token_ids": [
+        1,
+        2
+      ]
+    },
+    "ranked": []
+  },
+  "internal_lengths": {
+    "0": 4,
+    "1": 4,
+    "2": 2,
+    "3": 2,
+    "4": 2,
+    "5": 1
+  },
+  "internal_postings": {
+    "1": [
+      0,
+      3
+    ],
+    "10": [
+      2
+    ],
+    "2": [
+      0,
+      4
+    ],
+    "3": [
+      0,
+      5
+    ],
+    "4": [
+      0
+    ],
+    "5": [
+      1
+    ],
+    "6": [
+      1
+    ],
+    "7": [
+      1
+    ],
+    "8": [
+      1
+    ],
+    "9": [
+      2
+    ]
+  },
+  "search_1_2_top1": [
+    [
+      3,
+      "1.0"
+    ]
+  ],
+  "search_1_2_top2": [
+    [
+      3,
+      "1.0"
+    ],
+    [
+      4,
+      "1.0"
+    ]
+  ],
+  "search_1_2_top4": [
+    [
+      3,
+      "1.0"
+    ],
+    [
+      4,
+      "1.0"
+    ],
+    [
+      0,
+      "0.5"
+    ]
+  ],
+  "search_empty_query": [],
+  "search_filter_zero": [
+    [
+      5,
+      "1.0"
+    ],
+    [
+      2,
+      "0.5"
+    ],
+    [
+      0,
+      "0.25"
+    ]
+  ],
+  "search_no_hit": [],
+  "search_normalized": [
+    [
+      0,
+      "1.0"
+    ],
+    [
+      1,
+      "0.5"
+    ]
+  ],
+  "search_normalized2": [
+    [
+      1,
+      "1.0"
+    ],
+    [
+      0,
+      "0.125"
+    ]
+  ],
+  "search_top0": [],
+  "search_topneg": [],
+  "two_docs": {
+    "ida": [
+      0,
+      1,
+      2
+    ],
+    "idb": [
+      3,
+      4,
+      5
+    ]
+  }
+}

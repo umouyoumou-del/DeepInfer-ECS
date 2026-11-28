@@ -1,0 +1,879 @@
+{
+  "cases": [
+    {
+      "tag": "init.repr",
+      "doc": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "repr"
+      },
+      "result": "{\n    \"a\": {\n        \"b\": {\n            \"c\": 1\n        }\n    }\n}"
+    },
+    {
+      "tag": "init.inner_is_attrdict",
+      "doc": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "a"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "init.deep_is_attrdict",
+      "doc": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "a",
+          "b"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "init.root_is_attrdict",
+      "doc": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "type_of_path",
+        "path": []
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "init.value_kept",
+      "doc": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "value",
+        "path": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "result": "1"
+    },
+    {
+      "tag": "init.list_not_wrapped",
+      "doc": {
+        "lst": [
+          {
+            "x": 1
+          },
+          {
+            "y": 2
+          }
+        ]
+      },
+      "steps": [],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "lst"
+        ]
+      },
+      "result": "list"
+    },
+    {
+      "tag": "getattr.hit",
+      "doc": {
+        "a": {
+          "b": 7
+        }
+      },
+      "steps": [],
+      "probe": {
+        "kind": "attr",
+        "name": "a"
+      },
+      "result": "{\"b\": 7}"
+    },
+    {
+      "tag": "getattr.missing",
+      "doc": {
+        "a": 1
+      },
+      "steps": [],
+      "probe": {
+        "kind": "attr",
+        "name": "q"
+      },
+      "error": {
+        "type": "AttributeError",
+        "message": "q"
+      }
+    },
+    {
+      "tag": "setitem.wraps",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "set",
+          "key": "n",
+          "value": {
+            "deep": {
+              "x": 1
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "n"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "setitem.wraps_deep",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "set",
+          "key": "n",
+          "value": {
+            "deep": {
+              "x": 1
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "n",
+          "deep"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "setattr.wraps",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "setattr",
+          "key": "n",
+          "value": {
+            "x": 1
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "n"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "update.wraps",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "update",
+          "value": {
+            "n": {
+              "x": 1
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "n"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "setdefault.new_wraps",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "setdefault",
+          "key": "n",
+          "value": {
+            "x": 1
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "n"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "setdefault.keeps_existing",
+      "doc": {
+        "n": {
+          "x": 1
+        }
+      },
+      "steps": [
+        {
+          "op": "setdefault",
+          "key": "n",
+          "value": {
+            "y": 2
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"n\": {\"x\": 1}}"
+    },
+    {
+      "tag": "setdefault.none_default",
+      "doc": {
+        "k": 0
+      },
+      "steps": [
+        {
+          "op": "setdefault",
+          "key": "n"
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"k\": 0, \"n\": null}"
+    },
+    {
+      "tag": "ref.preserved_on_write",
+      "doc": {
+        "i": {
+          "v": 1
+        }
+      },
+      "steps": [
+        {
+          "op": "alias",
+          "src": "i",
+          "dst": "j"
+        },
+        {
+          "op": "setpath",
+          "path": [
+            "i",
+            "v"
+          ],
+          "value": 9
+        }
+      ],
+      "probe": {
+        "kind": "value",
+        "path": [
+          "j",
+          "v"
+        ]
+      },
+      "result": "9"
+    },
+    {
+      "tag": "delitem.ok",
+      "doc": {
+        "a": 1,
+        "b": 2
+      },
+      "steps": [
+        {
+          "op": "del",
+          "key": "a"
+        }
+      ],
+      "probe": {
+        "kind": "keys"
+      },
+      "result": "[\"b\"]"
+    },
+    {
+      "tag": "delattr.ok",
+      "doc": {
+        "a": 1,
+        "b": 2
+      },
+      "steps": [
+        {
+          "op": "delattr",
+          "key": "b"
+        }
+      ],
+      "probe": {
+        "kind": "keys"
+      },
+      "result": "[\"a\"]"
+    },
+    {
+      "tag": "delattr.missing",
+      "doc": {
+        "a": 1
+      },
+      "steps": [
+        {
+          "op": "delattr",
+          "key": "q"
+        }
+      ],
+      "probe": {
+        "kind": "keys"
+      },
+      "error": {
+        "type": "AttributeError",
+        "message": "q"
+      }
+    },
+    {
+      "tag": "merge.flat_disjoint",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": 1
+          },
+          "right": {
+            "b": 2
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": 1, \"b\": 2}"
+    },
+    {
+      "tag": "merge.flat_overlap",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": 1
+          },
+          "right": {
+            "a": 2
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": 2}"
+    },
+    {
+      "tag": "merge.nested_overlap",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": {
+              "x": 1,
+              "y": 2
+            }
+          },
+          "right": {
+            "a": {
+              "y": 3,
+              "z": 4
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1, \"y\": 3, \"z\": 4}}"
+    },
+    {
+      "tag": "merge.left_map_right_scalar",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": {
+              "x": 1
+            }
+          },
+          "right": {
+            "a": 5
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": 5}"
+    },
+    {
+      "tag": "merge.left_scalar_right_map",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": 5
+          },
+          "right": {
+            "a": {
+              "x": 1
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1}}"
+    },
+    {
+      "tag": "merge.empty_left",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {},
+          "right": {
+            "a": {
+              "x": 1
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1}}"
+    },
+    {
+      "tag": "merge.empty_right",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": {
+              "x": 1
+            }
+          },
+          "right": {}
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1}}"
+    },
+    {
+      "tag": "merge.deep_three",
+      "doc": {
+        "_": null
+      },
+      "steps": [
+        {
+          "op": "merge",
+          "left": {
+            "a": {
+              "b": {
+                "c": 1,
+                "d": 2
+              }
+            }
+          },
+          "right": {
+            "a": {
+              "b": {
+                "d": 3,
+                "e": 4
+              }
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"b\": {\"c\": 1, \"d\": 3, \"e\": 4}}}"
+    },
+    {
+      "tag": "add.recursive",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "add",
+          "value": {
+            "a": {
+              "y": 9,
+              "z": 8
+            },
+            "c": 4
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1, \"y\": 9, \"z\": 8}, \"b\": 3, \"c\": 4}"
+    },
+    {
+      "tag": "add.result_is_attrdict",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "add",
+          "value": {
+            "c": 4
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": []
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "add.nested_still_wrapped",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "add",
+          "value": {
+            "a": {
+              "y": 9
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": [
+          "a"
+        ]
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "radd.recursive",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "radd",
+          "value": {
+            "a": {
+              "y": 9,
+              "z": 8
+            },
+            "c": 4
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1, \"y\": 2, \"z\": 8}, \"b\": 3, \"c\": 4}"
+    },
+    {
+      "tag": "or.shallow",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "or",
+          "value": {
+            "a": {
+              "z": 8
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"z\": 8}, \"b\": 3}"
+    },
+    {
+      "tag": "or.result_is_attrdict",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "or",
+          "value": {
+            "c": 4
+          }
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": []
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "ror.shallow",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "ror",
+          "value": {
+            "a": {
+              "z": 8
+            },
+            "c": 4
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1, \"y\": 2}, \"b\": 3, \"c\": 4}"
+    },
+    {
+      "tag": "iadd.inplace",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "merge_inplace",
+          "mode": "iadd",
+          "value": {
+            "a": {
+              "y": 9
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"x\": 1, \"y\": 9}, \"b\": 3}"
+    },
+    {
+      "tag": "ior.inplace",
+      "doc": {
+        "a": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 3
+      },
+      "steps": [
+        {
+          "op": "merge_inplace",
+          "mode": "ior",
+          "value": {
+            "a": {
+              "z": 8
+            }
+          }
+        }
+      ],
+      "probe": {
+        "kind": "canon"
+      },
+      "result": "{\"a\": {\"z\": 8}, \"b\": 3}"
+    },
+    {
+      "tag": "copy.top_independent",
+      "doc": {
+        "a": {
+          "x": 1
+        }
+      },
+      "steps": [
+        {
+          "op": "copy"
+        },
+        {
+          "op": "set",
+          "key": "z",
+          "value": 1
+        }
+      ],
+      "probe": {
+        "kind": "keys"
+      },
+      "result": "[\"a\", \"z\"]"
+    },
+    {
+      "tag": "copy.nested_shared",
+      "doc": {
+        "a": {
+          "x": 1
+        }
+      },
+      "steps": [
+        {
+          "op": "copy"
+        },
+        {
+          "op": "setpath",
+          "path": [
+            "a",
+            "x"
+          ],
+          "value": 42
+        }
+      ],
+      "probe": {
+        "kind": "value",
+        "path": [
+          "a",
+          "x"
+        ]
+      },
+      "result": "42"
+    },
+    {
+      "tag": "copy.is_attrdict",
+      "doc": {
+        "a": {
+          "x": 1
+        }
+      },
+      "steps": [
+        {
+          "op": "copy"
+        }
+      ],
+      "probe": {
+        "kind": "type_of_path",
+        "path": []
+      },
+      "result": "AttrDict"
+    },
+    {
+      "tag": "repr.nested_indent",
+      "doc": {
+        "name": "demo",
+        "nested": {
+          "n": 5,
+          "arr": [
+            1,
+            2
+          ]
+        },
+        "flag": true
+      },
+      "steps": [],
+      "probe": {
+        "kind": "repr"
+      },
+      "result": "{\n    \"name\": \"demo\",\n    \"nested\": {\n        \"n\": 5,\n        \"arr\": [\n            1,\n            2\n        ]\n    },\n    \"flag\": true\n}"
+    }
+  ]
+}

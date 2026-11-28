@@ -1,0 +1,3 @@
+s = "abc|def|ghi"
+parts = s.split("|")
+print("split", parts.length, parts)

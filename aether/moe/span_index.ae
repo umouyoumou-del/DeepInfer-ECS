@@ -1,0 +1,199 @@
+"""文本跨度索引与上下文装配（对应 deepinfer/moe/span_index.py）。
+
+原模块的说明（逐字保留其立意）：
+检索不能直接搬回 KV 块——缓存块带着它被计算时的绝对位置，把位置 900,000 的
+段落拷到位置 4,000 的上下文里，在 RoPE 下数值是错的。能搬的是**文本**；它的
+KV 必须在装配后的上下文给出的位置上重算。于是整个形状是：把文档切成定长
+跨度、按 token 重叠给跨度打分、再用 sink + 检索到的跨度 + 最近窗口拼出一个
+新上下文，顺序连续排布，重算它就是一次普通 prefill。
+
+打点是 token 重叠而非 embedding，故本模块不依赖任何模型，可**精确测试**。
+将来换成 embedding 索引也只需改 ``_score``，不影响装配契约。
+
+与 Python 的差异（均不影响可观测输出）：
+1. ``@dataclass`` 不移植——Aether 没有 dataclass 装饰器。改用普通类 + 显式
+   ``__init__``；字段顺序与默认值语义与原版一致（``SpanIndex()`` 无参可建）。
+2. Python 的 keyword-only 参数（``*``）不支持，改为普通默认参数；测试侧一律
+   按位置传参。
+3. ``__len__`` 改用显式方法 ``length()``：Aether 的 ``len()`` 内建是否走
+   ``__len__`` 未作依赖，直接给方法更稳。
+4. ``dict[int, set[int]]`` 的 ``setdefault(...).add(...)`` 展开成「取或建 → add」。
+"""
+
+
+# 一个定长跨度：从原文档切出来的一段 token，附带它在原文里的偏移。
+class Span:
+    span_id: int
+    token_ids: list[int]
+    start: int          # offset in the original document, for provenance
+    length: int
+
+    def __init__(self, span_id: int, token_ids: list[int], start: int, length: int):
+        self.span_id = span_id
+        self.token_ids = token_ids
+        self.start = start
+        self.length = length
+
+
+# 固定大小跨度的索引，可按 token 重叠检索。
+class SpanIndex:
+    spans: list[Span]
+    _postings: dict[int, set[int]]
+    _lengths: dict[int, int]
+
+    def __init__(self):
+        self.spans = []
+        self._postings = {}
+        self._lengths = {}
+
+    # 把一篇文档切分成定长跨度并建索引；返回新增的 span id。
+    def add_document(self, token_ids: list[int], span_size: int = 128) -> list[int]:
+        if span_size <= 0:
+            raise ValueError("span_size must be positive")
+        added: list[int] = []
+        start = 0
+        total = len(token_ids)
+        while start < total:
+            stop = start + span_size
+            if stop > total:
+                stop = total
+            piece: list[int] = token_ids[start:stop]
+            if len(piece) == 0:
+                start = stop
+                continue
+            span_id = len(self.spans)
+            self.spans.append(Span(span_id, piece, start, len(piece)))
+            # 去重后写倒排；Python 是 ``for token in set(piece)``，这里用 set。
+            uniq: set[int] = set()
+            for token in piece:
+                uniq.add(token)
+            for token in uniq:
+                existing = self._postings.get(token)
+                if existing == null:
+                    fresh: set[int] = set()
+                    fresh.add(span_id)
+                    self._postings[token] = fresh
+                else:
+                    existing.add(span_id)
+            self._lengths[span_id] = len(piece)
+            added.append(span_id)
+            start = stop
+        return added
+
+    # 重叠度按跨度长度归一，免得长跨度仅凭尺寸取胜。
+    def _score(self, query: list[int], span_id: int) -> float:
+        span = self.spans[span_id]
+        wanted: set[int] = set()
+        for token in query:
+            wanted.add(token)
+        hits = 0
+        for token in span.token_ids:
+            if token in wanted:
+                hits += 1
+        denom = span.length
+        if denom < 1:
+            denom = 1
+        return float(hits) / float(denom)
+
+    # 某 query 的最佳 top_k 个跨度，分数高者在前。
+    def search(self, query: list[int], top_k: int = 4) -> list[(int, float)]:
+        if top_k <= 0:
+            return []
+        candidates: set[int] = set()
+        seen_query: set[int] = set()
+        for token in query:
+            # Python 是 ``for token in set(...)`` 去重后并倒排；这里显式去重。
+            if token in seen_query:
+                continue
+            seen_query.add(token)
+            bucket = self._postings.get(token)
+            if bucket != null:
+                candidates = candidates | bucket
+        scored: list[(float, int)] = []
+        for span_id in candidates:
+            scored.append((self._score(query, span_id), span_id))
+        # Python: scored.sort(key=lambda item: (-item[0], item[1]))
+        ordered = sorted(scored, key=s => (0.0 - s[0], s[1]))
+        out: list[(int, float)] = []
+        taken = 0
+        for item in ordered:
+            if taken >= top_k:
+                break
+            score = item[0]
+            span_id = item[1]
+            if score > 0.0:
+                out.append((span_id, score))
+            taken += 1
+        return out
+
+
+    # 测试接缝：Python 侧可直接读下划线字段做断言，Aether 的私有成员跨模块
+    # 不可见，故显式提供只读访问器（命名沿用本仓库 *_for_test 的约定）。
+    def length_for_test(self, span_id: int) -> int:
+        return self._lengths[span_id]
+
+    def postings_for_test(self, token: int) -> set[int]:
+        return self._postings[token]
+
+
+# 装配后的上下文：token、它们在装配上下文里的位置、以及每个 token 的来源。
+class AssembledContext:
+    token_ids: list[int]
+    positions: list[int]
+    provenance: list[(str, int)]   # ("sink"|"retrieved"|"recent", span_id|index)
+
+    def __init__(self, token_ids: list[int], positions: list[int], provenance: list[(str, int)]):
+        self.token_ids = token_ids
+        self.positions = positions
+        self.provenance = provenance
+
+    # 对应 Python 的 __len__：返回 token 数。
+    def length(self) -> int:
+        return len(self.token_ids)
+
+
+# 把 sink、检索跨度、最近窗口按全新位置连续排布。
+#
+# 顺序有意义：sink 在最前（注意力把多余质量倾倒在它上面），检索跨度紧跟其后
+# 以便与最近窗口相邻而非被埋掉，窗口放最后以保住模型期望的位置。
+def assemble_context(
+    sink: list[int],
+    retrieved: list[list[int]],
+    recent: list[int],
+) -> AssembledContext:
+    tokens: list[int] = []
+    provenance: list[(str, int)] = []
+    for token in sink:
+        tokens.append(token)
+        provenance.append(("sink", -1))
+    index = 0
+    for span in retrieved:
+        for token in span:
+            tokens.append(token)
+            provenance.append(("retrieved", index))
+        index += 1
+    for token in recent:
+        tokens.append(token)
+        provenance.append(("recent", -1))
+    positions: list[int] = []
+    pos = 0
+    while pos < len(tokens):
+        positions.append(pos)
+        pos += 1
+    return AssembledContext(tokens, positions, provenance)
+
+
+# 先检索、再装配；返回上下文与产生它的排名。
+def assemble_from_index(
+    index: SpanIndex,
+    query: list[int],
+    sink: list[int],
+    recent: list[int],
+    top_k: int = 4,
+) -> (AssembledContext, list[(int, float)]):
+    ranked = index.search(query, top_k)
+    spans: list[list[int]] = []
+    for pair in ranked:
+        span_id = pair[0]
+        spans.append(index.spans[span_id].token_ids)
+    return (assemble_context(sink, spans, recent), ranked)

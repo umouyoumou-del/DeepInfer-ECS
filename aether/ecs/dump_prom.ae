@@ -1,0 +1,13 @@
+import controller
+import os
+
+# 与 test_controller.ae 用同一个临时目录；os.tempdir() 在 Windows 上即 %TEMP%，Linux 上即 $TMPDIR 或 /tmp。
+out_dir = os.join(os.tempdir(), "ae-ecs-test")
+if not os.exists(out_dir):
+    os.mkdir(out_dir)
+out_path = os.join(out_dir, "ae_prom.txt")
+
+c = controller.ECSController()
+c.observe_routes(4, [1, 2], [10, 2])
+os.write_file(out_path, c.render_prometheus())
+print("written " + out_path)

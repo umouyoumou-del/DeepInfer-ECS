@@ -1,0 +1,428 @@
+# deepinfer/moe/expert_worker_pool.py 的 Aether 移植。
+#
+# 语义一一对应：单 worker 的 NCCL 传输会把每个远端 chunk 串行化（一个 worker、
+# 一条队列、一条通信流）。突破这个上限只能复制 worker，而复制需要一个派发器：
+#
+#   * 每个 chunk 交给最闲的 worker，
+#   * 保持 NCCLExpertClient 的 submit/wait 契约，
+#   * 聚合每个 worker 的计数器，让不均衡可见。
+#
+# 路由按 in-flight 计数、轮转做 tie-break；行为等价于「按队列深度分派」——
+# 还在忙上一个 chunk 的 worker 在这一轮不会被选中。
+#
+# 与 Python 原版的对应关系
+# ------------------------
+#   threading.Lock + with self._lock → Mutex + `with self._lock:`（不可重入，与 Python 同）
+#   getattr(client, "in_flight", None) → `client as? 能力接口`，null 即「没有」
+#   getattr(client, "_active_sends", 0) → 同样用能力接口（Aether 允许接口声明 `_` 成员）
+#   int(value) / 捕获 (ValueError, TypeError) → 按 int/float/str/bool 四支窄化后转换
+#   pending.owner = client → `(pending as? WritableOwner).owner = client`
+#                             （接口可以声明带 `set` 的 prop，实测写入生效）
+#   except AttributeError: pass → 接口不匹配（null）就走外层包装，见下
+#   hasattr(client, "metrics") → `client as? HasMetrics`
+#
+# 两处已知且有意为之的差异
+# ------------------------
+# 1. **owner 的写回两条路**。Python 直接 `pending.owner = client`，设不进去就吞掉
+#    AttributeError，然后 `wait_chunk` 里 `getattr(pending, "owner", None)` 拿到
+#    None 并报错——也就是说，slots 式 pending 在原版里提交得进去、等不出来。
+#    Aether 的接口 `prop` 声明了 `set` 才可写（实测：只读 prop 不匹配可写接口，
+#    没有该成员的类也不匹配）。于是：
+#      * pending 有可写 `owner` → 就地打标，与原版一致（真实 PendingRemoteChunk
+#        就是这种形状，有 `owner: Any = None` 普通字段）；
+#      * 没有 → 池子返回 `PooledPending` 外壳，`owner` 指向 client、`wait()` 转发
+#        内层。观察面比原版**更宽**：原版这种 pending 会在 wait 时报
+#        「has no owning worker」，这里能正常等回来。
+#    识别外壳用 `inner` 字段（HasInner），不能用「有没有 wait()」——真实
+#    PendingRemoteChunk 也自带无参 wait()，但原版走的是
+#    `owner.wait_chunk(pending)`、计数在那里面累加，按 wait() 分派会把这条路
+#    截断。外壳的 owner 只在外壳上，所以取外壳的 owner 去等内层，等待仍然
+#    经过 worker 的 wait_chunk 契约。
+#    这一点在 `sealed_pending` 用例里两侧因此会分叉，测试脚本对这条单独显式处理
+#    （见 test_expert_worker_pool.ae 的注释）。
+# 2. `_in_flight` 的兜底链在 Python 里是「属性不存在 → 取 `_active_sends` → 仍是
+#    不存在就 0 → 转 int 失败也 0」。这里用 4 个单能力接口按类型分派，
+#    int / float / str / bool 都能转；其它类型（如 list）落到 0，与 Python 抛
+#    TypeError 后返回 0 的结论一致。
+# 3. `type(client).__name__` → `type_name(client)`（实测与 Python 一致）。
+
+
+# ---------------------------------------------------------------- 契约接口 --
+# 派发器对 worker 的最小要求：能提交、能等待、能关闭、能报指标。
+interface Submitter:
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any
+
+
+interface Waiter:
+    def wait_chunk(pending: any) -> any
+
+
+interface Clerk:
+    def close() -> void
+
+
+interface HasMetrics:
+    def metrics() -> dict[str, any]
+
+
+# 有 `metrics` 这个**成员**（字段/属性），但它不一定是可调用的方法。
+# Python 的 `hasattr(client, "metrics")` 对 `metrics = None` 返回真——于是
+# 原版会去调它、抛 TypeError、被 `except Exception` 收成 metrics_error。
+# 用这个接口分辨「有同名成员但不是方法」，才能复现那条错误消息。
+# 实测：null 字段匹配 prop 接口、不匹配 method 接口；只有方法的类反之。
+interface HasMetricsField:
+    prop metrics -> any
+
+
+# pending 的 owner 可写性。接口声明 `set` 才是可写的：
+#   * 类里是普通字段 + 可写 prop      → 匹配
+#   * 只读 prop                       → 不匹配（对应 Python 赋值抛 AttributeError）
+#   * 根本没有 owner 字段（slots 式） → 不匹配
+interface WritableOwner:
+    prop owner -> any:
+        get:
+            return null
+        set(v):
+            pass
+
+
+# 池子读 owner：只要求可读，用来在 wait_chunk 里找回所属 worker。
+# 比 WritableOwner 宽——PooledPending 与就地打标的 pending 都满足。
+interface ReadableOwner:
+    prop owner -> any
+
+
+# 判定「这是池子自己包的壳」而不是 worker 原生的 pending。
+# 用 `inner` 当判据：真实 PendingRemoteChunk 的字段是
+# output/header/tokens/works/started/done/transport_error/owner，没有 inner。
+interface HasInner:
+    prop inner -> any
+
+
+# 内层 pending 自己的 wait()。Python 的 PendingRemoteChunk.wait() 无参，
+# 转发时按这个契约窄化（实测接口方法名可以就叫 wait）。
+interface SelfWaiting:
+    def wait() -> any
+
+
+interface SelfWaitingDo:
+    def do_wait() -> any
+
+
+# 池子自己产的句柄：没有 owner 字段的 pending 用这个包一层。
+class PooledPending:
+    _inner: any
+    _owner: any
+
+    def __init__(self, inner: any, owner: any):
+        self._inner = inner
+        self._owner = owner
+
+    prop owner -> any:
+        get:
+            return self._owner
+        set(v):
+            self._owner = v
+
+    prop inner -> any:
+        return self._inner
+
+    # 转发给内层。内层两种命名都认：`do_wait()`（测试替身用）与无参 `wait()`
+    # （真实 PendingRemoteChunk 的公开方法）。都不认就报错——对应原版
+    # 「这种 pending 提交得进去、等不出来」的失败面，只是消息更直白。
+    def wait() -> any:
+        dw = self._inner as? SelfWaitingDo
+        if dw != null:
+            return dw.do_wait()
+        w = self._inner as? SelfWaiting
+        if w != null:
+            return w.wait()
+        raise RuntimeError(
+            f"pending of type {type_name(self._inner)} has no wait()"
+        )
+
+
+# in_flight 的四种可转数值形态，对应 Python 的 int(value)。
+interface InFlightInt:
+    prop in_flight -> int
+
+
+interface InFlightFloat:
+    prop in_flight -> float
+
+
+interface InFlightStr:
+    prop in_flight -> str
+
+
+interface InFlightBool:
+    prop in_flight -> bool
+
+
+# _active_sends 兜底（Aether 的接口允许声明 `_` 成员，实测匹配成功）。
+interface HasActiveSends:
+    prop _active_sends -> int
+
+
+# ------------------------------------------------------------------- 派发 --
+
+class PooledExpertClient:
+    clients: list[any]
+    strategy: str
+    _lock: Mutex
+    _next: int
+    _assigned: list[int]
+    _submitted: int
+    _closed: bool
+
+    def __init__(self, clients: list[any], strategy: str = "least_in_flight"):
+        cs = list(clients)
+        if cs.length == 0:
+            raise ValueError("at least one worker client is required")
+        if strategy != "least_in_flight" and strategy != "round_robin":
+            raise ValueError(
+                "strategy must be 'least_in_flight' or 'round_robin'"
+            )
+        self.clients = cs
+        self.strategy = strategy
+        self._lock = Mutex()
+        self._next = 0
+        self._assigned = []
+        for _client in cs:
+            self._assigned.append(0)
+        self._submitted = 0
+        self._closed = false
+
+    # ----------------------------------------------------------- internal --
+
+    # 对应 Python 的 _in_flight：先看 in_flight，再退到 _active_sends，最后 0。
+    # Python 的 int(value) 失败也返回 0，这里按四种可转形态分派。
+    def _in_flight(self, client: any) -> int:
+        iv = client as? InFlightInt
+        if iv != null:
+            return int(iv.in_flight)
+
+        fv = client as? InFlightFloat
+        if fv != null:
+            return int(fv.in_flight)
+
+        sv = client as? InFlightStr
+        if sv != null:
+            try:
+                return int(sv.in_flight)
+            except ValueError:
+                return 0
+
+        bv = client as? InFlightBool
+        if bv != null:
+            if bv.in_flight:
+                return 1
+            return 0
+
+        av = client as? HasActiveSends
+        if av != null:
+            return int(av._active_sends)
+
+        return 0
+
+    # _pick 在 Python 里持锁。Aether 的 Mutex 不可重入，所以拆成两半：
+    # _pick_locked 只做决策（调用方已持锁），submit 里持锁包住决策 + 记账。
+    def _pick_locked(self) -> int:
+        n = self.clients.length
+        if self.strategy == "round_robin":
+            index = self._next % n
+            self._next += 1
+        else:
+            counts: list[int] = []
+            for client in self.clients:
+                counts.append(self._in_flight(client))
+            lowest = counts[0]
+            for value in counts:
+                if value < lowest:
+                    lowest = value
+            candidates: list[int] = []
+            i = 0
+            for value in counts:
+                if value == lowest:
+                    candidates.append(i)
+                i += 1
+            index = candidates[self._next % candidates.length]
+            self._next += 1
+
+        self._assigned[index] += 1
+        self._submitted += 1
+        return index
+
+    # ---------------------------------------------------------- public API --
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        # 关闭检查放在锁外，与 Python 一致（原版 `if self._closed` 也不持锁）。
+        if self._closed:
+            raise RuntimeError("expert worker pool is closed")
+
+        index = 0
+        with self._lock:
+            index = self._pick_locked()
+        client = self.clients[index]
+
+        s = client as? Submitter
+        if s == null:
+            raise RuntimeError(f"client {type_name(client)} has no submit_chunk")
+        pending = s.submit_chunk(layer_idx, expert_ids, tokens, counts)
+
+        # pending.owner = client + except AttributeError: pass
+        own = pending as? WritableOwner
+        if own != null:
+            own.owner = client
+            return pending
+
+        # 设不进去：包一层，把 owner 记在外面（原版此处会静默失败，
+        # 后续 wait_chunk 报「has no owning worker」；这里能正常等回来）。
+        return PooledPending(pending, client)
+
+    def wait_chunk(self, pending: any) -> any:
+        # pending 的句柄已经记住是哪个 client 产的，就在那里等回包。
+        ho = pending as? ReadableOwner
+        if ho == null:
+            raise RuntimeError(
+                "pending chunk has no owning worker; submit it through the pool"
+            )
+        owner = ho.owner
+        if owner == null:
+            raise RuntimeError(
+                "pending chunk has no owning worker; submit it through the pool"
+            )
+
+        # 只有池子自己包的外壳才走这条特殊路径。判定必须用 HasInner 而不是
+        # 「有 wait 方法」——真实 PendingRemoteChunk 自带无参 wait()，但原版
+        # wait_chunk 走的是 owner.wait_chunk(pending)，计数（requests/bytes_*）
+        # 在 client.wait_chunk 里累加。按 wait() 分派会把这条路截断。
+        #
+        # 外壳的 owner 在外壳上、不在内层上（内层正是那个没 owner 字段的
+        # pending，原版连标都打不上），所以拿外壳上记的 owner，让它去等内层。
+        # 这样等待仍然经过 worker 的 wait_chunk 契约，计数与实际完成次数一致。
+        hi = pending as? HasInner
+        if hi != null:
+            cb = owner as? Waiter
+            if cb == null:
+                raise RuntimeError(f"client {type_name(owner)} has no wait_chunk")
+            return cb.wait_chunk(hi.inner)
+
+        cb = owner as? Waiter
+        if cb == null:
+            raise RuntimeError(f"client {type_name(owner)} has no wait_chunk")
+        return cb.wait_chunk(pending)
+
+    def compute_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        return self.wait_chunk(
+            self.submit_chunk(layer_idx, expert_ids, tokens, counts)
+        )
+
+    def close():
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = true
+        for client in self.clients:
+            c = client as? Clerk
+            if c == null:
+                continue
+            try:
+                c.close()
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------ metrics --
+
+    def metrics(self) -> dict[str, any]:
+        workers: list[dict[str, any]] = []
+        index = 0
+        for client in self.clients:
+            entry: dict[str, any] = {}
+            entry["index"] = index
+            entry["type"] = type_name(client)
+            entry["assigned"] = self._assigned[index]
+            entry["in_flight"] = self._in_flight(client)
+
+            m = client as? HasMetrics
+            if m != null:
+                try:
+                    entry["metrics"] = m.metrics()
+                except Exception as e:
+                    entry["metrics_error"] = e.message
+            else:
+                # 有 `metrics` 成员但不是可调用方法（典型：metrics = None）。
+                # Python 的 hasattr 判真、调用抛 TypeError，被收成 metrics_error。
+                # 注意 type_name(null) 在 Aether 里给 "null"，Python 给 "NoneType"，
+                # 这里要显式对齐，好让错误消息逐字相同。
+                f = client as? HasMetricsField
+                if f != null:
+                    mv = f.metrics
+                    mtn = "NoneType"
+                    if mv != null:
+                        mtn = type_name(mv)
+                    entry["metrics_error"] = (
+                        "'" + mtn + "' object is not callable"
+                    )
+            workers.append(entry)
+            index += 1
+
+        totals: dict[str, int] = {}
+        for key in ["requests", "bytes_sent", "bytes_received"]:
+            total = 0
+            for entry in workers:
+                mm = entry.get("metrics")
+                if mm == null:
+                    continue
+                inner = mm as? dict[str, any]
+                if inner == null:
+                    continue
+                if inner.contains(key):
+                    raw = inner[key]
+                    iv = raw as? int
+                    if iv != null:
+                        total += int(iv)
+            totals[key] = total
+
+        assigned: list[int] = []
+        for entry in workers:
+            raw_assigned = entry["assigned"]
+            iv_assigned = raw_assigned as? int
+            if iv_assigned != null:
+                assigned.append(int(iv_assigned))
+            else:
+                assigned.append(0)
+
+        # Python: max(assigned) - min(assigned) if assigned else 0
+        imbalance = 0
+        if assigned.length > 0:
+            hi = assigned[0]
+            lo = assigned[0]
+            for value in assigned:
+                if value > hi:
+                    hi = value
+                if value < lo:
+                    lo = value
+            imbalance = hi - lo
+
+        out: dict[str, any] = {}
+        # 键序与 Python 的 dict 字面量一致（含 **totals 的展开位置）。
+        out["strategy"] = self.strategy
+        out["workers"] = self.clients.length
+        out["submitted"] = self._submitted
+        out["assigned"] = assigned
+        out["imbalance"] = imbalance
+        out["requests"] = totals["requests"]
+        out["bytes_sent"] = totals["bytes_sent"]
+        out["bytes_received"] = totals["bytes_received"]
+        out["per_worker"] = workers
+        return out
+
+
+__all__ = ["PooledExpertClient"]

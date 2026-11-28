@@ -2,15 +2,20 @@
 
 **ECS = Expert Coordination System。让一个装不进显存的 MoE 大模型，在你已有的显卡上跑起来。**
 
-[![release](https://img.shields.io/badge/release-v1.0.0-blue)](https://github.com/umouyoumou-del/DeepInfer-ECS/releases)
+[![release](https://img.shields.io/badge/release-v1.1.0-blue)](https://github.com/umouyoumou-del/DeepInfer-ECS/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20commercial%20terms-orange)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-green)](pyproject.toml)
 [![cuda](https://img.shields.io/badge/CUDA-12.x-76b900)](docs/LONG_CONTEXT_1M.md)
+[![aether](https://img.shields.io/badge/aether-v0.4.0-purple)](https://github.com/umouyoumou-del/Aether/releases/tag/v0.4.0)
+
+**环境**：Python 3.10+ · CUDA 12.x · **Aether 0.4.0**（控制面移植层，可选） · NVIDIA A2 15 GB（实测卡）
 
 ```
-DeepSeek-V2-Lite Q4_K_M   9.65 GiB   →  2.23 GiB 峰值显存  →  2.64–3.01 token/s
-Qwen2.5-3B   W4A16        ~2 GiB     →  2.49 GiB 显存     →  42.7 token/s
-2M token 上下文 · 9/9 全量召回（单张 32 GiB 卡，模型只训练到 128K）
+NVIDIA A2 15 GB · SM 锁 997 MHz · 实测纯读带宽 175 GB/s
+Nyx-RP-9B Q4_K_M      →  28.3–29.2 tok/s，MTP-1 最高 48.2 tok/s（已贴带宽墙）
+Qwen3.5-4B Q4_K_M     →  48.2–49.2 tok/s（llama.cpp 24.3，2.0×），显存 3.07 GiB
+OLMoE-1B-7B Q4_K_M    →  51.4 tok/s fused
+Aether 0.4.0 移植回归  →  22354 断言 / 0 失败
 ```
 
 > **English** — DeepInfer-ECS is an inference stack for Mixture-of-Experts models on
@@ -38,28 +43,35 @@ ECS 的做法不是"再写一个推理框架"，而是**在已有的 engine 之�
 | **上下文墙** | KV 每 token 324 KiB（展开形式） | 把 MLA 当 MLA 用，只缓存共享 latent：17.3 KiB/token（fp8）；超出显存的部分换到锁页主机内存，2M/3M/4M 逐级外溢 |
 | **并发墙** | 单请求 decode 只有 4 token/s | paged KV + 连续批处理 + 前缀共享；双卡把专家下放到第二张卡，8 并发聚合 25.90 token/s（单卡的 6.17 倍） |
 
-## 2. 实测数据
+## 2. 实测数据（NVIDIA A2 15 GB）
 
-所有数字都来自仓库里的脚本，可复现（命令见对应文档）。测试机型的完整清单在
-[`docs/`](docs)。
+所有数字都在单卡 A2 上实测，SM 被 `thermal-governor.timer` 锁在 ≤1000 MHz（实测全程 997 MHz、
+53–59 °C），torch 纯读带宽 175 GB/s、GEMV 形状 113.8 GB/s。机器上的 `qwenjev` 服务始终 active，
+每次实测只占卡 1–5 分钟，跑完即停。可复现脚本与原始数据见
+[`aether/a2_gate/`](aether/a2_gate/) 和 [`aether/PORTING_STATUS.md`](aether/PORTING_STATUS.md)。
 
-| 场景 | 硬件 | 结果 |
+| 场景 | 量化 / 显存 | 结果 |
 |---|---|---|
-| Qwen2.5-3B-Instruct，W4A16 + GQA + CUDA Graph | RTX 3050 Laptop **4 GB** | **42.7 token/s** 稳态，2.49 GiB |
-| 同上，常驻网关（256 上下文） | RTX 3050 Laptop 4 GB | **44.77 token/s**，0.895 s/请求 |
-| DeepSeek-V2-Lite-Chat Q4_K_M（MoE 9.65 GiB） | RTX 3050 Laptop 4 GB | **2.64–3.01 token/s**，峰值 **2.23 GiB** |
-| DeepSeek-V2-Lite，双卡专家下放，8 并发 | 2× RTX 3080 Ti 12 GB | **25.90 token/s** 聚合（单卡 4.20 的 6.17×） |
-| DeepSeek-Coder-V2-Lite，decode / prefill | RTX 4080 SUPER 32 GB | **624.33** / **23,027** token/s（llama.cpp 同卡同模型：576.7 / 19,948） |
-| 2M token 上下文，9 根针 | RTX 4080 SUPER 32 GB | **9/9 全对**；3M / 4M 用 39 针 21 题，21/21 与 21/19 |
-| OLMoE-1B-7B，fused 路径（带宽定标） | NVIDIA A2 15 GB | **51.4 token/s**，0.741 GB/token，等效 38.1 GB/s |
+| Nyx-RP-9B，DeepInfer 快路径 plain | Q4_K_M，权重 5.93 GiB + 草稿头 487 MiB | **28.3–29.2 tok/s**（35.2 ms/step），已贴带宽墙 |
+| 同上，MTP-1 投机（4 条提示） | 同上 | **35.1–48.2 tok/s**，接受率 0.41–0.94，均值 41.0；逐字与 plain 一致 4/4 |
+| Qwen3.5-4B，DeepInfer 快路径（本版新增） | Q4_K_M，3.07 GiB | **48.2–49.2 tok/s**（20.7 ms/step），llama.cpp 24.3 → **2.0×** |
+| OLMoE-1B-7B，fused 路径 | Q4_K_M，0.741 GB/token | **51.4 tok/s**，等效 38.1 GB/s；eager 23.5、graph 43.9 |
+| OLMoE + 530M 草稿投机（题目 τ=1.4） | 530M Q4_0 353 MiB | **40.5 tok/s**（0.50×），真实接受最好 k=1 51.8（0.64×）——**不划算** |
+| 显存感知门控：强制关 MTP | 同 9B | 空闲显存 3652 → **4794 MiB**（还回 1142 MiB），2782 token 判定 PASS |
+| Aether 移植全量回归 | 26 个脚本 | **pass=22354 / fail=0**；Aether 侧单测 85 passed |
 
-> 关于最后一行：同一形状在 RTX 4080 SUPER 上是 247.6 token/s（183 GB/s）。A2 的纯读带宽
-> 实测 175 GB/s、GEMV 形状只有 113.8 GB/s，所以瓶颈在卡不在 kernel。完整的带宽定标与
-> top_k 扫描见 [`docs/OLMOE_A2_RESULTS.md`](docs/OLMOE_A2_RESULTS.md)。
+> **4B 上快路径**是本版最大单项收益：原来 `_check_config` 拒收 `hidden_size=2560`，现在按 qtype 支持
+> Q5_K / Q6_K 嵌入与 tied head，从"跑不了"到 49 tok/s。9B 的行为完全不变（8/8 逐字一致，步长不变）。
 
-诚实地说清楚劣势：**在装不下模型的设备上（4 GB），ECS 打不过 llama.cpp 的纯 CPU 路径**
-（后者 9–13 token/s）。ECS 的价值在于同一台机器上还能同时跑 attention、还能扩到百万上下文、
-还能做批处理——而不是单点速度。
+**300 TPS 在 A2 上物理不可行**：9B 读一遍权重就要 33–36 ms，300 TPS 需要 τ≥10，而 MTP-1 最多 τ≤2。
+4B 做完快路径 + MTP 后，一般对话的现实目标是 **85–120 tok/s**；只有逐字复制型负载（代码编辑、
+RAG 引用、JSON 模板）才有机会摸到 300。完整差距分析与盈亏线见
+[`aether/PORTING_STATUS.md`](aether/PORTING_STATUS.md) 第五、八章和
+[`docs/300tps-融合方案.md`](docs/300tps-融合方案.md)。
+
+诚实地说清楚劣势：**单卡 A2 上投机解码目前是负收益**——0.35 GB 的草稿每 token 要 6.26 ms
+（OLMoE 一步的 51%），MoE 验证还要多读专家。免费草稿（n-gram / lookup）+ k=1 才有正收益。
+ECS 的价值在分层放置、百万上下文与批处理，而不是靠投机刷单点速度。
 
 ## 3. 架构
 
@@ -109,7 +121,7 @@ ECS 的做法不是"再写一个推理框架"，而是**在已有的 engine 之�
 ### 方式 A：MSI（Windows，给不碰命令行的用户）
 
 从 [Releases](https://github.com/umouyoumou-del/DeepInfer-ECS/releases) 下载
-`DeepInfer-ECS-1.0.0-x64.msi`，双击安装（约 2.7 MB，per-machine，装到
+`DeepInfer-ECS-1.1.0-x64.msi`，双击安装（约 2.7 MB，per-machine，装到
 `C:\Program Files\DeepInfer-ECS`）。装完在开始菜单的 **DeepInfer-ECS** 目录里有：
 
 | 快捷方式 | 实际命令 | 作用 |
@@ -171,6 +183,28 @@ git clone https://github.com/umouyoumou-del/DeepInfer-ECS.git
 cd DeepInfer-ECS
 pip install -e ".[cuda]"
 ```
+
+### 方式 D：Aether 0.4.0 移植层（可选，跑 `.ae` 源码用）
+
+日常推理用上面的方式 A/B/C 即可；只有在需要运行/修改 `aether/` 目录下的控制面移植层时，
+才需要装 Aether 编译器（0.4.0，把 `.ae` 翻译成 Go 再编译成原生程序）：
+
+```powershell
+# Windows：下载 Aether-0.4.0-x64.msi 双击安装（自动加入 PATH）
+# 或从源码构建：
+git clone https://github.com/umouyoumou-del/Aether.git
+cd Aether
+powershell -ExecutionPolicy Bypass -File install.ps1 -AddToPath
+```
+
+```bash
+# Linux / macOS
+git clone https://github.com/umouyoumou-del/Aether.git
+cd Aether && sh install.sh --add-to-path
+```
+
+Aether 编译需要本机有 Go 1.23+。装好后在本仓库跑 `aether run aether/model_probe.ae`
+或 `cd aether && ./run_tests.sh`（详见 [第 9 节](#9-aether-040-移植层)）。
 
 ## 5. 快速开始
 
@@ -250,6 +284,7 @@ deepinfer/            包本体（import 名仍是 deepinfer）
   qwen35/  ling3/     新模型族
   cli/                四个命令 + 网页
 apps/                 可运行的应用胶水
+aether/               Aether 语言移植层与 A2 实测留档（PORTING_STATUS.md、a2_gate/）
 launcher/             MSI 里的启动器（Go，单文件 exe，负责建环境）
 installer/            WiX 定义与打 MSI 的脚本
 docs/                 设计文档、实测报告、论文稿
@@ -261,10 +296,38 @@ tests/                pytest
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1
-# 产物 dist\DeepInfer-ECS-1.0.0-x64.msi，脚本会顺带 go build 与 zip 源码包
+# 产物 dist\DeepInfer-ECS-1.1.0-x64.msi，脚本会顺带 go build 与 zip 源码包
 ```
 
-## 9. 已知限制
+## 9. Aether 0.4.0 移植层
+
+仓库里的 `aether/` 是 DeepInfer-ECS 控制面的 **Aether 语言移植**（Aether 是一种把类 Python 源码
+翻译成 Go 的语言），与 Python 正源逐位对齐，目前已移植完 14 个模块（调度、投机采样、MoE、
+长上下文、model_probe 等）。移植独立于上面的 Python 包，不影响 MSI 安装与日常使用。
+
+需要 **Aether 0.4.0**（[发布页](https://github.com/umouyoumou-del/Aether/releases/tag/v0.4.0)）。
+Windows 下载 `Aether-0.4.0-x64.msi` 双击安装（自动加 PATH，编译仍需本机有 Go 1.23+）；
+Linux / macOS 从源码装：
+
+```bash
+git clone https://github.com/umouyoumou-del/Aether.git
+cd Aether && sh install.sh --add-to-path
+```
+
+装好后即可运行移植层的用例与全量回归（在仓库根目录）：
+
+```bash
+aether run aether/model_probe.ae          # 模型探测：2078 条断言
+aether test aether/specdecode/draft_policy.ae
+cd aether && ./run_tests.sh               # 26 个脚本，pass=22354 / fail=0
+```
+
+Aether 0.4.0 新增的 `fnmatch` / `glob` 模块、Python 兼容的 `random.Random`、
+`str.lower()` 完整 Unicode 映射与 `os.read_text()` 等，都是为对齐移植层行为加的。
+A2 上的实测留档（快路径支持 4B、显存感知门控、投机解码盈亏线）在
+[`aether/PORTING_STATUS.md`](aether/PORTING_STATUS.md) 和 [`aether/a2_gate/`](aether/a2_gate/)。
+
+## 10. 已知限制
 
 - **状态是 Alpha**：接口会变，`docs/` 里的实验记录比代码更"新"是常态。
 - **Windows 走 WDDM**：显存不足时会静默换页而不是报错，测速前请确认没有别的进程占卡。
@@ -274,7 +337,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1
 - **MSI 不捆绑 Python 与模型权重**：首次启动需要联网装依赖，模型要单独下载。
 - 单请求速度不是强项：装不下模型的设备上，纯 CPU 的 llama.cpp 更快。
 
-## 10. 许可
+## 11. 许可
 
 **Apache License 2.0 + 第 10 条商用限制**（SPDX：`LicenseRef-DeepInfer-ECS-1.0`）。
 
@@ -291,7 +354,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1
 Apache-2.0 项目的代码仍按 Apache-2.0 授权，第三方依赖（PyTorch、transformers、gguf 等）
 各自遵循原许可，见 [NOTICE](NOTICE)。
 
-## 11. 致谢与出处
+## 12. 致谢与出处
 
 本项目的 engine 分层与 `model_executor` 接口来自 [DeepInfer](https://gitee.com/mirrors/DeepInfer)
 （Apache-2.0）；ECS 的协调层、paged KV、长上下文路径、Qwen3.5 / Ling-3.0 支持与全部实测数据

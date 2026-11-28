@@ -1,0 +1,86 @@
+--- fast.gate.py	2026-11-27 17:42:40.701621191 -0800
++++ fast.py	2026-11-27 17:42:55.670620221 -0800
+@@ -10,9 +10,11 @@
+   rows at a time) and multiplied with cuBLAS; the delta-net recurrence runs in a
+   sequential kernel, attention uses PyTorch SDPA over the fp16 KV cache.
+ 
+-Shapes come from the GGUF (Qwen3.5-9B, Qwen3.8-27B, ...).  When the weights
+-leave too little VRAM, the token embedding (one row read per token) stays in
+-page-locked host memory that the kernels read over PCIe.
++Shapes come from the GGUF (Qwen3.5-4B / 9B, Qwen3.8-27B, ...): hidden and FFN
++sizes are multiples of 256 (the 4B's 2560 is not one of 1024); a GGUF without
++``output.weight`` ties the LM head to ``token_embd`` (Q4_K or Q6_K).  When the
++weights leave too little VRAM, the token embedding (one row read per token)
++stays in page-locked host memory that the kernels read over PCIe.
+ 
+ Speculative decoding (the GGUF's MTP block drafting one token per step) is gated
+ on VRAM with ``enable_draft`` (default ``"auto"``): the trunk is planned and
+@@ -155,9 +157,9 @@
+     def _check_config(self) -> None:
+         c = self.cfg
+         bad = {}
+-        if c.hidden_size % 1024 or c.hidden_size > 8192:
+-            bad["hidden_size"] = c.hidden_size
+-        if c.intermediate_size % 1024:
++        if c.hidden_size % 256 or c.hidden_size > 8192:       # A8 activations: K % 256 (quant_a8 handles a
++            bad["hidden_size"] = c.hidden_size                 # partial last 1024-block, e.g. the 4B's 2560)
++        if c.intermediate_size % 256:
+             bad["intermediate_size"] = c.intermediate_size
+         if c.head_dim != ops.HEAD_DIM_ATT or c.n_kv_heads < 1 or c.n_heads % c.n_kv_heads \
+                 or c.n_heads // c.n_kv_heads not in ops.ATT_GROUPS or (c.n_heads * 256) % 1024:
+@@ -206,9 +208,14 @@
+         view = index.read_raw(info)
+         return torch.from_numpy(np.array(view, copy=True)).to(self.device)
+ 
++    @staticmethod
++    def _head_name(index) -> str:
++        """The LM head: ``output.weight``, or the token embedding when the GGUF ties them (Qwen3.5-4B)."""
++        return "output.weight" if "output.weight" in index.tensors else "token_embd.weight"
++
+     def _matrix_names(self, index, mtp: bool = True) -> list[str]:
+         c = self.cfg
+-        names = ["output.weight"]
++        names = [self._head_name(index)]
+         for i in range(c.n_layers + (1 if mtp and c.nextn_layers >= 1 else 0)):
+             p = f"blk.{i}."
+             if i == c.n_layers and p + "nextn.eh_proj.weight" not in index.tensors:
+@@ -264,8 +271,10 @@
+ 
+     def _load_embedding(self, index) -> None:
+         info = index.tensor("token_embd.weight")
+-        if int(info.qtype) != K.GGML_Q4_K:
+-            raise NotImplementedError("token_embd must be Q4_K")
++        kernels = {K.GGML_Q4_K: "embed_q4k", K.GGML_Q6_K: "embed_q6k"}
++        if int(info.qtype) not in kernels:
++            raise NotImplementedError("token_embd must be Q4_K or Q6_K")
++        self.embd_kernel = kernels[int(info.qtype)]
+         self.vocab = int(info.dims[1])
+         self.embd_bytes = int(info.nbytes)
+         if not self.embed_on_host:
+@@ -288,7 +297,7 @@
+ 
+     def _load(self, index, mtp: bool = True) -> None:
+         c = self.cfg
+-        self.head = self._q(index, "output.weight")
++        self.head = self._q(index, self._head_name(index))
+         self.layers: list[_Layer] = []
+         for i in range(c.n_layers):
+             p = f"blk.{i}."
+@@ -430,7 +439,7 @@
+                 logger.info("MTP draft head: full LM head (a %d-row copy needs %.0f MiB, %.0f MiB free)",
+                             n, need / 2**20, free / 2**20)
+             return
+-        info = index.tensor("output.weight")
++        info = index.tensor(self._head_name(index))
+         raw = index.read_raw(info).reshape(self.vocab, -1)
+         sub = torch.from_numpy(np.ascontiguousarray(raw[ids])).to(self.device)
+         self.draft_head = K.QTensor.from_raw(int(info.qtype), n, int(info.dims[0]), sub.reshape(-1))
+@@ -556,7 +565,7 @@
+         return plan
+ 
+     def _embed(self, ids: torch.Tensor, n: int, out: torch.Tensor) -> None:
+-        K.launch("embed_q4k", n, 256, (self.embd_ptr, K.ptr(ids), np.int32(self.D), K.ptr(out)))
++        K.launch(self.embd_kernel, n, 256, (self.embd_ptr, K.ptr(ids), np.int32(self.D), K.ptr(out)))
+ 
+     # ------------------------------------------------------------------ decode step
+     def _issue_step(self, T: int, sample: bool = True) -> None:

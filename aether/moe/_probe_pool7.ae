@@ -1,0 +1,228 @@
+# 冒烟：expert_worker_pool.ae 的能力窄化在「真实形状」上是否成立。
+#
+# 关心三件事：
+#   1. FakeClient 的 in_flight 是普通字段（int），能否窄化成 InFlightInt？
+#      → 这决定 least_in_flight 的路由是否看得到负载。
+#   2. FakePending 的 owner 是普通字段，能否窄化成 WritableOwner 并写进去？
+#      → 这决定 submit_chunk 走「就地打标」还是「PooledPending 包装」。
+#   3. SealedPending 没有 owner，是否被包装成 PooledPending、wait 能否回来？
+
+import expert_worker_pool
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+interface InFlightInt:
+    prop in_flight -> int
+
+
+# 测试侧独立重算 in_flight：不调 pool 的私有 _in_flight，而是照同一套规则
+# 自己从 client 上读。这样两条实现路径互为交叉验证。
+interface HasActiveSends:
+    prop _active_sends -> int
+
+
+def inflight_of(client: any) -> int:
+    iv = client as? InFlightInt
+    if iv != null:
+        return int(iv.in_flight)
+    av = client as? HasActiveSends
+    if av != null:
+        return int(av._active_sends)
+    return 0
+
+
+# wait_chunk 的返回值不是 token 本身，而是 owner.wait_chunk(pending) 的返回
+# （假 client 就是原样回 pending），oracle 里再取 .tokens。这里照同一条路取。
+interface HasTokens:
+    prop tokens -> any
+
+
+def token_of(value: any) -> str:
+    ht = value as? HasTokens
+    if ht == null:
+        return "no-tokens"
+    s = ht.tokens as? str
+    if s == null:
+        return "not-str"
+    return s
+
+
+interface WritableOwner:
+    prop owner -> any:
+        get:
+            return null
+        set(v):
+            pass
+
+
+class FakePending:
+    owner: any
+    layer: int
+    tokens: any
+
+    def __init__(self, client: any, layer_idx: int, tokens: any):
+        self.owner = client
+        self.layer = layer_idx
+        self.tokens = tokens
+
+    def do_wait() -> any:
+        return self.tokens
+
+
+class SealedPending:
+    layer: int
+    tokens: any
+
+    def __init__(self, client: any, layer_idx: int, tokens: any):
+        self.layer = layer_idx
+        self.tokens = tokens
+
+    def do_wait() -> any:
+        return self.tokens
+
+
+class FakeClient:
+    name: str
+    in_flight: int
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+    sealed: bool
+
+    def __init__(self, name: str, sealed: bool = false):
+        self.name = name
+        self.in_flight = 0
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+        self.sealed = sealed
+
+    def _bump(self, delta: int):
+        v = self.in_flight + delta
+        if v < 0:
+            v = 0
+        self.in_flight = v
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self._bump(1)
+        if self.sealed:
+            return SealedPending(self, layer_idx, tokens)
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self._bump(-1)
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+# ---- 1. 字段型 in_flight 能否窄化 ----
+c = FakeClient("a")
+c.in_flight = 5
+probe1 = c as? InFlightInt
+if probe1 == null:
+    check("inflight_int_narrows", "null", "5")
+else:
+    check("inflight_int_narrows", str(probe1.in_flight), "5")
+
+
+# ---- 2. 字段型 owner 能否窄化成可写接口并写进去 ----
+p = FakePending(c, 0, "tk")
+w = p as? WritableOwner
+if w == null:
+    check("owner_writable_narrows", "null", "yes")
+else:
+    c2 = FakeClient("b")
+    w.owner = c2
+    r = p as? WritableOwner
+    if r == null:
+        check("owner_write_lands", "null", "b")
+    else:
+        ow = r.owner as? FakeClient
+        if ow == null:
+            check("owner_write_lands", "notclient", "b")
+        else:
+            check("owner_write_lands", ow.name, "b")
+
+
+# ---- 3. sealed pending 被池子包装后能等回来 ----
+cs1: list[any] = []
+cs1.append(FakeClient("s", true))
+pool1 = expert_worker_pool.PooledExpertClient(cs1)
+pend = pool1.submit_chunk(7, [1], "ts", [1])
+check("sealed_wrapped_type", type_name(pend), "PooledPending")
+out = pool1.wait_chunk(pend)
+check("sealed_wait_tokens", token_of(out), "ts")
+
+
+# ---- 4. 普通 client：就地打标，类型不变 ----
+cs2: list[any] = []
+a = FakeClient("a")
+b = FakeClient("b")
+cs2.append(a)
+cs2.append(b)
+pool2 = expert_worker_pool.PooledExpertClient(cs2)
+p1 = pool2.submit_chunk(0, [1], "t1", [1])
+check("plain_pending_type", type_name(p1), "FakePending")
+check("plain_owner", str(inflight_of(a)) + "/" + str(inflight_of(b)), "1/0")
+p2 = pool2.submit_chunk(0, [2], "t2", [1])
+p3 = pool2.submit_chunk(0, [3], "t3", [1])
+check("lif_owners", str(inflight_of(a)) + "/" + str(inflight_of(b)), "2/1")
+out2 = pool2.wait_chunk(p1)
+check("plain_wait", token_of(out2), "t1")
+
+# ---- 5. metrics 的键序 ----
+mt = pool2.metrics()
+ks: list[str] = []
+for k in mt.keys():
+    ks.append(k)
+check("metrics_key_order", ",".join(ks),
+      "strategy,workers,submitted,assigned,imbalance,requests,bytes_sent,bytes_received,per_worker")
+check("metrics_strategy", mt["strategy"] as str, "least_in_flight")
+assigned_raw = mt["assigned"] as? list[int]
+if assigned_raw == null:
+    check("metrics_assigned", "null", "2,1")
+else:
+    parts: list[str] = []
+    for v in assigned_raw:
+        parts.append(str(v))
+    check("metrics_assigned", ",".join(parts), "2,1")
+
+
+print(f"---- pass={pass_count} fail={fail_count}")

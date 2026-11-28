@@ -1,0 +1,42 @@
+"""Qwen2/Qwen2.5 config 兼容层（对应 deepinfer/hugging_face/qwen2_config.py）。
+
+真正的规范化在 :mod:`model_spec`；本模块只保留历史入口
+``build_qwen2_model_config`` 的导入路径不变。
+
+Python 原文只有 24 行，逻辑就是一个前缀校验 + 委托。移植时唯一要手工处理的
+是错误消息里的 ``{hf.get('model_type')!r}``：Aether 没有 ``!r``，而
+``model_spec._py_repr`` 是模块私有的（跨模块取不到），所以走
+``model_spec.py_repr`` 这个公开出口。
+
+与 Python 的两处差异：
+
+1. ``hf_path: Path`` → ``hf_path: str``。Aether 没有 Path 类型，Python 侧
+   ``f"{hf_path}"`` 也只是取路径文本，行为等价。
+2. 返回值是 ``AttrDict``（与 ``model_spec.build_model_config`` 一致），注解写
+   ``any``——Aether 的 ``AttrDict`` 不能被当成 ``dict[str, any]`` 转换。
+"""
+
+import model_spec
+
+
+def build_qwen2_model_config(hf: dict[str, any], hf_path: str) -> any:
+    """校验 ``model_type == "qwen2"``，然后委托给通用 ``build_model_config``。
+
+    Python::
+
+        if hf.get("model_type") != "qwen2":
+            raise ValueError(
+                f"Expected model_type='qwen2' in {hf_path}, "
+                f"got {hf.get('model_type')!r}"
+            )
+        return build_model_config(hf, hf_path)
+    """
+    model_type = hf.get("model_type", null)
+    if model_type != "qwen2":
+        raise ValueError(
+            "Expected model_type='qwen2' in "
+            + hf_path
+            + ", got "
+            + model_spec.py_repr(model_type)
+        )
+    return model_spec.build_model_config(hf, hf_path)

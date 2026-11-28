@@ -1,0 +1,21 @@
+import math
+
+def mk() -> list[float]:
+    a: list[float] = [0.0] * 32
+    a[5] = 1.5
+    return a
+
+def tern(x: int) -> int:
+    return 9 if x > 0 else -9
+
+G: dict[int, list[str]] = {}
+G[16] = ["ab", "cd"]
+M: dict[int, list[int]] = {}
+M[16] = [-1, 0, 1]
+
+print("mul", mk().length, mk()[5])
+print("tern", tern(3), tern(-3))
+print("ceil/log2", math.ceil(math.log2(3.0)), math.ceil(math.log2(8.0)), math.ceil(math.log2(16.0)))
+print("grid", G[16], M[16], G.contains(16))
+print("neg mod", -8 % 3, -8 // 3, 7 // 2)
+print("bits", (1 << 2) - 1)

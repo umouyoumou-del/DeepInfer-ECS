@@ -1,0 +1,53 @@
+import binpack
+import math
+
+SIZES: dict[int, list[int]] = {}
+SIZES[2] = [32, 18]
+SIZES[40] = [64, 36]
+
+CACHE: dict[str, list[float]] = {}
+
+_HEX: str = (
+    "000002000500"
+    "08000a001100"
+)
+
+
+def hex_of_name(name: str) -> str:
+    if name == "a":
+        return _HEX
+    return ""
+
+
+def grid_of(name: str) -> list[float]:
+    if CACHE.contains(name):
+        return CACHE[name]
+    text = hex_of_name(name)
+    out: list[float] = []
+    i = 0
+    while i < len(text):
+        pair = text[i:i + 2]
+        out.append(float(int(pair, 16)))
+        i += 2
+    CACHE[name] = out
+    return out
+
+
+def run_all():
+    print("SIZES[2]  =", str(SIZES[2]))
+    print("SIZES[40] =", str(SIZES[40]))
+    print("len hex   =", str(len(_HEX)))
+    g = grid_of("a")
+    print("grid      =", str(g))
+    print("cached    =", str(CACHE.contains("a")))
+    g2 = grid_of("a")
+    print("same len  =", str(g.length == g2.length))
+    print("int(x,16) =", str(int("ff", 16)))
+    # 负索引 / 切片
+    arr: list[int] = [1, 2, 3, 4]
+    print("arr[-1]   =", str(arr[-1]))
+    print("arr[1:3]  =", str(arr[1:3]))
+    print("slice u8  =", binpack.hex_of(binpack.slice_bytes(binpack.pack_ints("<BBBB", [1, 2, 3, 4]), 1, 3)))
+
+
+run_all()

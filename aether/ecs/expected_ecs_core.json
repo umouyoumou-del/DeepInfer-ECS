@@ -1,0 +1,166 @@
+{
+  "scenarios": {
+    "basic_new_lookup": {
+      "count": 2,
+      "lookup1": {
+        "bytes": 100,
+        "device": 0,
+        "heat_bits": "0000000000001440",
+        "last_tick": 10,
+        "tier": 0
+      },
+      "lookup2": {
+        "bytes": 200,
+        "device": 1,
+        "heat_bits": "0000000000000840",
+        "last_tick": 11,
+        "tier": 1
+      },
+      "lookup_missing": null,
+      "touch1": 0,
+      "touch2": 0
+    },
+    "capacity_cap": {
+      "count_after": 65536,
+      "full_count": 65536,
+      "overflow_code": -2
+    },
+    "existing_heat_clamp": {
+      "count": 1,
+      "lookup": {
+        "bytes": 10,
+        "device": 0,
+        "heat_bits": "000000000000f43f",
+        "last_tick": 4,
+        "tier": 0
+      }
+    },
+    "new_negative_heat": {
+      "lookup": {
+        "bytes": 0,
+        "device": 0,
+        "heat_bits": "0000000000000cc0",
+        "last_tick": 1,
+        "tier": 2
+      }
+    },
+    "plan_chunks": {
+      "empty": [
+        0,
+        []
+      ],
+      "invalid_max_experts": [
+        -1,
+        []
+      ],
+      "invalid_max_tokens": [
+        -1,
+        []
+      ],
+      "max_experts_one": [
+        4,
+        [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      ],
+      "neg_counts_as_zero": [
+        1,
+        [
+          [
+            0,
+            2
+          ]
+        ]
+      ],
+      "normal": [
+        2,
+        [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      ],
+      "single_over_budget": [
+        1,
+        [
+          [
+            0,
+            1
+          ]
+        ]
+      ],
+      "zero_counts": [
+        1,
+        [
+          [
+            0,
+            3
+          ]
+        ]
+      ]
+    },
+    "remove": {
+      "count": 1,
+      "hit": 0,
+      "lookup10": {
+        "bytes": 5,
+        "device": 0,
+        "heat_bits": "000000000000f03f",
+        "last_tick": 2,
+        "tier": 0
+      },
+      "lookup9": null,
+      "miss": -1
+    },
+    "set_tier": {
+      "hit": 0,
+      "lookup": {
+        "bytes": 5,
+        "device": 3,
+        "heat_bits": "000000000000f03f",
+        "last_tick": 1,
+        "tier": 2
+      },
+      "miss": -1
+    },
+    "victim_by_age": {
+      "victim": 1
+    },
+    "victim_by_heat": {
+      "victim": 2
+    },
+    "victim_empty": {
+      "victim": null
+    },
+    "victim_filters": {
+      "device1": 2,
+      "no_match": null,
+      "tier0_any": 1,
+      "tier0_device0": 1,
+      "tier1_pinned_only": null
+    },
+    "victim_required_bytes_ignored": {
+      "victim": 2
+    }
+  }
+}

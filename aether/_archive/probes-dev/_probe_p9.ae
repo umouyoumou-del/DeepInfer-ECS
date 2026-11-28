@@ -1,0 +1,26 @@
+import json
+
+def run_p9():
+    print("tn_null: " + type_name(null))
+    print("tn_int: " + type_name(1))
+    print("tn_float: " + type_name(1.0))
+    print("tn_str: " + type_name("a"))
+    print("tn_bool: " + type_name(true))
+    xs: list[str] = ["a"]
+    print("tn_lstr: " + type_name(xs))
+    la: list[any] = ["a"]
+    print("tn_lany: " + type_name(la))
+    d: dict[str, any] = {}
+    print("tn_dict: " + type_name(d))
+    # json 浮点解析后是 float 还是 int
+    raw = json.loads("{\"a\": 1, \"b\": 1.0, \"c\": 1e-06}")
+    dv = raw as dict[str, any]
+    print("json a: " + type_name(dv["a"]))
+    print("json b: " + type_name(dv["b"]))
+    print("json c: " + type_name(dv["c"]))
+    print("json c str: " + str(dv["c"]))
+    raw2 = json.loads("{\"n\": 64}")
+    d2 = raw2 as dict[str, any]
+    print("json 64: " + type_name(d2["n"]))
+
+run_p9()

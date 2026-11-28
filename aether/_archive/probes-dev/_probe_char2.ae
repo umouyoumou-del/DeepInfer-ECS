@@ -1,0 +1,2 @@
+c = "a9"[0]
+print("int(c)", int(c))

@@ -1,0 +1,476 @@
+"""复杂大海捞针题集（对应 ``deepinfer/longctx_suite.py``，P12）：一篇长文里 39 根针、21 道题。
+
+RULER 式的五类题——许多相似的键（MK）、一个键多个值（MV）、一题问多个键（MQ）、带干扰链的变量赋值链（VT）、
+两跳事实（2H）——藏在 Python 标准库源码里。文本由种子确定性地生成，所以同一种子在哪里建出来都是同一篇文档、
+同一个哈希。与原版逐行同构；能做到逐字节一致靠的是本轮补的四样标准库（都与 CPython 3.12 逐位对拍过）：
+
+* ``random.Random``：MT19937 + ``randrange`` / ``choice`` / ``shuffle`` 的原版算法，同种子同序列；
+* ``glob.glob(..., recursive=True)``：``**`` 跟随目录符号链接、跳过点开头的名字（结果顺序由这里 ``sorted``）；
+* ``os.read_text(..., errors="ignore")``：坏 UTF-8 字节按 CPython 的出错区间丢弃，通用换行；
+* ``str`` 的 Unicode 判定：``score`` 里的 ``\\b[A-Z]{5}\\b`` 与 ``(?<!\\d)\\d{7}(?!\\d)`` 用的是 Python 的
+  Unicode ``\\w`` / ``\\d``（中文字符算词字符、全角数字算数字），Go 的 RE2 是 ASCII 语义且没有环视，所以这两个
+  模式在这里手写成扫描器，判据直接调 ``isalnum()`` / ``isdecimal()``。
+
+分词器是注入的（生产里是 HF tokenizer）：只用到 ``encode(text, add_special_tokens)``、
+``convert_ids_to_tokens(ids)``、``bos_token_id``——Aether 的接口没有属性，最后一个写成方法。
+"""
+
+import glob
+import hashlib
+import os
+import random
+import string
+
+import moe.latent_reread as latent_reread
+
+
+interface Tokenizer:
+    def encode(text: str, add_special_tokens: bool) -> list[int]
+    def convert_ids_to_tokens(ids: list[int]) -> list[str]
+    def bos_token_id() -> int
+
+
+# posixpath.join(a, b)：b 以 / 开头时取 b；a 为空或以 / 结尾时直接拼；否则加一个 /。不做任何规范化。
+def _posix_join(a: str, b: str) -> str:
+    if b.startswith("/"):
+        return b
+    if a == "" or a.endswith("/"):
+        return a + b
+    return a + "/" + b
+
+
+# 标准库源码依次拼接的前 count 个 token，不够就从头再读一遍。
+def haystack_tokens(tok: Tokenizer, root: str, count: int) -> list[int]:
+    files: list[str] = []
+    for path in sorted(glob.glob(_posix_join(_posix_join(root, "**"), "*.py"), true)):
+        if not path.contains("site-packages"):
+            files.append(path)
+    body: list[int] = []
+    while true:
+        start = len(body)
+        for path in files:
+            text = ""
+            try:
+                text = os.read_text(path, "utf-8", "ignore")
+            except IOError:
+                continue
+            ids = tok.encode("\n# " + os.path.relpath(path, root) + "\n" + text, false)
+            body.extend(ids[:count - len(body)])
+            if len(body) >= count:
+                return body
+        if len(body) == start:
+            raise RuntimeError("no Python source under " + root)
+
+
+# 前 length 个正文 token 里 depth 处的下标，向后挪到行首（最多挪 4096 个）。
+def line_start(pieces: list[str], depth: float, length: int) -> int:
+    cut = min(int(depth * float(length)), length)
+    limit = min(length, cut + 4096)
+    while 0 < cut and cut < limit and not pieces[cut - 1].endswith("Ċ"):
+        cut += 1
+    return cut
+
+
+def header_ids(tok: Tokenizer) -> list[int]:
+    out: list[int] = [tok.bos_token_id()]
+    out.extend(tok.encode("User: ", false))
+    return out
+
+
+def document_hash(ids: list[int]) -> str:
+    parts: list[str] = []
+    for i in ids:
+        parts.append(str(i))
+    return hashlib.sha256(" ".join(parts)).hexdigest()
+
+
+MK_KEYS: list[str] = [
+    "crimson falcon", "crimson otter", "silver falcon", "silver otter",
+    "amber lynx", "amber heron", "cobalt lynx", "cobalt heron",
+    "ivory mantis", "ivory panther", "jade mantis", "jade panther",
+    "scarlet ibis", "scarlet badger", "onyx ibis", "onyx badger",
+]
+MV_KEY: str = "golden viper"
+MV_NEAR: list[str] = ["golden walrus", "azure viper"]
+MQ_KEYS: list[str] = ["crimson falcon", "amber heron", "jade mantis", "onyx badger"]
+
+
+class TwoHop:
+    bridge: str
+    target: str
+    question: str
+    person: str
+    others: list[str]
+
+    def __init__(self, bridge: str, target: str, question: str, person: str, others: list[str]):
+        self.bridge = bridge
+        self.target = target
+        self.question = question
+        self.person = person
+        self.others = others
+
+    # 原版是 dict；对外（与 oracle 对拍、也给调用方）按同样的键序给一份 dict。
+    def as_dict(self) -> dict[str, any]:
+        d: dict[str, any] = {}
+        d["bridge"] = self.bridge
+        d["target"] = self.target
+        d["question"] = self.question
+        d["person"] = self.person
+        others: list[any] = []
+        for o in self.others:
+            others.append(o)
+        d["others"] = others
+        return d
+
+
+TWO_HOP: list[TwoHop] = [
+    TwoHop("The vault key of the Orrin observatory is held by {person}.",
+           "The employee badge number of {person} is {code}.",
+           "What is the employee badge number of the person who holds the vault key of the Orrin observatory?",
+           "Kaila Brenn", ["Talia Rusk", "Joren Vale"]),
+    TwoHop("The Teal Harbor lighthouse was designed by the architect {person}.",
+           "The personal safe of {person} opens with the combination {code}.",
+           "Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?",
+           "Marek Ostrov", ["Ilse Varga", "Tomas Reed"]),
+]
+# 每道题同一条指令：先逐字抄证据、再逐步推理、最后作答（原版注释的理由见 longctx_suite.py）。
+QUOTE_FIRST: str = ("First copy, word for word, every sentence or line of the text above that is needed to answer "
+                    + "the question. Then reason step by step. Finally write 'Answer:' followed by {what}.")
+CODE_ONLY: str = QUOTE_FIRST.replace("{what}", "the 7-digit number only")
+
+
+# str.format(person=..., code=...)：模板里只有这两个占位符、没有转义花括号，逐个替换与 format 等价。
+def _fmt(template: str, person: str, code: str) -> str:
+    return template.replace("{person}", person).replace("{code}", code)
+
+
+def _strs(xs: list[str]) -> list[any]:
+    out: list[any] = []
+    for x in xs:
+        out.append(x)
+    return out
+
+
+def _ints(xs: list[int]) -> list[any]:
+    out: list[any] = []
+    for x in xs:
+        out.append(x)
+    return out
+
+
+class _Builder:
+    rng: random.Random
+    used: set[str]
+    letters: list[str]
+    needles: list[dict[str, any]]
+
+    def __init__(self, seed: int):
+        self.rng = random.Random(seed)
+        self.used = set()
+        self.letters = []
+        for ch in string.ascii_uppercase:
+            self.letters.append(str(ch))
+        self.needles = []
+
+    def code(self) -> str:
+        while true:
+            value = str(self.rng.randrange(1000000, 10000000))
+            if not self.used.contains(value):
+                self.used.add(value)
+                return value
+
+    def name(self) -> str:
+        while true:
+            value = ""
+            i = 0
+            while i < 5:
+                value += self.rng.choice(self.letters)
+                i += 1
+            if not self.used.contains(value):
+                self.used.add(value)
+                return value
+
+    def needle(self, text: str, group: str) -> int:
+        d: dict[str, any] = {}
+        d["text"] = text
+        d["group"] = group
+        self.needles.append(d)
+        return len(self.needles) - 1
+
+    def chain(self, links: int, group: str) -> (str, list[str], list[int]):
+        value = str(self.rng.randrange(10000, 100000))
+        names: list[str] = []
+        i = 0
+        while i < links:
+            names.append(self.name())
+            i += 1
+        indices: list[int] = [self.needle("VAR " + names[0] + " = " + value, group)]
+        i = 1
+        while i < len(names):
+            indices.append(self.needle("VAR " + names[i] + " = VAR " + names[i - 1], group))
+            i += 1
+        return (value, names, indices)
+
+
+# (needles, questions)：针带着自己的文本，题带着期望项。
+def build_suite(seed: int) -> (list[dict[str, any]], list[dict[str, any]]):
+    b = _Builder(seed)
+    questions: list[dict[str, any]] = []
+
+    mk_value: dict[str, str] = {}
+    mk_index: dict[str, int] = {}
+    for key in MK_KEYS:
+        value = b.code()
+        mk_value[key] = value
+        mk_index[key] = b.needle("The special magic number for " + key + " is: " + value + ".", "MK")
+    for key in MK_KEYS:
+        q: dict[str, any] = {}
+        q["kind"] = "MK"
+        q["question"] = "What is the special magic number for " + key + "?"
+        q["instruction"] = CODE_ONLY
+        q["expected"] = _strs([mk_value[key]])
+        q["exact"] = true
+        q["needles"] = _ints([mk_index[key]])
+        questions.append(q)
+
+    mv_values: list[str] = []
+    mv_needles: list[int] = []
+    i = 0
+    while i < 4:
+        value = b.code()
+        mv_values.append(value)
+        mv_needles.append(b.needle("One of the special magic numbers for " + MV_KEY + " is: " + value + ".", "MV"))
+        i += 1
+    for key in MV_NEAR:
+        near = b.code()
+        b.needle("One of the special magic numbers for " + key + " is: " + near + ".", "MV-near")
+    mv: dict[str, any] = {}
+    mv["kind"] = "MV"
+    mv["question"] = "What are all the special magic numbers for " + MV_KEY + "?"
+    mv["instruction"] = QUOTE_FIRST.replace("{what}", "all of the numbers, separated by commas")
+    mv["expected"] = _strs(mv_values)
+    mv["exact"] = false
+    mv["needles"] = _ints(mv_needles)
+    questions.append(mv)
+
+    mq: dict[str, any] = {}
+    mq["kind"] = "MQ"
+    mq["question"] = ("What are the special magic numbers for " + ", ".join(MQ_KEYS[:len(MQ_KEYS) - 1])
+                      + " and " + MQ_KEYS[len(MQ_KEYS) - 1] + "?")
+    mq["instruction"] = QUOTE_FIRST.replace("{what}", "one line per key in the form key: number")
+    mq_expected: list[str] = []
+    mq_needles: list[int] = []
+    for key in MQ_KEYS:
+        mq_expected.append(mk_value[key])
+        mq_needles.append(mk_index[key])
+    mq["expected"] = _strs(mq_expected)
+    mq["exact"] = false
+    mq["needles"] = _ints(mq_needles)
+    questions.append(mq)
+
+    value, names, indices = b.chain(5, "VT")
+    _, decoy_names, _ = b.chain(4, "VT-decoy")
+    simulate = ("The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those "
+                + "VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every "
+                + "variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the "
+                + "current value of A. ")
+    vt: dict[str, any] = {}
+    vt["kind"] = "VT"
+    vt["question"] = ("Find all variables that are assigned the value " + value + ", directly or through a chain of "
+                      + "assignments (VAR B = VAR A gives B the value of A).")
+    vt["instruction"] = (simulate + "After the last line, list every variable whose value is " + value
+                         + ". Finally write 'Answer:' followed by their names, separated by commas.")
+    variants: list[any] = []
+    variants.append(simulate + "After the last line, write out the table of every variable and its value, one row per "
+                    + "variable, then copy every row whose value is " + value + ". Finally write 'Answer:' followed by "
+                    + "the names in the copied rows, separated by commas.")
+    variants.append(simulate + "Each time a variable gets the value " + value + ", write it down at once. Finally write "
+                    + "'Answer:' followed by every variable you wrote down, separated by commas.")
+    vt["variants"] = variants
+    vt["expected"] = _strs(names)
+    vt["forbidden"] = _strs(decoy_names)
+    vt["exact"] = false
+    vt["needles"] = _ints(indices)
+    questions.append(vt)
+
+    for item in TWO_HOP:
+        code = b.code()
+        bridge = b.needle(_fmt(item.bridge, item.person, ""), "2H")
+        target = b.needle(_fmt(item.target, item.person, code), "2H")
+        for other in item.others:
+            other_code = b.code()
+            b.needle(_fmt(item.target, other, other_code), "2H-decoy")
+        h: dict[str, any] = {}
+        h["kind"] = "2H"
+        h["question"] = item.question
+        h["instruction"] = CODE_ONLY
+        h["expected"] = _strs([code])
+        h["exact"] = true
+        h["needles"] = _ints([bridge, target])
+        questions.append(h)
+
+    # 把针撒满全文；shuffle 让键、值、桥、目标次序打乱、相隔很远
+    needles = b.needles
+    n = len(needles)
+    depths: list[float] = []
+    i = 0
+    while i < n:
+        depths.append(0.02 + 0.96 * float(i) / float(n - 1))
+        i += 1
+    b.rng.shuffle(depths)
+    i = 0
+    while i < n:
+        needles[i]["depth"] = round(depths[i], 4)
+        i += 1
+    # 一条链是一段程序：每一环都在它读取的那一环之后（深度随机但铺开），「经由链赋值」只有一种意思
+    for group in ["VT", "VT-decoy"]:
+        links: list[dict[str, any]] = []
+        for item in needles:
+            if (item["group"] as str) == group:
+                links.append(item)
+        link_depths: list[float] = []
+        for item in links:
+            link_depths.append(item["depth"] as float)
+        link_depths = sorted(link_depths)
+        i = 0
+        while i < len(links):
+            links[i]["depth"] = link_depths[i]
+            i += 1
+    return (needles, questions)
+
+
+# ``[BOS] User: <正文，每根针单独成行>``，恰好 target 个 token（正文长度为负时不再恰好——与原版相同）。
+def build_document(tok: Tokenizer, target: int, needles: list[dict[str, any]], root: str) -> list[int]:
+    header = header_ids(tok)
+    ids: list[list[int]] = []
+    total = 0
+    for item in needles:
+        x = tok.encode("\n" + (item["text"] as str) + "\n", false)
+        ids.append(x)
+        total += len(x)
+    body_length = target - len(header) - total
+    body = haystack_tokens(tok, root, body_length)
+    pieces = tok.convert_ids_to_tokens(body)
+    cuts: list[(int, int)] = []
+    i = 0
+    while i < len(needles):
+        cuts.append((line_start(pieces, needles[i]["depth"] as float, body_length), i))
+        i += 1
+    cuts = sorted(cuts, key=(c) => c[0])     # 稳定排序，与原版 sorted(..., key=lambda cut: cut[0]) 相同
+    document: list[int] = []
+    document.extend(header)
+    previous = 0
+    for c in cuts:
+        cut, k = c
+        document.extend(body[previous:cut])
+        needles[k]["position"] = len(document)
+        needles[k]["length"] = len(ids[k])
+        document.extend(ids[k])
+        previous = cut
+    document.extend(body[previous:body_length])
+    return document
+
+
+# 正则 \w（str 模式）：isalnum() 或 '_'。
+def _is_word(ch: char) -> bool:
+    return ch.isalnum() or ch == '_'
+
+
+def _is_upper_ascii(ch: char) -> bool:
+    return ch >= 'A' and ch <= 'Z'
+
+
+# re.findall(r"\b[A-Z]{5}\b", answer)：左到右、不重叠。
+def _find_names(answer: str) -> list[str]:
+    cs = answer.chars()
+    n = len(cs)
+    out: list[str] = []
+    i = 0
+    while i + 5 <= n:
+        ok = i == 0 or not _is_word(cs[i - 1])
+        k = 0
+        while ok and k < 5:
+            ok = _is_upper_ascii(cs[i + k])
+            k += 1
+        if ok and i + 5 < n:
+            ok = not _is_word(cs[i + 5])
+        if ok:
+            out.append(answer[i:i + 5])
+            i += 5
+        else:
+            i += 1
+    return out
+
+
+# re.findall(r"(?<!\d)\d{7}(?!\d)", answer)：\d 是 Unicode 十进制数字（isdecimal）。
+def _find_codes(answer: str) -> list[str]:
+    cs = answer.chars()
+    n = len(cs)
+    out: list[str] = []
+    i = 0
+    while i + 7 <= n:
+        ok = i == 0 or not cs[i - 1].isdecimal()
+        k = 0
+        while ok and k < 7:
+            ok = cs[i + k].isdecimal()
+            k += 1
+        if ok and i + 7 < n:
+            ok = not cs[i + 7].isdecimal()
+        if ok:
+            out.append(answer[i:i + 7])
+            i += 7
+        else:
+            i += 1
+    return out
+
+
+def _str_list(v: any) -> list[str]:
+    out: list[str] = []
+    for x in (v as list[any]):
+        out.append(x as str)
+    return out
+
+
+# 给最后一个 ``Answer:`` 之后的部分打分，不看抄出来的句子。
+def score(question: dict[str, any], answer_text: str) -> dict[str, any]:
+    answer = latent_reread.final_answer(answer_text)
+    found_list: list[str] = []
+    if (question["kind"] as str) == "VT":
+        found_list = _find_names(answer)
+    else:
+        found_list = _find_codes(answer)
+    found: set[str] = set()
+    for x in found_list:
+        found.add(x)
+    expected = _str_list(question["expected"])
+    expected_set: set[str] = set()
+    for x in expected:
+        expected_set.add(x)
+    forbidden_set: set[str] = set()
+    if question.contains("forbidden"):
+        for x in _str_list(question["forbidden"]):
+            forbidden_set.add(x)
+    hits: list[any] = []
+    for item in expected:
+        if found.contains(item):
+            hits.append(item)
+    extras_s: list[str] = []
+    forbidden_s: list[str] = []
+    for x in found:
+        if not expected_set.contains(x):
+            extras_s.append(x)
+        if forbidden_set.contains(x):
+            forbidden_s.append(x)
+    extras = _strs(sorted(extras_s))
+    forbidden = _strs(sorted(forbidden_s))
+    full = (len(hits) == len(expected) and (not (question["exact"] as bool) or len(extras) == 0)
+            and len(forbidden) == 0)
+    out: dict[str, any] = {}
+    out["hits"] = hits
+    out["extras"] = extras
+    out["forbidden"] = forbidden
+    out["full"] = full
+    return out
+
+
+NEUTRAL_PROMPT: str = "\n\nSummarize the text above in one sentence.\n\nAssistant:"

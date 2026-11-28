@@ -1,0 +1,618 @@
+# deepinfer/engine/spec_decode.py 的对齐验收脚本（P10）。
+#
+# 期望值来自 oracle_spec_decode.py：它直接 exec 原版 spec_decode.py 与生产版 draft_policy.py
+# （不经 deepinfer/engine/__init__.py，所以不需要 torch），把每个入口的结果编码成
+# "OK:<值>" / "ERR:<异常类名>:<消息>"，浮点一律是 struct.pack("<d") 的位模式。
+#
+# 断言标签一律是「段名[...]」，段名与 oracle 的分段一一对应（mutation_check_spec_decode.py
+# 按段名判定变异的影响面）：
+#   const  mp  pk.gate  pk.mx  pk.tr  rt  bk  null  scr  ng  proto  pset  aab  e2e
+#
+# 带状态的入口（plan_k / k_for 会在策略里留下迟滞基准）按**操作序列**回放：策略画像与轨迹
+# 都由基准给出，两侧执行同一串 record / advance / plan_k / k_for，逐步比对。
+# e2e 与 pset 两段的驱动代码与 oracle 里同名函数逐行同构。
+#
+# 入口必须叫 run_all()：Aether 会自动调用顶层 main()，若叫 main 就会跑两遍、计数翻倍。
+
+import binpack
+import json
+import os
+import sys
+
+import draft_policy
+import spec_decode as sd
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_spec_decode.json")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_int(value: any) -> int:
+    return value as int
+
+
+def as_bool(value: any) -> bool:
+    return value as bool
+
+
+def ints_of(value: any) -> list[int]:
+    out: list[int] = []
+    for item in as_list(value):
+        out.append(as_int(item))
+    return out
+
+
+# ------------------------------------------------------------------ 编码 --
+def enc_ints(xs: list[int]) -> str:
+    parts: list[str] = []
+    for x in xs:
+        parts.append(str(x))
+    return "[" + ",".join(parts) + "]"
+
+
+def enc_bool(b: bool) -> str:
+    if b:
+        return "true"
+    return "false"
+
+
+def f_hex(x: float) -> str:
+    return binpack.hex_of(binpack.pack("<d", [x]))
+
+
+def enc_err(e: Exception) -> str:
+    return "ERR:" + type_name(e) + ":" + e.message
+
+
+def concat(a: list[int], b: list[int]) -> list[int]:
+    out: list[int] = []
+    for x in a:
+        out.append(x)
+    for x in b:
+        out.append(x)
+    return out
+
+
+# ------------------------------------------------------------ 策略回放 --
+def state_of(policy: draft_policy.DraftPolicy, tier: int, domain: int, position: int) -> str:
+    """调用后的公开状态：tick | t_base 位模式 | α 位模式 | 是否冷却。"""
+    return (
+        str(policy.tick)
+        + "|" + f_hex(policy.t_base)
+        + "|" + f_hex(policy.alpha_of(tier, domain, position))
+        + "|" + enc_bool(policy.in_cooldown(tier, domain, position))
+    )
+
+
+def apply(policy: draft_policy.DraftPolicy, op: dict[str, any]) -> str:
+    """执行一个操作；有结果的操作返回编码后的结果，record / advance 返回空串。"""
+    kind = as_str(op["op"])
+    if kind == "record":
+        policy.record(
+            as_int(op["tier"]), as_int(op["domain"]), as_int(op["position"]),
+            as_int(op["accepted"]), as_int(op["drafted"]), float(as_str(op["step_ms"])),
+        )
+        return ""
+    if kind == "advance":
+        policy.advance(as_int(op["n"]))
+        return ""
+    if kind == "plan_k":
+        try:
+            k = sd.plan_k(
+                policy, as_int(op["tier"]), as_int(op["domain"]), as_int(op["position"]),
+                float(as_str(op["temperature"])), as_int(op["remaining"]), as_bool(op["allow_sampling"]),
+            )
+            return "OK:" + str(k)
+        except Exception as e:
+            return enc_err(e)
+    if kind == "k_for":
+        try:
+            return "OK:" + str(policy.k_for(as_int(op["tier"]), as_int(op["domain"]), as_int(op["position"])))
+        except Exception as e:
+            return enc_err(e)
+    if kind == "state":
+        return state_of(policy, as_int(op["tier"]), as_int(op["domain"]), as_int(op["position"]))
+    raise ValueError("unknown op " + kind)
+
+
+def run_profile(profiles: dict[str, any], name: str) -> draft_policy.DraftPolicy:
+    prof = as_map(profiles[name])
+    policy = draft_policy.DraftPolicy(float(as_str(prof["t_base"])))
+    for op in as_list(prof["ops"]):
+        apply(policy, as_map(op))
+    return policy
+
+
+# ------------------------------------------------------------------ const --
+def test_const(expected: dict[str, any]):
+    c = as_map(expected["const"])
+    check("const[DOMAIN_GENERAL]", str(sd.DOMAIN_GENERAL), str(as_int(c["DOMAIN_GENERAL"])))
+    check("const[DOMAIN_MATH]", str(int(draft_policy.Domain.MATH)), str(as_int(c["DOMAIN_MATH"])))
+    check("const[DOMAIN_CODE]", str(int(draft_policy.Domain.CODE)), str(as_int(c["DOMAIN_CODE"])))
+    check("const[TIER_FALLBACK]", str(int(draft_policy.Tier.FALLBACK)), str(as_int(c["TIER_FALLBACK"])))
+    check("const[TIER_NGRAM]", str(int(draft_policy.Tier.NGRAM)), str(as_int(c["TIER_NGRAM"])))
+    check("const[TIER_DRAFT_1B]", str(int(draft_policy.Tier.DRAFT_1B)), str(as_int(c["TIER_DRAFT_1B"])))
+    check("const[TIER_DRAFT_4B]", str(int(draft_policy.Tier.DRAFT_4B)), str(as_int(c["TIER_DRAFT_4B"])))
+    cap = as_map(c["DOMAIN_CAP"])
+    same = true
+    for key in cap.keys():
+        d = int(key)
+        check(f"const[DOMAIN_CAP.{key}]", str(sd.domain_cap(d)), str(as_int(cap[key])))
+        if sd.domain_cap(d) != draft_policy.domain_cap(d):
+            same = false
+    # 原版再导出的是 draft_policy 的同一个 dict；这里对应「同一处定义」：逐域取值完全一致。
+    check("const[cap_is_same_object]", enc_bool(same), enc_bool(as_bool(c["cap_is_same_object"])))
+
+
+# --------------------------------------------------------------------- mp --
+def test_mp(expected: dict[str, any]):
+    i = 0
+    for raw in as_list(expected["mp"]):
+        case = as_map(raw)
+        got = ""
+        try:
+            got = "OK:" + str(sd.match_prefix(ints_of(case["draft"]), ints_of(case["picks"])))
+        except Exception as e:
+            got = enc_err(e)
+        check(f"mp[{i}]", got, as_str(case["out"]))
+        i += 1
+
+
+# ----------------------------------------------------------------- plan_k --
+def test_pk_matrix(expected: dict[str, any], section: str, key: str):
+    profiles = as_map(expected["profiles"])
+    i = 0
+    for raw in as_list(expected[key]):
+        case = as_map(raw)
+        policy = run_profile(profiles, as_str(case["profile"]))
+        call = as_map(case["call"])
+        check(f"{section}[{i}].out", apply(policy, call), as_str(case["out"]))
+        check(
+            f"{section}[{i}].state",
+            state_of(policy, as_int(call["tier"]), as_int(call["domain"]), as_int(call["position"])),
+            as_str(case["state"]),
+        )
+        i += 1
+
+
+def test_pk_traces(expected: dict[str, any]):
+    for raw in as_list(expected["pk_tr"]):
+        tr = as_map(raw)
+        name = as_str(tr["name"])
+        policy = draft_policy.DraftPolicy(float(as_str(tr["t_base"])))
+        j = 0
+        for step_raw in as_list(tr["steps"]):
+            step = as_map(step_raw)
+            got = apply(policy, step)
+            if step.contains("out"):
+                check(f"pk.tr[{name}][{j}]", got, as_str(step["out"]))
+            j += 1
+
+
+# ------------------------------------------------------------ rt / bk --
+def test_rt(expected: dict[str, any]):
+    i = 0
+    for raw in as_list(expected["rt"]):
+        case = as_map(raw)
+        got = ""
+        try:
+            got = "OK:" + str(sd.resolve_tier(
+                as_int(case["domain"]), float(as_str(case["alpha"])), as_bool(case["has_draft_model"])))
+        except Exception as e:
+            got = enc_err(e)
+        check(f"rt[{i}]", got, as_str(case["out"]))
+        i += 1
+
+
+def test_bk(expected: dict[str, any]):
+    i = 0
+    for raw in as_list(expected["bk"]):
+        case = as_map(raw)
+        got = ""
+        try:
+            got = "OK:" + str(sd.plan_batch_km1(ints_of(case["ks"])))
+        except Exception as e:
+            got = enc_err(e)
+        check(f"bk[{i}]", got, as_str(case["out"]))
+        i += 1
+
+
+# -------------------------------------------------------------- 提案器 --
+def propose_enc(p: sd.DraftProposer, history: list[int], k: int) -> str:
+    try:
+        return "OK:" + enc_ints(p.propose(history, k))
+    except Exception as e:
+        return enc_err(e)
+
+
+def test_null(expected: dict[str, any]):
+    want = as_map(expected["null"])
+    p = sd.NullProposer()
+    check("null[name]", p.name, as_str(want["name"]))
+    # 原版的 name 是类属性：NullProposer.name 与实例上读到的是同一个值。
+    check("null[class_name]", sd.NullProposer().name, as_str(want["class_name"]))
+    i = 0
+    for raw in as_list(want["cases"]):
+        case = as_map(raw)
+        check(f"null[{i}]", propose_enc(p, ints_of(case["history"]), as_int(case["k"])), as_str(case["out"]))
+        i += 1
+
+
+def test_scr(expected: dict[str, any]):
+    want = as_map(expected["scr"])
+    i = 0
+    for raw in as_list(want["cases"]):
+        case = as_map(raw)
+        p = sd.ScriptedProposer(ints_of(case["script"]))
+        check(f"scr[{i}]", propose_enc(p, ints_of(case["history"]), as_int(case["k"])), as_str(case["out"]))
+        i += 1
+    # 别名：构造后改输入列表不影响脚本；改 propose 的返回值不影响下一次 propose。
+    src: list[int] = [1, 2, 3]
+    p = sd.ScriptedProposer(src)
+    src.append(99)
+    src[0] = 42
+    empty: list[int] = []
+    check("scr[name]", p.name, as_str(want["name"]))
+    alias = as_map(want["alias"])
+    check("scr[alias_input]", enc_ints(p.propose(empty, 8)), as_str(alias["after_input_mutation"]))
+    got = p.propose(empty, 2)
+    got.append(77)
+    got[0] = 55
+    check("scr[alias_output]", enc_ints(p.propose(empty, 8)), as_str(alias["after_output_mutation"]))
+
+
+def test_ng(expected: dict[str, any]):
+    want = as_map(expected["ng"])
+    corpora = as_map(want["corpora"])
+    i = 0
+    for raw in as_list(want["cases"]):
+        case = as_map(raw)
+        p = sd.NgramProposer(as_int(case["order"]))
+        for chunk in as_list(corpora[as_str(case["corpus"])]):
+            p.observe(ints_of(chunk))
+        check(f"ng[{i}]", propose_enc(p, ints_of(case["history"]), as_int(case["k"])), as_str(case["out"]))
+        i += 1
+    # 默认 order=3；同一个实例上交替观察 / 提案，计数累加。
+    p = sd.NgramProposer()
+    check("ng[name]", p.name, as_str(want["name"]))
+    check("ng[default_order]", str(p.order), str(as_int(want["default_order"])))
+    inc = as_list(want["incremental"])
+    p.observe([1, 2, 3, 9])
+    check("ng[incremental][0]", enc_ints(p.propose([1, 2], 3)), as_str(inc[0]))
+    p.observe([1, 2, 3, 7])
+    p.observe([2, 3, 7])
+    check("ng[incremental][1]", enc_ints(p.propose([1, 2], 3)), as_str(inc[1]))
+    check("ng[incremental][2]", enc_ints(p.propose([2, 3], 2)), as_str(inc[2]))
+
+
+# 协议判定的两个反例：只有 propose、只有 name。
+class OnlyPropose:
+    def propose(self, history: list[int], k: int) -> list[int]:
+        return []
+
+
+class OnlyName:
+    name: str
+
+    def __init__(self):
+        self.name = "only_name"
+
+
+def is_proposer(x: any) -> bool:
+    return (x as? sd.DraftProposer) != null
+
+
+def test_proto(expected: dict[str, any]):
+    want = as_map(expected["proto"])
+    empty: list[int] = []
+    check("proto[NullProposer]", enc_bool(is_proposer(sd.NullProposer())), enc_bool(as_bool(want["NullProposer"])))
+    check("proto[NgramProposer]", enc_bool(is_proposer(sd.NgramProposer())), enc_bool(as_bool(want["NgramProposer"])))
+    check("proto[ScriptedProposer]", enc_bool(is_proposer(sd.ScriptedProposer(empty))), enc_bool(as_bool(want["ScriptedProposer"])))
+    check("proto[only_propose]", enc_bool(is_proposer(OnlyPropose())), enc_bool(as_bool(want["only_propose"])))
+    check("proto[only_name]", enc_bool(is_proposer(OnlyName())), enc_bool(as_bool(want["only_name"])))
+
+
+# ------------------------------------------------------------- ProposerSet --
+# 场景代码与 oracle 的 build_pset 逐行同构；Aether 的 lambda 只有单表达式，故工厂与钩子写成具名函数。
+PSET_LOG: list[str] = []
+PSET_MINE: sd.ScriptedProposer = sd.ScriptedProposer([7, 8])
+
+
+def logging_factory(request: any) -> sd.DraftProposer:
+    PSET_LOG.append(request as str)
+    return sd.NullProposer()
+
+
+def hook_a_only(request: any) -> sd.DraftProposer?:
+    s = request as? str
+    if s != null and s == "a":
+        return PSET_MINE
+    return null
+
+
+def hook_never(request: any) -> sd.DraftProposer?:
+    return null
+
+
+def hook_always(request: any) -> sd.DraftProposer?:
+    return PSET_MINE
+
+
+def log_text() -> str:
+    return ",".join(PSET_LOG)
+
+
+def test_pset(expected: dict[str, any]):
+    want = as_map(expected["pset"])
+
+    PSET_LOG.clear()
+    s = sd.ProposerSet(logging_factory)
+    p1 = s.for_request("a")
+    p2 = s.for_request("b")
+    p3 = s.for_request("a")
+    got = (
+        "log=" + log_text() + ";names=" + p1.name + "," + p2.name + "," + p3.name
+        + ";p1_is_p3=" + enc_bool(p1 == p3) + ";p1_is_p2=" + enc_bool(p1 == p2)
+    )
+    check("pset[default_only]", got, as_str(want["default_only"]))
+
+    PSET_LOG.clear()
+    s = sd.ProposerSet(logging_factory, hook_a_only)
+    q1 = s.for_request("a")
+    q2 = s.for_request("b")
+    q3 = s.for_request("a")
+    got = (
+        "log=" + log_text() + ";names=" + q1.name + "," + q2.name + "," + q3.name
+        + ";q1_is_mine=" + enc_bool(q1 == PSET_MINE) + ";q3_is_mine=" + enc_bool(q3 == PSET_MINE)
+        + ";q2_propose=" + enc_ints(q2.propose([0], 3))
+    )
+    check("pset[hook_wins]", got, as_str(want["hook_wins"]))
+
+    PSET_LOG.clear()
+    s = sd.ProposerSet(logging_factory, hook_never)
+    r1 = s.for_request("a")
+    r2 = s.for_request("c")
+    got = "log=" + log_text() + ";names=" + r1.name + "," + r2.name + ";r1_is_r2=" + enc_bool(r1 == r2)
+    check("pset[hook_none]", got, as_str(want["hook_none"]))
+
+    PSET_LOG.clear()
+    s = sd.ProposerSet(logging_factory, hook_always)
+    t1 = s.for_request("x")
+    t2 = s.for_request("y")
+    empty: list[int] = []
+    got = (
+        "log=" + log_text() + ";t1_is_mine=" + enc_bool(t1 == PSET_MINE) + ";t2_is_mine=" + enc_bool(t2 == PSET_MINE)
+        + ";propose=" + enc_ints(t1.propose(empty, 5))
+    )
+    check("pset[hook_always]", got, as_str(want["hook_always"]))
+
+
+# ---------------------------------------------------------------- aab --
+def test_aab(expected: dict[str, any]):
+    want = as_map(expected["aab"])
+    i = 0
+    for raw in as_list(want["cases"]):
+        case = as_map(raw)
+        got = ""
+        try:
+            tokens, m = sd.accepted_and_bonus(ints_of(case["draft"]), ints_of(case["picks"]), as_int(case["budget"]))
+            got = "OK:" + enc_ints(tokens) + "|" + str(m)
+        except Exception as e:
+            got = enc_err(e)
+        check(f"aab[{i}]", got, as_str(case["out"]))
+        i += 1
+    # 别名：返回的 tokens 是新列表，改它不动 draft。实现若在这里抛异常，两条都记红、不中断整套。
+    draft: list[int] = [1, 2, 3]
+    got_draft = ""
+    got_tokens = ""
+    try:
+        tokens, m = sd.accepted_and_bonus(draft, [1, 2, 3, 4], 64)
+        tokens.append(99)
+        tokens[0] = 55
+        got_draft = enc_ints(draft)
+        got_tokens = enc_ints(tokens)
+    except Exception as e:
+        got_draft = enc_err(e)
+        got_tokens = enc_err(e)
+    check("aab[alias_draft]", got_draft, as_str(want["alias_draft_after"]))
+    check("aab[alias_tokens]", got_tokens, as_str(want["alias_tokens_after"]))
+
+
+# ---------------------------------------------------------------- e2e --
+def e2e_perfect() -> (list[str], str):
+    truth: list[int] = [11, 12, 13, 14, 15, 16]
+    budget = len(truth)
+    prop = sd.ScriptedProposer(truth)
+    out: list[int] = []
+    steps: list[str] = []
+    while len(out) < budget:
+        hist = concat(out, [])
+        k = budget - len(hist) - 1
+        if k > 3:
+            k = 3
+        draft = prop.propose(hist, k)
+        picks = truth[len(hist):len(hist) + len(draft) + 1]
+        tokens, m = sd.accepted_and_bonus(draft, picks, budget - len(hist))
+        steps.append(
+            "k=" + str(k) + ";draft=" + enc_ints(draft) + ";picks=" + enc_ints(picks)
+            + ";tokens=" + enc_ints(tokens) + ";m=" + str(m)
+        )
+        if len(tokens) == 0:
+            break
+        for t in tokens:
+            out.append(t)
+    return (steps, enc_ints(out))
+
+
+def e2e_pipeline(name: str) -> (list[str], str, str):
+    """调度器 decode 循环的纯逻辑预演；与 oracle 的 e2e_pipeline 逐行同构。"""
+    domain = int(draft_policy.Domain.GENERAL)
+    if name == "draft":
+        domain = int(draft_policy.Domain.CODE)
+    prompt: list[int] = []
+    truth: list[int] = []
+    proposer: sd.DraftProposer = sd.NullProposer()
+    has_model = false
+    alpha_tier = int(draft_policy.Tier.NGRAM)
+    step_cycle: list[str] = []
+    if name == "ngram":
+        motif: list[int] = [4, 8, 15, 16, 23, 42]
+        context: list[int] = []
+        for _r in range(4):
+            for t in motif:
+                context.append(t)
+        context.append(7)
+        for _r in range(2):
+            for t in motif:
+                context.append(t)
+        prompt = context[:16]
+        truth = context[16:16 + 30]
+        ngp = sd.NgramProposer(3)
+        ngp.observe(prompt)
+        proposer = ngp
+        step_cycle = ["4.5", "5.0", "4.0"]
+    else:
+        noisy: list[int] = []
+        for i in range(30):
+            t = (i * 7 + 3) % 50
+            truth.append(t)
+            if i % 5 == 3:
+                noisy.append(t + 1000)
+            else:
+                noisy.append(t)
+        proposer = sd.ScriptedProposer(noisy)
+        has_model = true
+        alpha_tier = int(draft_policy.Tier.DRAFT_1B)
+        step_cycle = ["2.0", "9.0", "0.6", "14.0", "3.3"]
+    policy = draft_policy.DraftPolicy()
+    budget = len(truth)
+    out: list[int] = []
+    steps: list[str] = []
+    step = 0
+    while len(out) < budget and step < 80:
+        remaining = budget - len(out)
+        position = 0
+        alpha = policy.alpha_of(alpha_tier, domain, position)
+        tier = sd.resolve_tier(domain, alpha, has_model)
+        k = sd.plan_k(policy, tier, domain, position, 0.0, remaining)
+        hist = concat(out, [])
+        if name == "ngram":
+            hist = concat(prompt, out)
+        draft: list[int] = []
+        if k > 0:
+            draft = proposer.propose(hist, k)
+        picks = truth[len(out):len(out) + len(draft) + 1]
+        tokens, m = sd.accepted_and_bonus(draft, picks, remaining)
+        step_ms = step_cycle[step % len(step_cycle)]
+        if len(draft) > 0:
+            policy.record(tier, domain, position, m, len(draft), float(step_ms))
+        policy.advance(1)
+        for t in tokens:
+            out.append(t)
+        steps.append(
+            "tier=" + str(tier) + ";k=" + str(k) + ";draft=" + enc_ints(draft) + ";tokens=" + enc_ints(tokens)
+            + ";m=" + str(m) + ";alpha=" + f_hex(alpha) + ";t_base=" + f_hex(policy.t_base)
+            + ";tick=" + str(policy.tick)
+        )
+        step += 1
+    return (steps, enc_ints(out), enc_ints(truth))
+
+
+def check_steps(name: str, got: list[str], want: list[any], crashed: str):
+    """逐步比对；驱动若中途抛异常（crashed 非空），基准里的每一步都记红，标签集合不变。"""
+    if crashed != "":
+        j = 0
+        for w in want:
+            check(f"e2e[{name}][{j}]", "ABORTED:" + crashed, as_str(w))
+            j += 1
+        return
+    if len(got) != len(want):
+        check(f"e2e[{name}].len", str(len(got)), str(len(want)))
+    n = len(got)
+    if len(want) < n:
+        n = len(want)
+    j = 0
+    while j < n:
+        check(f"e2e[{name}][{j}]", got[j], as_str(want[j]))
+        j += 1
+
+
+def test_e2e(expected: dict[str, any]):
+    e = as_map(expected["e2e"])
+    perfect = as_map(e["perfect"])
+    steps: list[str] = []
+    out = ""
+    crashed = ""
+    try:
+        steps, out = e2e_perfect()
+    except Exception as ex:
+        crashed = enc_err(ex)
+        out = "ABORTED:" + crashed
+    check_steps("perfect", steps, as_list(perfect["steps"]), crashed)
+    check("e2e[perfect].out", out, as_str(perfect["out"]))
+    for name in ["ngram", "draft"]:
+        want = as_map(e[name])
+        psteps: list[str] = []
+        pout = ""
+        ptruth = ""
+        pcrashed = ""
+        try:
+            psteps, pout, ptruth = e2e_pipeline(name)
+        except Exception as ex:
+            pcrashed = enc_err(ex)
+            pout = "ABORTED:" + pcrashed
+            ptruth = "ABORTED:" + pcrashed
+        check_steps(name, psteps, as_list(want["steps"]), pcrashed)
+        check(f"e2e[{name}].out", pout, as_str(want["out"]))
+        check(f"e2e[{name}].truth", ptruth, as_str(want["truth"]))
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    test_const(expected)
+    test_mp(expected)
+    test_pk_matrix(expected, "pk.gate", "pk_gate")
+    test_pk_matrix(expected, "pk.mx", "pk_mx")
+    test_pk_traces(expected)
+    test_rt(expected)
+    test_bk(expected)
+    test_null(expected)
+    test_scr(expected)
+    test_ng(expected)
+    test_proto(expected)
+    test_pset(expected)
+    test_aab(expected)
+    test_e2e(expected)
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

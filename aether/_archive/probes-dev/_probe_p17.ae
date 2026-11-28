@@ -1,0 +1,25 @@
+import core.attrdict
+import os
+
+c = attrdict.AttrDict()
+c.set("a", 1)
+c.set("w", (4096, -1))
+ks = c.keys()
+print("keys type:", type_name(ks), ks)
+
+t = (4096, -1)
+xs = t as? list[any]
+print("tuple as? list[any] ->", xs == null)
+
+ii = t as? (int, int)
+print("tuple as? (int,int) ->", ii == null)
+if ii != null:
+    print("  .0 =", ii.0, " .1 =", ii.1)
+
+lb: list[bool] = [true, false]
+y = lb as? list[any]
+print("list[bool] as? list[any] ->", y == null)
+z = lb as? list[bool]
+print("list[bool] as? list[bool] ->", z == null)
+
+print("keys[0]:", ks[0], type_name(ks[0]))

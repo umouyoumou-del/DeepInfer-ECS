@@ -1,0 +1,5 @@
+s = "a9"
+c = s[0]
+print("type", type_name(c))
+print("f-string", f"{c}")
+print("str(c)", str(c))

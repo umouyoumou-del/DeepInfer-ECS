@@ -1,0 +1,48 @@
+import json
+
+class Dt:
+    name: str
+    def __init__(self, name: str):
+        self.name = name
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+class Holder:
+    dtype: Dt
+    n: int
+    def __init__(self):
+        self.dtype = Dt("bfloat16")
+        self.n = 1
+
+def run_p4():
+    d = Dt("float16")
+    print("str_dt: " + str(d))
+    print(f"fstr_dt: {d}")
+
+    h = Holder()
+    print("str_holder: " + str(h))
+
+    # json 里放自定义对象
+    m: dict[str, any] = {}
+    m["dtype"] = d
+    m["n"] = 1
+    print("json_custom: " + json.dumps(m, 0))
+
+    # dict[str, any] 里判断 is 类型
+    v: any = d
+    print("is Dt: " + str(v is Dt))
+
+    # null 比较
+    var_n: any = null
+    print("null eq: " + str(var_n == null))
+
+    # 元组
+    t = (1, -1)
+    print("tuple_str: " + str(t))
+    print("tuple_json: " + json.dumps(t, 0))
+
+    # 空列表 json
+    la: list[any] = []
+    print("empty_list_json: " + json.dumps(la, 0))
+
+run_p4()

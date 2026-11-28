@@ -1,0 +1,33 @@
+# 探测：list[str] 传给 Python 侧 repr 辅助函数时形态是否正确。
+import model_spec
+
+names: list[str] = []
+names.append("gemma2:gemma2")
+names.append("qwen2:qwen2")
+print("repr_direct=" + model_spec.repr_container_for_test(names))
+
+single: list[str] = []
+single.append("qwen2")
+print("repr_single=" + model_spec.repr_container_for_test(single))
+
+empty: list[str] = []
+print("repr_empty=" + model_spec.repr_container_for_test(empty))
+
+empty_any: list[any] = []
+print("repr_empty_any=" + model_spec.repr_container_for_test(empty_any))
+
+bools: list[bool] = []
+bools.append(true)
+bools.append(false)
+print("repr_bools=" + model_spec.repr_container_for_test(bools))
+
+ints: list[int] = []
+ints.append(1)
+ints.append(2)
+print("repr_ints=" + model_spec.repr_container_for_test(ints))
+
+nested: any = null
+inner: dict[str, any] = {}
+inner["k"] = 1
+nested = inner
+print("repr_dict=" + model_spec.repr_container_for_test(nested))

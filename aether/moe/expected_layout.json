@@ -1,0 +1,288 @@
+{
+  "is_moe": {
+    "default_layer0": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "layer_idx": 0,
+      "result": false
+    },
+    "default_layer1": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "layer_idx": 1,
+      "result": true
+    },
+    "dense_only_layer1": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 0,
+        "num_hidden_layers": 6
+      },
+      "layer_idx": 1,
+      "result": false
+    },
+    "freq2_layer2": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 2,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "layer_idx": 2,
+      "result": true
+    },
+    "freq2_layer3": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 2,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "layer_idx": 3,
+      "result": false
+    }
+  },
+  "routed": {
+    "as_float": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 7.9,
+        "num_hidden_layers": 6
+      },
+      "result": 7
+    },
+    "negative": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": -5,
+        "num_hidden_layers": 6
+      },
+      "result": 0
+    },
+    "none": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": null,
+        "num_hidden_layers": 6
+      },
+      "result": 0
+    },
+    "normal": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "result": 64
+    },
+    "zero": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 0,
+        "num_hidden_layers": 6
+      },
+      "result": 0
+    }
+  },
+  "split": {
+    "default": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0
+      ],
+      "moe": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "dense_only_none": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": null,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "moe": []
+    },
+    "dense_only_zero": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 0,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "moe": []
+    },
+    "first_k_dense_3": {
+      "config": {
+        "first_k_dense_replace": 3,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        2
+      ],
+      "moe": [
+        3,
+        4,
+        5
+      ]
+    },
+    "freq_2": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 2,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        3,
+        5
+      ],
+      "moe": [
+        2,
+        4
+      ]
+    }
+  },
+  "split_edge": {
+    "experts_negative": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": -5,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "moe": []
+    },
+    "first_dense_beyond": {
+      "config": {
+        "first_k_dense_replace": 100,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "moe": []
+    },
+    "freq_neg": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": -3,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0
+      ],
+      "moe": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "freq_zero": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 0,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 6
+      },
+      "dense": [
+        0
+      ],
+      "moe": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "missing_all": {
+      "config": {
+        "first_k_dense_replace": null,
+        "moe_layer_freq": null,
+        "n_routed_experts": null,
+        "num_hidden_layers": 4
+      },
+      "dense": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "moe": []
+    },
+    "no_layers": {
+      "config": {
+        "first_k_dense_replace": 1,
+        "moe_layer_freq": 1,
+        "n_routed_experts": 64,
+        "num_hidden_layers": 0
+      },
+      "dense": [],
+      "moe": []
+    }
+  }
+}

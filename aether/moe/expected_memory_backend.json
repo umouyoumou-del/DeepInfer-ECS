@@ -1,0 +1,495 @@
+{
+  "source": "deepinfer/moe/memory_backend.py",
+  "local_pending": {
+    "default_layer": {
+      "layer_idx": 0,
+      "wait": [
+        1,
+        2,
+        3
+      ]
+    },
+    "explicit_layer": {
+      "layer_idx": 7,
+      "wait": {
+        "a": 1
+      }
+    },
+    "none_token": {
+      "wait_is_none": true
+    }
+  },
+  "unified": {
+    "defaults": {
+      "name": "unified_memory",
+      "supports_concurrent_submit": true,
+      "state": {
+        "chunks": 0,
+        "bytes_staged": 0,
+        "peak_inflight": 0,
+        "in_flight": 0,
+        "closed": false,
+        "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 0, \"bytes_staged\": 0, \"peak_inflight\": 0, \"staging_required\": false}"
+      }
+    },
+    "trace": [
+      {
+        "op": "submit",
+        "result": {
+          "pending_tokens": {
+            "a": 1
+          },
+          "pending_layer": 0,
+          "wait_value": {
+            "a": 1
+          }
+        },
+        "state": {
+          "chunks": 1,
+          "bytes_staged": 0,
+          "peak_inflight": 1,
+          "in_flight": 1,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 1, \"bytes_staged\": 0, \"peak_inflight\": 1, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "submit",
+        "result": {
+          "pending_tokens": {
+            "a": 1
+          },
+          "pending_layer": 3,
+          "wait_value": {
+            "a": 1
+          }
+        },
+        "state": {
+          "chunks": 2,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 2,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 2, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "wait",
+        "result": {
+          "a": 1
+        },
+        "state": {
+          "chunks": 2,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 1,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 2, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "wait",
+        "result": {
+          "a": 1
+        },
+        "state": {
+          "chunks": 2,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 2, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "wait",
+        "result": {
+          "a": 1
+        },
+        "state": {
+          "chunks": 2,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 2, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "compute",
+        "result": {
+          "a": 1
+        },
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "mutate",
+        "result": "mutated",
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "wait",
+        "result": {
+          "a": 99
+        },
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": false,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "close",
+        "result": "closed",
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": true,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "submit",
+        "error": "RuntimeError:expert transport is closed",
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": true,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      },
+      {
+        "op": "wait",
+        "result": {
+          "a": 99
+        },
+        "state": {
+          "chunks": 3,
+          "bytes_staged": 0,
+          "peak_inflight": 2,
+          "in_flight": 0,
+          "closed": true,
+          "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 3, \"bytes_staged\": 0, \"peak_inflight\": 2, \"staging_required\": false}"
+        }
+      }
+    ],
+    "double_close": {
+      "closed": true,
+      "state": {
+        "chunks": 0,
+        "bytes_staged": 0,
+        "peak_inflight": 0,
+        "in_flight": 0,
+        "closed": true,
+        "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 0, \"bytes_staged\": 0, \"peak_inflight\": 0, \"staging_required\": false}"
+      }
+    },
+    "peak_monotonic": {
+      "peaks": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "final_state": {
+        "chunks": 4,
+        "bytes_staged": 0,
+        "peak_inflight": 4,
+        "in_flight": 4,
+        "closed": false,
+        "metrics": "{\"backend\": \"unified_memory\", \"chunks\": 4, \"bytes_staged\": 0, \"peak_inflight\": 4, \"staging_required\": false}"
+      }
+    }
+  },
+  "staged": {
+    "full": {
+      "name": "staged_pcie",
+      "supports_concurrent_submit": true,
+      "in_flight": 2,
+      "metrics": "{\"backend\": \"fake_pcie\", \"chunks\": 9, \"bytes_staged\": 4096, \"staging_required\": true}",
+      "trace": [
+        {
+          "op": "submit",
+          "result": {
+            "kind": "full-pending",
+            "layer": 1,
+            "tokens": {
+              "b": 2
+            }
+          }
+        },
+        {
+          "op": "wait",
+          "result": {
+            "kind": "full-waited",
+            "pending": {
+              "kind": "full-pending",
+              "layer": 1,
+              "tokens": {
+                "b": 2
+              }
+            }
+          }
+        },
+        {
+          "op": "compute",
+          "result": {
+            "kind": "full-computed",
+            "layer": 2,
+            "tokens": {
+              "b": 2
+            }
+          }
+        },
+        {
+          "op": "close",
+          "result": "closed"
+        }
+      ],
+      "client_closed": true,
+      "after": {
+        "in_flight": 2,
+        "supports_concurrent_submit": true,
+        "metrics": "{\"backend\": \"fake_pcie\", \"chunks\": 9, \"bytes_staged\": 4096, \"staging_required\": true}"
+      }
+    },
+    "nocompute": {
+      "name": "staged_pcie",
+      "supports_concurrent_submit": false,
+      "in_flight": 0,
+      "metrics": "{\"backend\": \"fake_nocompute\", \"chunks\": 1, \"staging_required\": true}",
+      "trace": [
+        {
+          "op": "submit",
+          "result": {
+            "kind": "nocompute-pending",
+            "layer": 1
+          }
+        },
+        {
+          "op": "wait",
+          "result": {
+            "kind": "nocompute-waited",
+            "pending": {
+              "kind": "nocompute-pending",
+              "layer": 1
+            }
+          }
+        },
+        {
+          "op": "compute",
+          "result": {
+            "kind": "nocompute-waited",
+            "pending": {
+              "kind": "nocompute-pending",
+              "layer": 2
+            }
+          }
+        },
+        {
+          "op": "close",
+          "result": "closed"
+        }
+      ],
+      "client_closed": true,
+      "after": {
+        "in_flight": 0,
+        "supports_concurrent_submit": false,
+        "metrics": "{\"backend\": \"fake_nocompute\", \"chunks\": 1, \"staging_required\": true}"
+      }
+    },
+    "nometrics": {
+      "name": "staged_pcie",
+      "supports_concurrent_submit": true,
+      "in_flight": 5,
+      "metrics": "{\"backend\": \"staged_pcie\", \"staging_required\": true}",
+      "trace": [
+        {
+          "op": "submit",
+          "result": {
+            "kind": "nometrics-pending",
+            "layer": 1
+          }
+        },
+        {
+          "op": "wait",
+          "result": {
+            "kind": "nometrics-waited",
+            "pending": {
+              "kind": "nometrics-pending",
+              "layer": 1
+            }
+          }
+        },
+        {
+          "op": "compute",
+          "result": {
+            "kind": "nometrics-waited",
+            "pending": {
+              "kind": "nometrics-pending",
+              "layer": 2
+            }
+          }
+        },
+        {
+          "op": "close",
+          "result": "closed"
+        }
+      ],
+      "client_closed": true,
+      "after": {
+        "in_flight": 5,
+        "supports_concurrent_submit": true,
+        "metrics": "{\"backend\": \"staged_pcie\", \"staging_required\": true}"
+      }
+    },
+    "bare": {
+      "name": "staged_pcie",
+      "supports_concurrent_submit": false,
+      "in_flight": 0,
+      "metrics": "{\"backend\": \"staged_pcie\", \"staging_required\": true}",
+      "trace": [
+        {
+          "op": "submit",
+          "result": {
+            "kind": "bare-pending",
+            "layer": 1
+          }
+        },
+        {
+          "op": "wait",
+          "result": {
+            "kind": "bare-waited",
+            "pending": {
+              "kind": "bare-pending",
+              "layer": 1
+            }
+          }
+        },
+        {
+          "op": "compute",
+          "result": {
+            "kind": "bare-waited",
+            "pending": {
+              "kind": "bare-pending",
+              "layer": 2
+            }
+          }
+        },
+        {
+          "op": "close",
+          "result": "closed"
+        }
+      ],
+      "client_closed": true,
+      "after": {
+        "in_flight": 0,
+        "supports_concurrent_submit": false,
+        "metrics": "{\"backend\": \"staged_pcie\", \"staging_required\": true}"
+      }
+    },
+    "metrics_no_backend": {
+      "name": "staged_pcie",
+      "supports_concurrent_submit": false,
+      "in_flight": 0,
+      "metrics": "{\"chunks\": 3, \"peak_inflight\": 7, \"backend\": \"staged_pcie\", \"staging_required\": true}",
+      "trace": [
+        {
+          "op": "submit",
+          "result": {
+            "kind": "mnb-pending"
+          }
+        },
+        {
+          "op": "wait",
+          "result": {
+            "kind": "mnb-waited"
+          }
+        },
+        {
+          "op": "compute",
+          "result": {
+            "kind": "mnb-waited"
+          }
+        },
+        {
+          "op": "close",
+          "result": "closed"
+        }
+      ],
+      "client_closed": true,
+      "after": {
+        "in_flight": 0,
+        "supports_concurrent_submit": false,
+        "metrics": "{\"chunks\": 3, \"peak_inflight\": 7, \"backend\": \"staged_pcie\", \"staging_required\": true}"
+      }
+    }
+  },
+  "describe": {
+    "unified": {
+      "describe": "{\"backend\": \"unified_memory\", \"staging_required\": false, \"concurrent_submit\": true}",
+      "type_name": "UnifiedMemoryTransport"
+    },
+    "staged_full": {
+      "describe": "{\"backend\": \"staged_pcie\", \"staging_required\": true, \"concurrent_submit\": true}",
+      "type_name": "StagedTransport"
+    },
+    "staged_bare": {
+      "describe": "{\"backend\": \"staged_pcie\", \"staging_required\": true, \"concurrent_submit\": false}",
+      "type_name": "StagedTransport"
+    },
+    "named_only": {
+      "describe": "{\"backend\": \"proto_x\", \"staging_required\": true, \"concurrent_submit\": false}",
+      "type_name": "NamedOnly"
+    },
+    "nameless": {
+      "describe": "{\"backend\": \"Nameless\", \"staging_required\": true, \"concurrent_submit\": false}",
+      "type_name": "Nameless"
+    },
+    "metrics_staging": {
+      "describe": "{\"backend\": \"MetricsStaging\", \"staging_required\": true, \"concurrent_submit\": false}",
+      "type_name": "MetricsStaging"
+    },
+    "metrics_no_staging": {
+      "describe": "{\"backend\": \"MetricsNoStaging\", \"staging_required\": false, \"concurrent_submit\": false}",
+      "type_name": "MetricsNoStaging"
+    },
+    "concurrent_only": {
+      "describe": "{\"backend\": \"conc\", \"staging_required\": true, \"concurrent_submit\": true}",
+      "type_name": "ConcurrentOnly"
+    },
+    "int_value": {
+      "describe": "{\"backend\": \"int\", \"staging_required\": true, \"concurrent_submit\": false}",
+      "type_name": "int"
+    }
+  },
+  "protocol": {
+    "unified": true,
+    "staged": true,
+    "local_pending": false,
+    "named_only": false,
+    "int": false,
+    "describe_int": "{\"backend\": \"int\", \"staging_required\": true, \"concurrent_submit\": false}"
+  }
+}

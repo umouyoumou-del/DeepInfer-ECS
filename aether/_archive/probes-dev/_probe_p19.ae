@@ -1,0 +1,18 @@
+import model_spec
+
+d = model_spec._dtype("fp16")
+print("type:", type_name(d))
+print("str:", str(d))
+print("py_str:", model_spec._py_str(d))
+
+lb: list[bool] = [true, false]
+parts: list[str] = []
+for item in lb:
+    if item:
+        parts.append("true")
+    else:
+        parts.append("false")
+print("join:", ",".join(parts))
+
+empty: list[bool] = []
+print("empty join:", "|" + ",".join(parts) + "|")

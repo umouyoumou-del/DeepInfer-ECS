@@ -1,0 +1,823 @@
+"""quantization/formats.ae 的逐字节对照测试。
+
+做法
+====
+1. 在 ``os.tempdir()/ae-formats/`` 下用 ``os.mkdir`` / ``os.write_file`` 重建
+   ``oracle_formats.py`` 造出的同一批 64 个目录（目录名、文件内容一一对应）。
+   JSON 一律走 ``json.dumps`` 生成，保证与 oracle 侧的 ``json.dumps`` 逐字一致；
+   safetensors 头部一律走 ``binpack.pack("<Q", ...)`` + ``binpack.concat`` 生成，
+   保证小端 u64 头长与 raw JSON 字节一致。
+2. 逐用例调用 ``formats.detect_source_format``，把结果与
+   ``expected_formats.json`` 比对：
+   * 成功时比对 8 个字段（``path_suffix`` 取 ``os.basename``，因为 Aether 侧用
+     ``os.join`` 造路径，分隔符为 ``\\``，与 Windows ``pathlib`` 一致）；
+   * 失败时比对异常类名 + 消息全文（消息里的绝对根路径换成 ``{ROOT}`` 占位符；
+     基准在 Windows 上生成，``{ROOT}`` 后跟 ``\\``，比对前换成本机分隔符）。
+3. 消息文本被标记 ``message_ignored`` 的用例（``int()`` 的 ValueError、TypeError）
+   只比对异常类型——Aether 内建的 ``int()`` 消息是中文「无效的整数：...」，无法与
+   CPython 的 ``invalid literal for int() with base 10: ...`` 逐字一致，这一点已在
+   ``formats.ae`` 注释与 ``PORTING_STATUS.md`` 中记录。
+
+运行::
+
+    aether run test_formats.ae        # Windows 上是 aether.exe
+"""
+
+import binpack
+import json
+import os
+import sys
+import formats
+
+
+# 夹具树建在系统临时目录下：os.tempdir() 在 Windows 上即 %TEMP%，Linux 上即 $TMPDIR 或 /tmp。
+# 消息比对前会把它换成 {ROOT}，所以落在哪里都不影响断言。
+ROOT: str = os.join(os.tempdir(), "ae-formats")
+PLACEHOLDER: str = "{ROOT}"
+
+# 路径分量只由这些字符组成（全部夹具的目录名、文件名都在其内）；遇到别的字符即路径结束。
+_PATH_CHARS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
+
+
+# ------------------------------------------------------------ JSON 载体构造
+
+def _empty() -> dict[str, any]:
+    return {}
+
+
+def _qcfg(bits: any, group_size: any, method: any) -> dict[str, any]:
+    """``{"bits": bits, "group_size": group_size, "quant_method": method}``。"""
+    out: dict[str, any] = {}
+    out["bits"] = bits
+    out["group_size"] = group_size
+    out["quant_method"] = method
+    return out
+
+
+def _qwrap(inner: dict[str, any]) -> dict[str, any]:
+    out: dict[str, any] = {}
+    out["quantization_config"] = inner
+    return out
+
+
+def _gptq_cfg() -> dict[str, any]:
+    out: dict[str, any] = {}
+    out["bits"] = 4
+    out["group_size"] = 32
+    out["sym"] = true
+    out["desc_act"] = false
+    out["quant_method"] = "gptq"
+    return out
+
+
+def _awq_cfg() -> dict[str, any]:
+    out: dict[str, any] = {}
+    out["bits"] = 4
+    out["group_size"] = 32
+    out["version"] = "gemm"
+    out["zero_point"] = true
+    out["quant_method"] = "awq"
+    return out
+
+
+def _put_cfg(bits: any, group_size: any, method: str, extra: dict[str, any]?) -> dict[str, any]:
+    """``_qcfg`` + 可选附加键。"""
+    out: dict[str, any] = _qcfg(bits, group_size, method)
+    if extra != null:
+        for key in extra.keys():
+            out[key] = extra.get(key)
+    return out
+
+
+# ------------------------------------------------------------ safetensors 造文件
+
+def _st_header(names: list[str], metadata: dict[str, any]?) -> dict[str, any]:
+    """生成 safetensors 的 JSON 头（键序：``__metadata__`` 优先，再按 names）。"""
+    header: dict[str, any] = {}
+    if metadata != null:
+        header["__metadata__"] = metadata
+    for name in names:
+        entry: dict[str, any] = {}
+        entry["dtype"] = "I32"
+        shape: list[any] = [1]
+        entry["shape"] = shape
+        offsets: list[any] = [0, 4]
+        entry["data_offsets"] = offsets
+        header[name] = entry
+    return header
+
+
+def _write_safetensors(path: str, names: list[str], metadata: dict[str, any]? = null) -> void:
+    """写一个最小 safetensors：8 字节小端头长 + JSON 头 + 4 字节数据。"""
+    header_text = json.dumps(_st_header(names, metadata))
+    header_len = len(header_text.bytes())
+    head = binpack.pack("<Q", [header_len])
+    tail: list[u8] = [u8(0), u8(0), u8(0), u8(0)]
+    os.write_bytes(path, binpack.concat([head, header_text, tail]))
+
+
+def _write_raw(path: str, payload: list[u8]) -> void:
+    os.write_bytes(path, payload)
+
+
+def _write_json(path: str, payload: dict[str, any]) -> void:
+    os.write_file(path, json.dumps(payload))
+
+
+def _mkdir(root: str, tag: str) -> str:
+    """建 ``root/tag`` 并返回其绝对路径（用 ``os.join``，分隔符与 Windows 一致）。"""
+    path = os.join(root, tag)
+    os.mkdir(path)
+    return path
+
+
+# ------------------------------------------------------------ 建目录
+
+def build_tree() -> void:
+    if os.exists(ROOT):
+        os.remove(ROOT)
+    os.mkdir(ROOT)
+
+    # ---- 1. 标准 GPTQ（quantization_config 在 config.json 里）
+    p = _mkdir(ROOT, "gptq_standard")
+    _write_json(os.join(p, "config.json"), _qwrap(_gptq_cfg()))
+    _write_safetensors(
+        os.join(p, "model.safetensors"), ["a.qweight", "a.qzeros", "a.scales"]
+    )
+
+    # ---- 2. AWQ gemm
+    p = _mkdir(ROOT, "awq_gemm")
+    _write_json(os.join(p, "config.json"), _qwrap(_awq_cfg()))
+
+    # ---- 3. quantize_config.json 回退
+    p = _mkdir(ROOT, "gptq_quantize_config")
+    cfg: dict[str, any] = {}
+    cfg["hidden_size"] = 4096
+    _write_json(os.join(p, "config.json"), cfg)
+    _write_json(os.join(p, "quantize_config.json"), _qcfg(8, 128, "gptq"))
+
+    # ---- 4. 别名：auto-gptq / gptqmodel / autoawq
+    p = _mkdir(ROOT, "alias_auto_gptq")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 32, "auto-gptq")))
+
+    p = _mkdir(ROOT, "alias_gptqmodel")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 32, "gptqmodel")))
+
+    p = _mkdir(ROOT, "alias_autoawq")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 32, "autoawq")))
+
+    # ---- 5. method / quant_type 字段
+    p = _mkdir(ROOT, "key_method")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 32, "gptq")))
+
+    p = _mkdir(ROOT, "key_quant_type")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 32, "awq")))
+
+    # ---- 6. w_bit / q_group_size / bit
+    p = _mkdir(ROOT, "alt_keys")
+    c: dict[str, any] = {}
+    c["w_bit"] = 4
+    c["q_group_size"] = 64
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "alt_bit_key")
+    c = {}
+    c["bit"] = 2
+    c["group_size"] = 128
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 7. sym / symmetric、act_order / desc_act 别名
+    p = _mkdir(ROOT, "sym_alias")
+    c = {}
+    c["symmetric"] = false
+    c["act_order"] = true
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 8. layout 别名
+    p = _mkdir(ROOT, "gptq_ckpt_format")
+    c = {}
+    c["checkpoint_format"] = "AUTO-GPTQ"
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "gptq_autogptq")
+    c = {}
+    c["format"] = "autogptq"
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "awq_autoawq_layout")
+    c = {}
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "awq"
+    c["version"] = "AutoAWQ"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 9. 无 bits / 无 group_size
+    p = _mkdir(ROOT, "no_bits_no_group")
+    c = {}
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 10. 只有 packed 张量、没有 quantization_config → 走 safetensors 嗅探
+    p = _mkdir(ROOT, "gptq_packed_only")
+    cfg = {}
+    cfg["hidden_size"] = 4096
+    _write_json(os.join(p, "config.json"), cfg)
+    _write_safetensors(
+        os.join(p, "model.safetensors"),
+        ["model.layers.0.qweight", "model.layers.0.qzeros"],
+    )
+
+    p = _mkdir(ROOT, "gptq_packed_shard2")
+    _write_json(os.join(p, "config.json"), _empty())
+    meta: dict[str, any] = {}
+    meta["format"] = "pt"
+    _write_safetensors(os.join(p, "model-00001.safetensors"), ["model.embed.weight"], meta)
+    _write_safetensors(os.join(p, "model-00002.safetensors"), ["model.layers.0.qweight"])
+
+    p = _mkdir(ROOT, "metadata_only")
+    _write_json(os.join(p, "config.json"), _empty())
+    meta = {}
+    meta["format"] = "pt"
+    _write_safetensors(os.join(p, "model.safetensors"), ["model.embed.weight"], meta)
+
+    p = _mkdir(ROOT, "five_shards_qweight_last")
+    _write_json(os.join(p, "config.json"), _empty())
+    index = 1
+    while index < 5:
+        _write_safetensors(
+            os.join(p, "model-0000" + str(index) + ".safetensors"),
+            ["m.l" + str(index) + ".weight"],
+        )
+        index += 1
+    _write_safetensors(os.join(p, "model-00005.safetensors"), ["m.l5.qweight"])
+
+    p = _mkdir(ROOT, "four_shards_qweight_last")
+    _write_json(os.join(p, "config.json"), _empty())
+    index = 1
+    while index < 4:
+        _write_safetensors(
+            os.join(p, "model-0000" + str(index) + ".safetensors"),
+            ["m.l" + str(index) + ".weight"],
+        )
+        index += 1
+    _write_safetensors(os.join(p, "model-00004.safetensors"), ["m.l4.qweight"])
+
+    p = _mkdir(ROOT, "st_upper_suffix")
+    _write_json(os.join(p, "config.json"), _empty())
+    _write_safetensors(os.join(p, "MODEL.SAFETENSORS"), ["m.qweight"])
+
+    p = _mkdir(ROOT, "qweight_not_suffix")
+    _write_json(os.join(p, "config.json"), _empty())
+    _write_safetensors(os.join(p, "model.safetensors"), ["qweight.extra", "a.qzeros"])
+
+    # ---- 11. 畸形 safetensors
+    p = _mkdir(ROOT, "malformed_st")
+    _write_json(os.join(p, "config.json"), _empty())
+    _write_raw(os.join(p, "model.safetensors"), [u8(1), u8(2), u8(3)])
+
+    p = _mkdir(ROOT, "header_oob")
+    _write_json(os.join(p, "config.json"), _empty())
+    _write_raw(
+        os.join(p, "model.safetensors"),
+        binpack.concat([binpack.pack("<Q", [1099511627776]), "{}"]),
+    )
+
+    p = _mkdir(ROOT, "header_not_json")
+    _write_json(os.join(p, "config.json"), _empty())
+    _write_raw(
+        os.join(p, "model.safetensors"),
+        binpack.concat([binpack.pack("<Q", [4]), "zzzz"]),
+    )
+
+    p = _mkdir(ROOT, "header_not_object")
+    _write_json(os.join(p, "config.json"), _empty())
+    raw = "[1, 2]"
+    _write_raw(
+        os.join(p, "model.safetensors"),
+        binpack.concat([binpack.pack("<Q", [len(raw.bytes())]), raw]),
+    )
+
+    # ---- 12. manifest
+    p = _mkdir(ROOT, "already_w4a16")
+    m: dict[str, any] = {}
+    m["format"] = "deepinfer_w4a16.v1"
+    _write_json(os.join(p, "manifest.json"), m)
+
+    p = _mkdir(ROOT, "manifest_other")
+    m = {}
+    m["format"] = "hf"
+    _write_json(os.join(p, "manifest.json"), m)
+    _write_json(os.join(p, "config.json"), _qwrap(_gptq_cfg()))
+
+    p = _mkdir(ROOT, "manifest_empty")
+    m = {}
+    m["format"] = ""
+    _write_json(os.join(p, "manifest.json"), m)
+    _write_json(os.join(p, "config.json"), _qwrap(_awq_cfg()))
+
+    p = _mkdir(ROOT, "manifest_case")
+    m = {}
+    m["format"] = "DeepInfer_W4A16"
+    _write_json(os.join(p, "manifest.json"), m)
+    _write_json(os.join(p, "config.json"), _qwrap(_gptq_cfg()))
+
+    p = _mkdir(ROOT, "manifest_prefix_only")
+    m = {}
+    m["format"] = "deepinfer_w4a16"
+    _write_json(os.join(p, "manifest.json"), m)
+    _write_json(os.join(p, "config.json"), _qwrap(_gptq_cfg()))
+
+    p = _mkdir(ROOT, "manifest_bad_json")
+    os.write_file(os.join(p, "manifest.json"), "not json at all")
+    _write_json(os.join(p, "config.json"), _qwrap(_gptq_cfg()))
+
+    # ---- 13. GGUF
+    _write_raw(os.join(ROOT, "single.gguf"), _gguf_magic())
+
+    p = _mkdir(ROOT, "gguf_dir")
+    _write_raw(os.join(p, "model.gguf"), _gguf_magic())
+
+    p = _mkdir(ROOT, "gguf_split")
+    _write_raw(os.join(p, "model-00001-of-00002.gguf"), _gguf_magic())
+    _write_raw(os.join(p, "model-00002-of-00002.gguf"), _gguf_magic())
+
+    p = _mkdir(ROOT, "gguf_upper")
+    _write_raw(os.join(p, "MODEL.GGUF"), _gguf_magic())
+
+    p = _mkdir(ROOT, "dir_named.gguf")
+
+    # ---- 14. 空目录
+    p = _mkdir(ROOT, "empty_dir")
+
+    # ---- 15. 非法 bits
+    p = _mkdir(ROOT, "gptq_bits_3")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(3, 32, "gptq")))
+
+    p = _mkdir(ROOT, "awq_bits_8")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(8, 32, "awq")))
+
+    for bits in [2, 8]:
+        p = _mkdir(ROOT, "gptq_bits_" + str(bits))
+        _write_json(os.join(p, "config.json"), _qwrap(_qcfg(bits, 128, "gptq")))
+
+    # ---- 16. group_size < 1
+    p = _mkdir(ROOT, "group_size_zero")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, 0, "gptq")))
+
+    p = _mkdir(ROOT, "group_size_neg")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, -1, "gptq")))
+
+    # ---- 17. layout 非法
+    p = _mkdir(ROOT, "awq_layout_illegal")
+    c = {}
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "awq"
+    c["version"] = "gemv"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "gptq_layout_illegal")
+    c = {}
+    c["checkpoint_format"] = "marlin"
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 18. 未知 method
+    p = _mkdir(ROOT, "unknown_method")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(8, null, "fp8")))
+
+    # ---- 19. 普通文件（非 .gguf）
+    _write_raw(os.join(ROOT, "plain.bin"), [u8(0), u8(1)])
+
+    # ---- 20. method 空串
+    p = _mkdir(ROOT, "method_empty")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, null, "")))
+
+    # ---- 21. bits / group_size 为 float
+    p = _mkdir(ROOT, "bits_float")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4.9, 32.7, "gptq")))
+
+    # ---- 22. bits / group_size 为字符串
+    p = _mkdir(ROOT, "bits_str")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg("4", "64", "gptq")))
+
+    p = _mkdir(ROOT, "bits_str_bad")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg("four", 32, "gptq")))
+
+    p = _mkdir(ROOT, "group_size_str")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, "128", "gptq")))
+
+    # ---- 23. sym / desc_act 为 0
+    p = _mkdir(ROOT, "sym_falsy_zero")
+    c = {}
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    c["sym"] = 0
+    c["desc_act"] = 0
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "sym_true")
+    c = {}
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "gptq"
+    c["sym"] = true
+    c["desc_act"] = true
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    p = _mkdir(ROOT, "awq_zero_point_only")
+    c = {}
+    c["bits"] = 4
+    c["group_size"] = 32
+    c["quant_method"] = "awq"
+    c["version"] = "GEMM"
+    c["zero_point"] = true
+    _write_json(os.join(p, "config.json"), _qwrap(c))
+
+    # ---- 24. config.json 坏 / 非对象
+    p = _mkdir(ROOT, "config_bad_json")
+    os.write_file(os.join(p, "config.json"), "{not json")
+    _write_json(os.join(p, "quantize_config.json"), _qcfg(4, 32, "gptq"))
+
+    p = _mkdir(ROOT, "config_not_object")
+    arr: list[any] = [1, 2, 3]
+    os.write_file(os.join(p, "config.json"), json.dumps(arr))
+    _write_json(os.join(p, "quantize_config.json"), _qcfg(4, 32, "gptq"))
+
+    # ---- 25. quantization_config 非对象
+    p = _mkdir(ROOT, "quant_cfg_not_object")
+    c = {}
+    c["quantization_config"] = "nope"
+    _write_json(os.join(p, "config.json"), c)
+    _write_json(os.join(p, "quantize_config.json"), _qcfg(4, 32, "awq"))
+
+    # ---- 26-30. null / false / list
+    p = _mkdir(ROOT, "group_size_null")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, null, "gptq")))
+
+    p = _mkdir(ROOT, "group_size_false")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(4, false, "gptq")))
+
+    p = _mkdir(ROOT, "bits_null")
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(null, 32, "gptq")))
+
+    p = _mkdir(ROOT, "bits_list")
+    lst: list[any] = [4]
+    _write_json(os.join(p, "config.json"), _qwrap(_qcfg(lst, 32, "gptq")))
+
+
+def _gguf_magic() -> list[u8]:
+    return [u8(ord("G")), u8(ord("G")), u8(ord("U")), u8(ord("F"))]
+
+
+# ------------------------------------------------------------ 比对
+
+class Case:
+    tag: str
+    path: str
+
+    def __init__(self, tag: str, path: str):
+        self.tag = tag
+        self.path = path
+
+
+def _case_list() -> list[Case]:
+    """用例顺序与 oracle_formats.py 的 record() 调用顺序一致。"""
+    tags: list[str] = [
+        "gptq_standard",
+        "awq_gemm",
+        "gptq_quantize_config",
+        "alias_auto_gptq",
+        "alias_gptqmodel",
+        "alias_autoawq",
+        "key_method",
+        "key_quant_type",
+        "alt_keys",
+        "alt_bit_key",
+        "sym_alias",
+        "gptq_ckpt_format",
+        "gptq_autogptq",
+        "awq_autoawq_layout",
+        "no_bits_no_group",
+        "gptq_packed_only",
+        "gptq_packed_shard2",
+        "metadata_only",
+        "five_shards_qweight_last",
+        "malformed_st",
+        "header_oob",
+        "header_not_json",
+        "header_not_object",
+        "already_w4a16",
+        "manifest_other",
+        "manifest_empty",
+        "gguf_dir",
+        "gguf_split",
+        "gguf_upper",
+        "empty_dir",
+        "gptq_bits_3",
+        "awq_bits_8",
+        "group_size_zero",
+        "group_size_neg",
+        "awq_layout_illegal",
+        "gptq_layout_illegal",
+        "unknown_method",
+        "method_empty",
+        "bits_float",
+        "bits_str",
+        "bits_str_bad",
+        "sym_falsy_zero",
+        "config_bad_json",
+        "config_not_object",
+        "quant_cfg_not_object",
+        "group_size_str",
+        "group_size_null",
+        "group_size_false",
+        "bits_null",
+        "bits_list",
+        "gptq_bits_2",
+        "gptq_bits_8",
+        "sym_true",
+        "awq_zero_point_only",
+        "manifest_case",
+        "manifest_prefix_only",
+        "manifest_bad_json",
+        "four_shards_qweight_last",
+        "st_upper_suffix",
+        "qweight_not_suffix",
+    ]
+    items: list[Case] = []
+    for tag in tags:
+        items.append(Case(tag, os.join(ROOT, tag)))
+    items.append(Case("dir_named_gguf", os.join(ROOT, "dir_named.gguf")))
+    items.append(Case("gguf_file", os.join(ROOT, "single.gguf")))
+    items.append(Case("missing_path", os.join(ROOT, "does_not_exist")))
+    items.append(Case("plain_file", os.join(ROOT, "plain.bin")))
+    return items
+
+
+def _scrub(text: str) -> str:
+    """把 ROOT 的两种分隔符写法都换成占位符（Windows 上 os.join 用 ``\\``）。"""
+    out = text.replace(ROOT, PLACEHOLDER)
+    out = out.replace(ROOT.replace("/", "\\"), PLACEHOLDER)
+    return out
+
+
+def _relocate(text: str, old_dir: str, old_sep: str, new_dir: str, new_sep: str) -> str:
+    """把 text 里每一处以 old_dir 起头的路径改写成以 new_dir 起头。
+
+    old_dir 整体换成 new_dir；其后每一段「old_sep + 路径分量」换成「new_sep + 同一
+    分量」，直到下一个字符既不是 old_sep 也不是分量字符。路径以外的文字一字不动
+    （例如 ``HF/GPTQ/AWQ`` 不跟在 ``{ROOT}`` 后面，就不会被当成路径）。
+    """
+    if old_dir == "" or old_sep == "":
+        return text
+    out = ""
+    pos = 0
+    while true:
+        hit = text.find(old_dir, pos)
+        if hit < 0:
+            break
+        out += text[pos:hit] + new_dir
+        pos = hit + len(old_dir)
+        while text.find(old_sep, pos) == pos:
+            start = pos + len(old_sep)
+            stop = start
+            while stop < len(text) and _PATH_CHARS.contains(str(text[stop])):
+                stop += 1
+            if stop == start:
+                break
+            out += new_sep + text[start:stop]
+            pos = stop
+    return out + text[pos:]
+
+
+def _localize(text: str) -> str:
+    """把基准消息里 ``{ROOT}`` 之后路径的 oracle 分隔符换成本机分隔符。
+
+    基准由 oracle_formats.py 在 Windows 上生成，pathlib 给的是 ``\\``；两种 oracle
+    分隔符都认，基准将来换到哪台机器上重生成都成立。实测一侧只经 ``_scrub``，
+    分隔符保持本机原样，所以实现若写错分隔符，这里照样对不上。
+    """
+    out = _relocate(text, PLACEHOLDER, "\\", PLACEHOLDER, os.path.sep)
+    return _relocate(out, PLACEHOLDER, "/", PLACEHOLDER, os.path.sep)
+
+
+def _opt_text(value: int?) -> str:
+    if value == null:
+        return "null"
+    return str(value)
+
+
+def _any_text(value: any) -> str:
+    """把 JSON 里的 any 值渲染成 ``null`` / ``true`` / ``false`` / 十进制。"""
+    if value is str:
+        return value
+    if value == null:
+        return "null"
+    if value is bool:
+        if value:
+            return "true"
+        return "false"
+    if value is int:
+        return str(value)
+    if value is u64:
+        return str(int(value))
+    if value is float:
+        return str(value)
+    return "?" + type_name(value)
+
+
+def _opt_bool_text(value: bool?) -> str:
+    if value == null:
+        return "null"
+    if value:
+        return "true"
+    return "false"
+
+
+def _any_bool_text(value: any) -> str:
+    if value == null:
+        return "null"
+    if value is bool:
+        if value:
+            return "true"
+        return "false"
+    if value is int:
+        if value != 0:
+            return "true"
+        return "false"
+    return "?" + type_name(value)
+
+
+def run_all() -> int:
+    # sys.argv[0] 是本脚本的调用路径；abspath + dirname 后无论从哪个 cwd 启动、
+    # 无论用相对还是绝对路径调用，都稳定落在脚本自身所在目录。
+    expected_path = os.join(os.dirname(os.abspath(sys.argv[0])), "expected_formats.json")
+    if not os.exists(expected_path):
+        print("缺少 " + expected_path + "，请先运行 oracle_formats.py")
+        return 1
+    expected = json.loads_dict(os.read_file(expected_path))
+    cases = expected["cases"] as dict[str, any]
+
+    build_tree()
+
+    passed = 0
+    failed = 0
+    for item in _case_list():
+        if not cases.contains(item.tag):
+            failed += 1
+            print("FAIL " + item.tag + "：expected_formats.json 里没有这个用例")
+            continue
+        want = cases[item.tag] as dict[str, any]
+        want_ok = want.contains("ok")
+        actual_error = ""
+        actual_message = ""
+        info: formats.SourceFormatInfo? = null
+        try:
+            info = formats.detect_source_format(item.path)
+        except formats.UnsupportedQuantFormatError as exc:
+            actual_error = "UnsupportedQuantFormatError"
+            actual_message = _scrub(exc.message)
+        except FileNotFoundError as exc:
+            actual_error = "FileNotFoundError"
+            actual_message = _scrub(exc.message)
+        except ValueError as exc:
+            actual_error = "ValueError"
+            actual_message = exc.message
+        except TypeError as exc:
+            actual_error = "TypeError"
+            actual_message = exc.message
+
+        problems: list[str] = []
+        if want_ok:
+            if actual_error != "":
+                problems.append("期望成功，实际抛 " + actual_error + ": " + actual_message)
+            else:
+                snapshot = want["ok"] as dict[str, any]
+                got = info!
+                got_format = got.format
+                want_format = _any_text(snapshot["format"])
+                if got_format != want_format:
+                    problems.append("format 期望 " + want_format + " 实际 " + got_format)
+                got_suffix = os.basename(got.path)
+                want_suffix = _any_text(snapshot["path_suffix"])
+                if got_suffix != want_suffix:
+                    problems.append("path 期望 " + want_suffix + " 实际 " + got_suffix)
+                got_method = got.quant_method
+                want_method = _any_text(snapshot["quant_method"])
+                if got_method != want_method:
+                    problems.append("quant_method 期望 " + want_method + " 实际 " + got_method)
+                got_layout = got.layout
+                want_layout = _any_text(snapshot["layout"])
+                if got_layout != want_layout:
+                    problems.append("layout 期望 " + want_layout + " 实际 " + got_layout)
+                got_bits = _opt_text(got.bits)
+                want_bits = _any_text(snapshot["bits"])
+                if got_bits != want_bits:
+                    problems.append("bits 期望 " + want_bits + " 实际 " + got_bits)
+                got_gs = _opt_text(got.group_size)
+                want_gs = _any_text(snapshot["group_size"])
+                if got_gs != want_gs:
+                    problems.append("group_size 期望 " + want_gs + " 实际 " + got_gs)
+                got_sym = _opt_bool_text(got.symmetric)
+                want_sym = _any_bool_text(snapshot["symmetric"])
+                if got_sym != want_sym:
+                    problems.append("symmetric 期望 " + want_sym + " 实际 " + got_sym)
+                got_desc = _opt_bool_text(got.desc_act)
+                want_desc = _any_bool_text(snapshot["desc_act"])
+                if got_desc != want_desc:
+                    problems.append("desc_act 期望 " + want_desc + " 实际 " + got_desc)
+        else:
+            want_error = _any_text(want["error"])
+            want_message = _localize(_any_text(want["message"]))
+            if actual_error != want_error:
+                problems.append("异常类型期望 " + want_error + " 实际 " + actual_error)
+            elif not want.contains("message_ignored"):
+                if actual_message != want_message:
+                    problems.append("消息不匹配")
+                    problems.append("  want=[" + want_message + "]")
+                    problems.append("  got =[" + actual_message + "]")
+
+        if len(problems) == 0:
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL " + item.tag)
+            for line in problems:
+                print("  " + line)
+
+    print("---- pass=" + str(passed) + " fail=" + str(failed))
+    extra = _extra_checks(cases, expected)
+    if extra != 0:
+        return 1
+    if failed == 0:
+        return 0
+    return 1
+
+
+def _join_pipe(values: list[any]) -> str:
+    parts: list[str] = []
+    for item in values:
+        parts.append(_any_text(item))
+    return parts.join(",")
+
+
+def _join_pipe_str(values: list[str]) -> str:
+    parts: list[str] = []
+    for item in values:
+        parts.append(item)
+    return parts.join(",")
+
+
+def _extra_checks(cases: dict[str, any], expected: dict[str, any]) -> int:
+    """supported_formats()、异常继承关系、用例集合一致性。"""
+    bad = 0
+    want = expected["supported"] as list[any]
+    got = formats.supported_formats()
+    want_text = _join_pipe(want)
+    got_text = _join_pipe_str(got)
+    if got_text != want_text:
+        bad += 1
+        print("FAIL supported_formats: want[" + want_text + "] got[" + got_text + "]")
+    else:
+        print("OK supported_formats = " + want_text)
+
+    # 继承关系：把实例当成 ValueError 捕获一次，能捕获到即说明是子类。
+    caught = false
+    try:
+        raise formats.UnsupportedQuantFormatError("probe")
+    except ValueError:
+        caught = true
+    if not caught:
+        bad += 1
+        print("FAIL UnsupportedQuantFormatError 不是 ValueError 子类")
+    else:
+        print("OK UnsupportedQuantFormatError 继承 ValueError")
+
+    declared = len(_case_list())
+    if declared != len(cases):
+        bad += 1
+        print(
+            "FAIL 用例数期望 " + str(len(cases)) + " 实际 " + str(declared)
+        )
+    else:
+        print("OK 用例数 = " + str(declared))
+    return bad
+
+
+run_all()

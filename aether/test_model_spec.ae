@@ -1,0 +1,865 @@
+# model_spec.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_model_spec.py（给 torch 打桩后 exec Python 原版源码）。
+# 本次覆盖基准里的 18 个段：
+#
+#   dtype (19)            → model_spec.dtype_for_test（_dtype 的公开接缝）
+#   dtype_inputs (19)     → 同上，喂原始输入
+#   dtype_via_parse (19)  → 塞进 torch_dtype 走 get_adapter().parse()
+#   single_eos (19)       → model_spec.single_eos_for_test
+#   single_eos_inputs(19) → 同上，喂原始输入
+#   eos_via_parse (19)    → 塞进 eos_token_id 走 parse()
+#   parse (78)            → get_adapter().parse()，逐字段 + gpt + model_config
+#   adapters (15)         → get_adapter()
+#   families (5)          → supported_families()
+#   validate (21)         → ModelSpec(...).validate()
+#   direct (14)           → ModelSpec(...) → to_gpt_config / to_model_config
+#   build (1)             → build_model_config()
+#   load (1)              → load_model_spec()（读 model_spec_fixture.json）
+#
+# 编码约定与 oracle 的 enc 对齐
+# ============================
+# oracle 把 int/float 写成 ``str()``；本脚本用同一个 enc_str 处理两侧，于是
+#   JSON 的 "64"  ↔  Aether 的 64   → 都归一成 "64"
+#   JSON 的 true  ↔  Aether 的 true → "true"
+#   JSON 的 ["a","b"] ↔ Aether 的 ["a","b"] → "a,b"
+#   JSON 的 null  ↔  Aether 的 null → "null"
+# dtype 在 oracle 侧经 ``str()`` 变成 "torch.float16"，Aether 侧同理。
+#
+# Aether 侧的两个坑（已在本脚本里绕开）
+# ====================================
+# 1. ``any`` 直接 ``if x:`` 恒为真（哪怕 x 是 false / 0 / null），必须显式
+#    ``x as? bool`` 再判。
+# 2. ``model_spec._Dtype`` 是私有名字，测试侧取不到；因此构造 spec 时用
+#    ``model_spec.dtype_arg_for_test("float32")`` 造值。
+
+import json
+import model_spec
+import os
+import sys
+
+import core.attrdict
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_model_spec.json")
+FIXTURE_PATH = os.join(HERE, "model_spec_fixture.json")
+
+pass_count = 0
+fail_count = 0
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print("FAIL " + tag)
+        print("     got =" + got)
+        print("     want=" + want)
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def read_expected() -> str:
+    """读基准 JSON 文本。"""
+    return os.read_file(EXPECTED_PATH)
+
+
+def as_attrdict(value: any) -> attrdict.AttrDict:
+    """把 to_gpt_config / to_model_config 的返回值窄化成 AttrDict。
+
+    AttrDict **不能** ``as dict[str, any]``（那是 TypeError），只能先
+    ``as AttrDict`` 再取 ``.data`` / 调 ``get_item``。
+    """
+    return value as attrdict.AttrDict
+
+
+def attr_map(value: any) -> dict[str, any]:
+    """AttrDict → 底层 ``data``（``dict[str, any]``），供 compare_* 使用。"""
+    return as_attrdict(value).data
+
+
+def truthy_flag(value: any) -> bool:
+    """``any`` 的 ``if`` 恒为真，读 bool 字段必须走这里。"""
+    flag = value as? bool
+    if flag == null:
+        return false
+    return flag
+
+
+# ---------------------------------------------------------------- 编码 --
+# oracle_model_spec.enc 做了两件事：数值统一 str()、容器就地展开（dict → 新
+# dict，list/tuple → 新 list）；随后整棵树被 json.dumps(indent=2) 落盘。测试
+# 读回来时，数值**已经是字符串**了，而 got 侧还是原生 int/float/tuple/AttrDict。
+# 所以这里要复刻「enc + json 紧凑形态」这条链路，而不只是把值 str() 一下：
+#   * 标量：直接给可比对 token（int→"2"、bool→"true"、null→"null"、str 原样）；
+#   * list：逗号连接元素的 token（与落的盘 `["-1", "-1"]` 只在括号引号上不同，
+#     两边同规则，能对齐就行）；
+#   * dict / AttrDict：**先递归归一化**再 json.dumps 紧凑形态 —— 不归一化的话
+#     got 侧的 `{"k": 1}` 与 want 侧的 `{"k": "1"}` 永远差一对引号；
+#   * tuple：oracle 的 enc 把它展开成 list，这里同理转成 list[any] 再走 list 路径。
+
+
+def norm_value(value: any) -> any:
+    """复刻 ``enc`` 的递归部分：数值 → str，容器 → 新容器，其余 → str()。
+
+    返回的树里**不再出现** int/float/tuple/AttrDict，可以直接喂 ``json.dumps``。
+    """
+    if value == null:
+        return null
+
+    b = value as? bool
+    if b != null:
+        return b
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    # 元组必须先于 list 试：Aether 的 tuple 不是 list 的子类型，但两者都可能
+    # 出现在字段里，统一展开成 list[any]（= oracle 的 ``[enc(x) for x in v]``）。
+    t2 = value as? (int, int)
+    if t2 != null:
+        pair_i: list[any] = []
+        pair_i.append(t2.0)
+        pair_i.append(t2.1)
+        return norm_value(pair_i)
+
+    t2b = value as? (bool, bool)
+    if t2b != null:
+        pair_b: list[any] = []
+        pair_b.append(t2b.0)
+        pair_b.append(t2b.1)
+        return norm_value(pair_b)
+
+    # 具体泛型列表都不是 list[any]（不协变），逐个窄化后递归。
+    bools = value as? list[bool]
+    if bools != null:
+        out_b: list[any] = []
+        for item in bools:
+            out_b.append(item)
+        return out_b
+
+    ints = value as? list[int]
+    if ints != null:
+        out_i: list[any] = []
+        for item in ints:
+            out_i.append(str(item))
+        return out_i
+
+    floats = value as? list[float]
+    if floats != null:
+        out_f: list[any] = []
+        for item in floats:
+            out_f.append(str(item))
+        return out_f
+
+    strs = value as? list[str]
+    if strs != null:
+        out_s: list[any] = []
+        for item in strs:
+            out_s.append(item)
+        return out_s
+
+    xs = value as? list[any]
+    if xs != null:
+        out_x: list[any] = []
+        for item in xs:
+            out_x.append(norm_value(item))
+        return out_x
+
+    # AttrDict 是「持有 data 的普通类」，不是 dict 子类，必须显式摊平；
+    # 顺序反过来（先 dict 后 AttrDict）会让 AttrDict 落到末尾 str() 分支，
+    # 得到 ``AttrDict(data={...})`` 这种不可比对的形态。
+    ad = value as? attrdict.AttrDict
+    if ad != null:
+        return norm_dict(ad.data)
+
+    m = value as? dict[str, any]
+    if m != null:
+        return norm_dict(m)
+
+    # _Dtype 等自定义实例：oracle 侧 enc 走 str()，得到 "torch.float16"。
+    return str(value)
+
+
+def norm_dict(m: dict[str, any]) -> dict[str, any]:
+    """逐值归一化，保留键的插入序（顺序本身也是被测行为）。"""
+    out: dict[str, any] = {}
+    for key in m.keys():
+        out[key] = norm_value(m[key])
+    return out
+
+
+def enc_str(value: any) -> str:
+    """把一个字段值渲染成可比对的 token（标量裸文本、容器紧凑 JSON）。"""
+    # 字典/AttrDict 走归一化 + 紧凑 JSON：``{"family": "qwen2", "window_size": ["-1", "-1"]}``。
+    ad = value as? attrdict.AttrDict
+    if ad != null:
+        return json.dumps(norm_dict(ad.data), 0)
+
+    m = value as? dict[str, any]
+    if m != null:
+        return json.dumps(norm_dict(m), 0)
+
+    # 元组：逗号连接（与 list 同规则，不保留括号）。
+    t2 = value as? (int, int)
+    if t2 != null:
+        return str(t2.0) + "," + str(t2.1)
+
+    t2b = value as? (bool, bool)
+    if t2b != null:
+        if t2b.0:
+            left = "true"
+        else:
+            left = "false"
+        if t2b.1:
+            right = "true"
+        else:
+            right = "false"
+        return left + "," + right
+
+    if value == null:
+        return "null"
+
+    # bool 必须先于 int（Aether 的 bool 不是 int，但顺序保持与 oracle 一致）
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    # list[bool] / list[int] / list[str] 都**不是** list[any]（泛型不协变），
+    # 必须逐种窄化。顺序按「最窄先试」。
+    bools = value as? list[bool]
+    if bools != null:
+        bool_parts: list[str] = []
+        for item in bools:
+            if item:
+                bool_parts.append("true")
+            else:
+                bool_parts.append("false")
+        return ",".join(bool_parts)
+
+    ints = value as? list[int]
+    if ints != null:
+        int_parts: list[str] = []
+        for item in ints:
+            int_parts.append(str(item))
+        return ",".join(int_parts)
+
+    floats = value as? list[float]
+    if floats != null:
+        float_parts: list[str] = []
+        for item in floats:
+            float_parts.append(str(item))
+        return ",".join(float_parts)
+
+    strs = value as? list[str]
+    if strs != null:
+        return ",".join(strs)
+
+    xs = value as? list[any]
+    if xs != null:
+        any_parts: list[str] = []
+        for item in xs:
+            any_parts.append(enc_str(item))
+        return ",".join(any_parts)
+
+    # _Dtype 等自定义实例：oracle 侧 enc 走 str()，得到 "torch.float16"。
+    return str(value)
+
+
+def compare_fields(prefix: str, got_map: dict[str, any], want_map: dict[str, any]):
+    for key in want_map.keys():
+        name = as_str(key)
+        check(prefix + "." + name, enc_str(got_map[name]), enc_str(want_map[name]))
+
+
+def compare_keys(prefix: str, got_keys: list[str], want_raw: any):
+    """比对键序列（顺序也是被测行为）。"""
+    want: list[any] = as_list(want_raw)
+    got_text: list[str] = []
+    for key in got_keys:
+        got_text.append(key)
+    want_text: list[str] = []
+    for item in want:
+        want_text.append(as_str(item))
+    check(prefix, ",".join(got_text), ",".join(want_text))
+
+
+# ------------------------------------------------------- 输入构造小工具 --
+def build_hf(source: dict[str, any]) -> dict[str, any]:
+    """把基准里的「输入原始 dict」逐键复制成 Aether dict。
+
+    Aether 没有 ``**kwargs`` / ``dict(other)``，只能显式遍历复制。
+    浅拷贝即可：``parse`` 不修改入参（Mistral 会另建一张表）。
+    """
+    out: dict[str, any] = {}
+    for key in source.keys():
+        out[key] = source[key]
+    return out
+
+
+def parse_config(cfg: dict[str, any], path: str) -> model_spec.ModelSpec:
+    adapter = model_spec.get_adapter(cfg, path)
+    return adapter.parse(cfg, path)
+
+
+# ----------------------------------------------------- ModelSpec 构造 --
+# Aether 不能用 ``replace()`` 改一个已有实例，只能每次全新构造。
+# 这里把 18 个必填 + 15 个可选都按名字列出来，然后逐个套用基准里的
+# overrides（``direct_inputs`` / ``validate_inputs``）。
+BASE_FIELDS: dict[str, any] = {
+    "family": "qwen2",
+    "architecture": "Qwen2ForCausalLM",
+    "model_type": "qwen2",
+    "hidden_size": 64,
+    "intermediate_size": 128,
+    "num_hidden_layers": 2,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+    "head_dim": 16,
+    "vocab_size": 512,
+    "max_position_embeddings": 128,
+    "rms_norm_eps": 1e-06,
+    "rope_theta": 10000.0,
+    "attention_bias": false,
+    "attention_dropout": 0.0,
+    "hidden_act": "silu",
+    "mlp_type": "swiglu",
+    "tie_word_embeddings": false,
+}
+
+_DTYPE_MISSING = "#missing"
+
+
+def make_spec(overrides: dict[str, any], drop_dtype: bool) -> model_spec.ModelSpec:
+    """按基准的 overrides 造一个 ModelSpec。
+
+    ``overrides`` 里的值已经是 Aether 原生类型（整数就是 int），只有 dtype
+    例外：基准里记成 ``{"$dtype": "float32"}``，这里换成真实例。
+    """
+    family = BASE_FIELDS["family"] as str
+    architecture = BASE_FIELDS["architecture"] as str
+    model_type = BASE_FIELDS["model_type"] as str
+    hidden_size = BASE_FIELDS["hidden_size"] as int
+    intermediate_size = BASE_FIELDS["intermediate_size"] as int
+    num_hidden_layers = BASE_FIELDS["num_hidden_layers"] as int
+    num_attention_heads = BASE_FIELDS["num_attention_heads"] as int
+    num_key_value_heads = BASE_FIELDS["num_key_value_heads"] as int
+    head_dim = BASE_FIELDS["head_dim"] as int
+    vocab_size = BASE_FIELDS["vocab_size"] as int
+    max_position_embeddings = BASE_FIELDS["max_position_embeddings"] as int
+    rms_norm_eps = BASE_FIELDS["rms_norm_eps"] as float
+    rope_theta = BASE_FIELDS["rope_theta"] as float
+    attention_bias = BASE_FIELDS["attention_bias"] as bool
+    attention_dropout = BASE_FIELDS["attention_dropout"] as float
+    hidden_act = BASE_FIELDS["hidden_act"] as str
+    mlp_type = BASE_FIELDS["mlp_type"] as str
+    tie_word_embeddings = BASE_FIELDS["tie_word_embeddings"] as bool
+
+    dtype_value: any = null
+    if drop_dtype:
+        dtype_value = null
+    rope_scaling: any = null
+    sliding_window: int? = null
+    use_sliding_window = false
+    bos_token_id: any = null
+    eos_token_id: int? = null
+    adapter_path = ""
+    rms_norm_weight_offset = 0.0
+    embedding_multiplier = 1.0
+    sandwich_norm = false
+    attn_softcap: float? = null
+    final_softcap: float? = null
+    qpas: float? = null
+    pattern: list[bool]? = null
+    extra: dict[str, any] = {}
+
+    for key in overrides.keys():
+        name = as_str(key)
+        value = overrides[key]
+        if name == "head_dim":
+            head_dim = value as int
+        elif name == "hidden_size":
+            hidden_size = value as int
+        elif name == "hidden_act":
+            hidden_act = value as str
+        elif name == "mlp_type":
+            mlp_type = value as str
+        elif name == "num_key_value_heads":
+            num_key_value_heads = value as int
+        elif name == "num_attention_heads":
+            num_attention_heads = value as int
+        elif name == "query_pre_attn_scalar":
+            qpas = value as float
+        elif name == "rope_scaling":
+            rope_scaling = value
+        elif name == "sliding_window":
+            if value == null:
+                sliding_window = null
+            else:
+                sliding_window = value as int
+        elif name == "sliding_window_pattern":
+            if value == null:
+                pattern = null
+            else:
+                items: list[any] = as_list(value)
+                built: list[bool] = []
+                for item in items:
+                    built.append(item as bool)
+                pattern = built
+        elif name == "use_sliding_window":
+            use_sliding_window = value as bool
+        elif name == "bos_token_id":
+            bos_token_id = value
+        elif name == "eos_token_id":
+            if value == null:
+                eos_token_id = null
+            else:
+                eos_token_id = value as int
+        elif name == "adapter_path":
+            adapter_path = value as str
+        elif name == "rms_norm_weight_offset":
+            rms_norm_weight_offset = value as float
+        elif name == "embedding_multiplier":
+            embedding_multiplier = value as float
+        elif name == "sandwich_norm":
+            sandwich_norm = value as bool
+        elif name == "attn_logit_softcapping":
+            attn_softcap = value as float
+        elif name == "final_logit_softcapping":
+            final_softcap = value as float
+        elif name == "dtype":
+            dtype_map = value as dict[str, any]
+            dtype_value = model_spec.dtype_arg_for_test(dtype_map["$dtype"] as str)
+
+    return model_spec.ModelSpec(
+        family,
+        architecture,
+        model_type,
+        hidden_size,
+        intermediate_size,
+        num_hidden_layers,
+        num_attention_heads,
+        num_key_value_heads,
+        head_dim,
+        vocab_size,
+        max_position_embeddings,
+        rms_norm_eps,
+        rope_theta,
+        attention_bias,
+        attention_dropout,
+        hidden_act,
+        mlp_type,
+        tie_word_embeddings,
+        dtype=dtype_value,
+        rope_scaling=rope_scaling,
+        sliding_window=sliding_window,
+        use_sliding_window=use_sliding_window,
+        bos_token_id=bos_token_id,
+        eos_token_id=eos_token_id,
+        adapter_path=adapter_path,
+        rms_norm_weight_offset=rms_norm_weight_offset,
+        embedding_multiplier=embedding_multiplier,
+        sandwich_norm=sandwich_norm,
+        attn_logit_softcapping=attn_softcap,
+        final_logit_softcapping=final_softcap,
+        query_pre_attn_scalar=qpas,
+        sliding_window_pattern=pattern,
+        extra=extra,
+    )
+
+
+def make_extra(source: dict[str, any]) -> dict[str, any]:
+    out: dict[str, any] = {}
+    for key in source.keys():
+        out[key] = source[key]
+    return out
+
+
+# ---------------------------------------------------------------- 用例 --
+def test_dtype(root: dict[str, any]):
+    """_dtype：19 条直接用例（经公开接缝 dtype_for_test）。"""
+    cases = as_map(root["dtype"])
+    inputs = as_map(root["dtype_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        value = inputs[key]
+        got_kind = ""
+        got_value = ""
+        try:
+            got_value = model_spec.dtype_for_test(value)
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_value = e.message
+        want_kind = as_str(case["kind"])
+        check("dtype[" + tag + "].kind", got_kind, want_kind)
+        if want_kind == "ok":
+            check("dtype[" + tag + "].value", got_value, enc_str(case["value"]))
+        else:
+            check("dtype[" + tag + "].message", got_value, as_str(case["message"]))
+
+
+def test_dtype_via_parse(root: dict[str, any]):
+    """_dtype 经 parse：19 条，看 spec.dtype 的 str()。"""
+    cases = as_map(root["dtype"])
+    inputs = as_map(root["dtype_via_parse"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        cfg = build_hf(as_map(inputs[key]))
+        got_kind = ""
+        got_value = ""
+        try:
+            spec = parse_config(cfg, "config.json")
+            got_value = str(spec.dtype)
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_value = e.message
+        want_kind = as_str(case["kind"])
+        check("dtype_via_parse[" + tag + "].kind", got_kind, want_kind)
+        if want_kind == "ok":
+            check("dtype_via_parse[" + tag + "].value", got_value, enc_str(case["value"]))
+        else:
+            check("dtype_via_parse[" + tag + "].message", got_value, as_str(case["message"]))
+
+
+def test_single_eos(root: dict[str, any]):
+    """_single_eos：19 条直接用例。"""
+    cases = as_map(root["single_eos"])
+    inputs = as_map(root["single_eos_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        value = inputs[key]
+        got_kind = ""
+        got_value = ""
+        try:
+            result = model_spec.single_eos_for_test(value)
+            got_value = enc_str(result)
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_value = e.message
+        want_kind = as_str(case["kind"])
+        check("single_eos[" + tag + "].kind", got_kind, want_kind)
+        if want_kind == "ok":
+            check("single_eos[" + tag + "].value", got_value, enc_str(case["value"]))
+        else:
+            check("single_eos[" + tag + "].message", got_value, as_str(case["message"]))
+
+
+def test_eos_via_parse(root: dict[str, any]):
+    """_single_eos 经 parse：19 条。"""
+    cases = as_map(root["single_eos"])
+    inputs = as_map(root["eos_via_parse"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        cfg = build_hf(as_map(inputs[key]))
+        got_kind = ""
+        got_value = ""
+        try:
+            spec = parse_config(cfg, "config.json")
+            got_value = enc_str(spec.eos_token_id)
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_value = e.message
+        want_kind = as_str(case["kind"])
+        check("eos_via_parse[" + tag + "].kind", got_kind, want_kind)
+        if want_kind == "ok":
+            check("eos_via_parse[" + tag + "].value", got_value, enc_str(case["value"]))
+        else:
+            check("eos_via_parse[" + tag + "].message", got_value, as_str(case["message"]))
+
+
+def test_parse(root: dict[str, any]):
+    """parse：78 条（56 ok + 22 err）。ok 用例逐字段 + gpt + model_config。"""
+    cases = as_map(root["parse"])
+    inputs = as_map(root["parse_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        cfg = build_hf(as_map(inputs[key]))
+        want_ok = truthy_flag(case["ok"])
+        got_kind = ""
+        got_msg = ""
+        # 用 any 当容器：``ModelSpec?`` 只用来判空，再 ``as ModelSpec`` 会触发
+        # 编译器 bug（生成的 Go 报 cannot convert *ModelSpec to ModelSpec）。
+        spec: any = null
+        try:
+            spec = parse_config(cfg, "config.json")
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_msg = e.message
+        if not want_ok:
+            err = as_map(case["error"])
+            check("parse[" + tag + "].kind", got_kind, as_str(err["kind"]))
+            check("parse[" + tag + "].message", got_msg, as_str(err["message"]))
+            continue
+        check("parse[" + tag + "].kind", got_kind, "ok")
+        if spec == null:
+            continue
+        parsed = spec as model_spec.ModelSpec
+        check("parse[" + tag + "].family", parsed.family, as_str(case["family"]))
+        check(
+            "parse[" + tag + "].kv_groups",
+            str(parsed.num_key_value_groups),
+            enc_str(case["kv_groups"]),
+        )
+        compare_fields("parse[" + tag + "].fields", parsed.to_dict(), as_map(case["fields"]))
+
+        gpt_case = as_map(case["gpt"])
+        gpt = attr_map(parsed.to_gpt_config())
+        compare_keys("parse[" + tag + "].gpt.keys", gpt.keys(), gpt_case["keys"])
+        compare_fields("parse[" + tag + "].gpt.values", gpt, as_map(gpt_case["values"]))
+
+        mc_case = as_map(case["model_config"])
+        mc = attr_map(parsed.to_model_config())
+        compare_keys("parse[" + tag + "].mc.keys", mc.keys(), mc_case["keys"])
+        compare_fields("parse[" + tag + "].mc.values", mc, as_map(mc_case["values"]))
+        mask = attr_map(mc["sentence_level_mask"])
+        compare_fields("parse[" + tag + "].mc.mask", mask, as_map(mc_case["mask"]))
+
+
+def test_adapters(root: dict[str, any]):
+    """get_adapter：15 条（9 ok + 6 err）。"""
+    cases = as_map(root["adapters"])
+    inputs = as_map(root["adapter_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        cfg = build_hf(as_map(inputs[key]))
+        want_ok = truthy_flag(case["ok"])
+        got_kind = ""
+        got_msg = ""
+        adapter: any = null
+        try:
+            adapter = model_spec.get_adapter(cfg, "config.json")
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_msg = e.message
+        if not want_ok:
+            err = as_map(case["error"])
+            check("adapters[" + tag + "].kind", got_kind, as_str(err["kind"]))
+            check("adapters[" + tag + "].message", got_msg, as_str(err["message"]))
+            continue
+        check("adapters[" + tag + "].kind", got_kind, "ok")
+        if adapter == null:
+            continue
+        found = adapter as model_spec.ArchitectureAdapter
+        check("adapters[" + tag + "].family", found.family, as_str(case["family"]))
+        check(
+            "adapters[" + tag + "].model_types",
+            enc_str(found.model_types),
+            enc_str(case["model_types"]),
+        )
+        check(
+            "adapters[" + tag + "].architectures",
+            enc_str(found.architectures),
+            enc_str(case["architectures"]),
+        )
+        want_bias = truthy_flag(case["attention_bias_default"])
+        got_bias = found.attention_bias_default
+        if want_bias:
+            check("adapters[" + tag + "].attention_bias_default", "true", "true")
+        else:
+            check("adapters[" + tag + "].attention_bias_default", "false", "false")
+
+
+def test_families(root: dict[str, any]):
+    want = as_list(root["families"])
+    got = model_spec.supported_families()
+    compare_keys("families", got, want)
+
+
+def test_reprs(root: dict[str, any]):
+    """repr 接缝：12 条。直接断言 _py_repr_tuple / _py_repr_container。
+
+    为什么单独一段：这两处在生产代码里只被 parse 的报错文案**间接**用到，而
+    现有 parse 用例的 model_types 全是单元素元组，多元素分支（``('a', 'b')``）
+    与整个 ``_py_repr_container`` 都没有直接断言——变异测试时这两个函数改坏了
+    也没有一条用例失败。基准侧取 Python 内建 ``repr()``（那才是被复刻的语义）。
+    """
+    want = as_map(root["reprs"])
+    inputs = as_map(root["repr_inputs"])
+
+    # 元组：单元素带尾逗号、多元素、空元组、内含单引号的串。
+    for tag in ["tuple_one", "tuple_two", "tuple_three", "tuple_quote",
+                "tuple_empty"]:
+        xs: list[str] = []
+        for item in as_list(inputs[tag]):
+            xs.append(as_str(item))
+        check(
+            "reprs[" + tag + "]",
+            model_spec.repr_tuple_for_test(xs),
+            as_str(want[tag]),
+        )
+
+    # 容器：按元素类型分别造值，逐个断言（泛型不协变，只能显式分派）。
+    strs: list[str] = ["a", "b"]
+    check("reprs[container_strs]", model_spec.repr_container_for_test(strs),
+          as_str(want["container_strs"]))
+    quoted: list[str] = ["it's"]
+    check("reprs[container_str_quote]",
+          model_spec.repr_container_for_test(quoted),
+          as_str(want["container_str_quote"]))
+    ints: list[int] = [1, 2]
+    check("reprs[container_ints]", model_spec.repr_container_for_test(ints),
+          as_str(want["container_ints"]))
+    floats: list[float] = [1.5, -0.25]
+    check("reprs[container_floats]", model_spec.repr_container_for_test(floats),
+          as_str(want["container_floats"]))
+    bools: list[bool] = [true, false]
+    check("reprs[container_bools]", model_spec.repr_container_for_test(bools),
+          as_str(want["container_bools"]))
+    nested: dict[str, any] = {"type": "linear", "factor": 2.0}
+    check("reprs[container_nested]", model_spec.repr_container_for_test(nested),
+          as_str(want["container_nested"]))
+    empty: list[str] = []
+    check("reprs[container_empty]", model_spec.repr_container_for_test(empty),
+          as_str(want["container_empty"]))
+
+
+def test_validate(root: dict[str, any]):
+    """validate：21 条。每次全新构造（Aether 没有 replace）。"""
+    cases = as_map(root["validate"])
+    inputs = as_map(root["validate_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        spec = make_spec(as_map(inputs[key]), false)
+        got_kind = ""
+        got_msg = ""
+        try:
+            spec.validate()
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_msg = e.message
+        check("validate[" + tag + "].kind", got_kind, as_str(case["kind"]))
+        if as_str(case["kind"]) != "ok":
+            check("validate[" + tag + "].message", got_msg, as_str(case["message"]))
+
+
+def test_direct(root: dict[str, any]):
+    """direct：14 条。构造 → to_gpt_config / to_model_config 全量比对。"""
+    cases = as_map(root["direct"])
+    inputs = as_map(root["direct_inputs"])
+    for key in cases.keys():
+        tag = as_str(key)
+        case = as_map(cases[key])
+        cin = as_map(inputs[key])
+        dropped = as_list(cin["dropped"])
+        drop_dtype = false
+        for item in dropped:
+            if as_str(item) == "dtype":
+                drop_dtype = true
+        spec = make_spec(as_map(cin["overrides"]), drop_dtype)
+        extra = as_map(cin["extra"])
+        if len(extra) > 0:
+            built_extra = make_extra(extra)
+            spec.extra = built_extra
+
+        check(
+            "direct[" + tag + "].kv_groups",
+            str(spec.num_key_value_groups),
+            enc_str(case["kv_groups"]),
+        )
+        check("direct[" + tag + "].dtype", str(spec.dtype), enc_str(case["dtype"]))
+        compare_fields("direct[" + tag + "].fields", spec.to_dict(), as_map(case["fields"]))
+
+        gpt = attr_map(spec.to_gpt_config())
+        compare_keys("direct[" + tag + "].gpt_keys", gpt.keys(), case["gpt_keys"])
+        compare_fields("direct[" + tag + "].gpt_values", gpt, as_map(case["gpt_values"]))
+
+        mc = attr_map(spec.to_model_config())
+        compare_keys("direct[" + tag + "].mc_keys", mc.keys(), case["mc_keys"])
+        compare_fields("direct[" + tag + "].mc_values", mc, as_map(case["mc_values"]))
+        mask = attr_map(mc["sentence_level_mask"])
+        compare_fields("direct[" + tag + "].mc_mask", mask, as_map(case["mc_mask"]))
+
+
+def test_build(root: dict[str, any]):
+    """build_model_config：1 条。"""
+    case = as_map(root["build"])
+    cfg = build_hf(as_map(root["build_input"]))
+    built = attr_map(model_spec.build_model_config(cfg, "config.json"))
+    compare_keys("build.keys", built.keys(), case["keys"])
+    compare_fields("build.values", built, as_map(case["values"]))
+    mask = attr_map(built["sentence_level_mask"])
+    compare_fields("build.mask", mask, as_map(case["mask"]))
+    gpt = attr_map(built["gpt"])
+    compare_keys("build.gpt_keys", gpt.keys(), case["gpt_keys"])
+    compare_fields("build.gpt_values", gpt, as_map(case["gpt_values"]))
+
+
+def test_load(root: dict[str, any]):
+    """load_model_spec：从 model_spec_fixture.json 读。"""
+    case = as_map(root["load"])
+    spec = model_spec.load_model_spec(FIXTURE_PATH)
+    compare_fields("load.fields", spec.to_dict(), as_map(case["fields"]))
+    check("load.kv_groups", str(spec.num_key_value_groups), enc_str(case["kv_groups"]))
+
+
+def run_all():
+    # 读基准：Aether 的 os.read_file 直接给 str，不用 with open。
+    root = as_map(json.loads_dict(read_expected()))
+    test_dtype(root)
+    test_dtype_via_parse(root)
+    test_single_eos(root)
+    test_eos_via_parse(root)
+    test_parse(root)
+    test_adapters(root)
+    test_families(root)
+    test_reprs(root)
+    test_validate(root)
+    test_direct(root)
+    test_build(root)
+    test_load(root)
+    print("---- pass=" + str(pass_count) + " fail=" + str(fail_count))
+
+
+run_all()

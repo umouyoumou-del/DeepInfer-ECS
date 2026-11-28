@@ -1,0 +1,31 @@
+import json
+
+
+def probe_a(v: any) -> str:
+    got = v as? dict[str, any]
+    if got == null:
+        return "null"
+    return "ok " + str(got.length)
+
+
+def probe_b(v: any) -> str:
+    got = v as? dict[str, int]
+    if got == null:
+        return "null"
+    return "ok " + str(got.length)
+
+
+def run_all():
+    parsed = json.loads_dict("{\"a\": {\"x\": 1, \"y\": 2}, \"n\": 5}")
+    a = parsed["a"]
+    print("json nested  as dict[str,any]:", probe_a(a))
+    print("json nested  as dict[str,int]:", probe_b(a))
+    lit: dict[str, any] = {"x": 1}
+    print("typed nested as dict[str,any]:", probe_a(lit))
+    print("index:        ", str((a as dict[str, any])["x"]))
+    print("is str       :", str(("s" is str)))
+    num = parsed["n"]
+    print("num is int   :", str((num is int)))
+
+
+run_all()

@@ -1,0 +1,130 @@
+# Aether 语言坑位探针（移植 memory_backend 时实测确认）。
+#
+# 这些结论直接决定了 memory_backend.ae 的写法，留作证据与回归：
+#
+#   1. interface 是结构化匹配（Go 式）：只要方法/属性签名齐全就自动实现，
+#      不需要显式 implements。签名要求**精确**——不是「名字对上就行」。
+#   2. `x as? SomeInterface` 是 Aether 版的 hasattr：任意类型的值都能判，
+#      null 表示「没有这个能力」。从 any 里取出来的值同样可判。
+#   3. `type_name(x)` 与 Python 的 `type(x).__name__` 一致
+#      （int → "int"，dict → "dict"，类实例 → 类名）。
+#   4. `prop p -> any` **不能**当作「任意类型的 p」用：bool 字段、int 字段都
+#      不匹配它。能力接口必须写精确类型（bool 就是 bool）。
+#   5. 返回值类型也算签名：契约里写 `-> any`，实现里窄成具体类就不再匹配
+#      （submit_chunk 踩过，导致 as? ExpertTransport 变 null）。
+#   6. **bool(any) 不是 Python 的真值判断**：any 装的是 Go 接口值，非 nil 即
+#      为 true，所以 bool(装 false 的 any) == true。必须先 as? bool 窄化。
+#   7. json.dumps 与 Python 逐字节一致（含 false/true）；但 str(dict) 两边不同
+#      （Aether 用 JSON 形态，Python 用 repr 形态），比较字典一律用 json.dumps。
+#   8. dict 保持插入顺序，setdefault 在键已存在时不动位置、缺失时追加到末尾。
+#   9. 单引号是字符字面量，字符串必须用双引号。
+#  10. 空字典必须写明类型：`d: dict[str, any] = {}`，否则推断失败。
+#  11. `import` 只能出现在模块顶层（函数体内 import 会报错）。
+#  12. 顶层定义的 `main()` 会被自动调用，测试入口因此叫 run_all() 并显式调用。
+
+import json
+import memory_backend
+
+
+interface HasName:
+    prop name -> str
+
+
+interface HasAnyProp:
+    prop flag -> any
+
+
+interface HasIntProp:
+    prop flag -> int
+
+
+interface HasCompute:
+    def compute_chunk(a: int, b: list[int]) -> any
+
+
+interface HasMetrics:
+    def metrics() -> dict[str, any]
+
+
+class WithAll:
+    name: str = "with_all"
+
+    def compute_chunk(a: int, b: list[int]) -> any:
+        return a + b.length
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["staging_required"] = false
+        return out
+
+
+class OnlyName:
+    name: str = "only_name"
+
+
+class BoolFlag:
+    flag: bool = true
+
+
+class IntFlag:
+    flag: int = 7
+
+
+def flag(tag: str, value: bool):
+    print(f"{tag} = {value}")
+
+
+def run_all():
+    # 1 / 2：结构化匹配 + as? 能力判定
+    a = WithAll()
+    flag("WithAll is HasName      ", (a as? HasName) != null)
+    flag("WithAll is HasCompute   ", (a as? HasCompute) != null)
+    flag("WithAll is HasMetrics   ", (a as? HasMetrics) != null)
+    flag("OnlyName is HasCompute  ", (OnlyName() as? HasCompute) != null)
+    # 字面量 int 不能直接 as? 接口，要先落到 any（Python 的 isinstance 没这限制）
+    any_int: any = 7
+    flag("int(any) is HasName     ", (any_int as? HasName) != null)
+
+    # 从 any 里取出的值照样能判
+    box: dict[str, any] = {}
+    box["v"] = a
+    flag("from any is HasName     ", (box["v"] as? HasName) != null)
+
+    # 3：type_name 与 Python 的 type().__name__ 一致
+    print("type_name(WithAll)      =", type_name(a))
+    print("type_name(7)            =", type_name(7))
+    print("type_name(dict)         =", type_name(box))
+
+    # 4：prop -> any 不匹配任何具体类型
+    flag("Bool is HasAnyProp      ", (BoolFlag() as? HasAnyProp) != null)
+    flag("Bool is HasIntProp      ", (BoolFlag() as? HasIntProp) != null)
+    flag("Int is HasIntProp       ", (IntFlag() as? HasIntProp) != null)
+
+    # 5：签名精确匹配（memory_backend 里 submit_chunk 因此声明为 -> any）
+    t = memory_backend.UnifiedMemoryTransport()
+    flag("UnifiedTransport is T   ", (t as? memory_backend.ExpertTransport) != null)
+    st = memory_backend.StagedTransport(memory_backend.UnifiedMemoryTransport())
+    flag("StagedTransport  is T   ", (st as? memory_backend.ExpertTransport) != null)
+    flag("LocalPending     is T   ", (memory_backend.LocalPending(1) as? memory_backend.ExpertTransport) != null)
+
+    # 6：bool(any) 的陷阱
+    m: dict[str, any] = {}
+    m["staging_required"] = false
+    print("bool(literal false)     =", str(bool(false)))
+    print("bool(any holding false) =", str(bool(m["staging_required"])))
+    print("truthy(any false)       =", str(memory_backend.truthy(m["staging_required"])))
+    print("truthy(any 0)           =", str(memory_backend.truthy(0)))
+    print("truthy(any empty str)   =", str(memory_backend.truthy("")))
+
+    # 7 / 8：json.dumps 与键序
+    d: dict[str, any] = {}
+    d["backend"] = "unified_memory"
+    d["chunks"] = 0
+    d["staging_required"] = false
+    print("json.dumps              =", json.dumps(d))
+    d.setdefault("backend", "other")
+    d.setdefault("staging_required", true)
+    print("after setdefault        =", json.dumps(d))
+
+
+run_all()

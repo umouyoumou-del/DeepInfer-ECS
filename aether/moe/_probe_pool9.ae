@@ -1,0 +1,105 @@
+# 探针：三个还没实测的点。
+#
+# 1. 类里有一个名为 metrics 的字段、值是 null，`as? HasMetrics`（method 接口）
+#    会不会匹配？Python 的 MetricsAbsentClient 就是这种形状：`metrics = None`，
+#    hasattr 为真，调用时炸 TypeError。Aether 侧要知道按哪条路走。
+# 2. json.loads 出来的 dict，keys() 是否保持文档里的顺序？（涉及 metrics 键序
+#    能不能直接靠 JSON 比，还是必须在测试里写死）
+# 3. 同一个类既有 metrics 字段又有 metrics 方法，会不会冲突/优先谁。
+
+import json
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+interface HasMetrics:
+    def metrics() -> dict[str, any]
+
+
+# ---- 1. null 字段可否匹配 method 接口 ----
+class NullMetricsField:
+    name: str
+    metrics: any
+
+    def __init__(self):
+        self.name = "a"
+        self.metrics = null
+
+
+n = NullMetricsField()
+m = n as? HasMetrics
+if m == null:
+    check("null_field_matches_method_iface", "null", "null")
+else:
+    # 能匹配：试着调一下，看抛什么
+    kind = "no-error"
+    msg = ""
+    try:
+        got = m.metrics()
+        kind = "ok"
+    except Exception as e:
+        kind = type_name(e)
+        msg = e.message
+    check("null_field_matches_method_iface", "matched:" + kind + ":" + msg,
+          "null")
+
+
+# ---- 2. json 键序 ----
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+PATH = os.join(HERE, "expected_expert_worker_pool.json")
+with open(PATH, "r", encoding="utf-8") as fh:
+    root: any = json.loads(fh.read())
+
+cases = root as? dict[str, any]
+if cases == null:
+    check("json_root_map", "null", "map")
+else:
+    cs = cases["cases"] as? dict[str, any]
+    if cs == null:
+        check("json_cases_map", "null", "map")
+    else:
+        keys: list[str] = []
+        for k in cs.keys():
+            keys.append(k)
+        check("json_cases_first_key", keys[0], "ctor_empty")
+        check("json_cases_count", str(keys.length), "23")
+
+        one = cs["least_in_flight_busy"] as? dict[str, any]
+        if one == null:
+            check("json_case_map", "null", "map")
+        else:
+            ck: list[str] = []
+            for k in one.keys():
+                ck.append(k)
+            check("json_case_key_order", ",".join(ck),
+                  "owners,waits,errors,metrics,closed,extra")
+
+            mt = one["metrics"] as? dict[str, any]
+            if mt == null:
+                check("json_metrics_map", "null", "map")
+            else:
+                mk: list[str] = []
+                for k in mt.keys():
+                    mk.append(k)
+                check("json_metrics_key_order", ",".join(mk),
+                      "keys,strategy,workers,submitted,assigned,imbalance,"
+                      + "requests,bytes_sent,bytes_received,per_worker")
+
+
+print(f"---- pass={pass_count} fail={fail_count}")

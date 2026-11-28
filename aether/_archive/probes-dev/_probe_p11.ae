@@ -1,0 +1,44 @@
+import json
+
+class Dt:
+    name: str
+    def __init__(self, name: str):
+        self.name = name
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+def dt_of(name: str) -> Dt:
+    return Dt(name)
+
+class Box:
+    d: any
+    n: int
+    def __init__(self, n: int = 0, d: any = null):
+        self.n = n
+        if d == null:
+            self.d = dt_of("float16")
+        else:
+            self.d = d
+
+def run_p11():
+    b = Box()
+    print("default: " + str(b.d) + " n=" + str(b.n))
+    b2 = Box(3, dt_of("bfloat16"))
+    print("b2: " + str(b2.d))
+    print("json: " + json.dumps(b.d, 0))
+
+    d: dict[str, any] = {}
+    d["a"] = 1
+    print("contains: " + str(d.contains("a")))
+    print("keys: " + json.dumps(d.keys(), 0))
+    print("in: " + str("a" in d))
+    print("lower: " + "BF16".lower())
+    print("startswith: " + str("config.json".startswith("con")))
+    print("split: " + json.dumps("a.b".split("."), 0))
+    # get with default
+    try:
+        print("get_def: " + str(d.get("zz", 9)))
+    except Exception as e:
+        print("get_def_err: " + type_name(e) + " " + e.message)
+
+run_p11()

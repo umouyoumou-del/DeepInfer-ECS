@@ -1,0 +1,27 @@
+import json
+
+class Base:
+    prop family -> str:
+        return ""
+    prop model_types -> list[str]:
+        return []
+    def describe(self) -> str:
+        return self.family + ":" + json.dumps(self.model_types, 0)
+
+class Sub(Base):
+    prop family -> str:
+        return "qwen2"
+    prop model_types -> list[str]:
+        return ["qwen2"]
+
+def run_p12():
+    b = Base()
+    print("base: " + b.describe())
+    s = Sub()
+    print("sub: " + s.describe())
+
+    xs: list[Base] = [b, s]
+    for x in xs:
+        print("poly: " + x.family + " " + json.dumps(x.model_types, 0))
+
+run_p12()

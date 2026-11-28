@@ -1,0 +1,38 @@
+import json
+import core.attrdict
+import quantization.pyrepr
+
+class Point:
+    x: int
+    y: str
+    def __init__(self):
+        self.x = 1
+        self.y = "hi"
+
+def run_p3():
+    p = Point()
+    print("str_obj: " + str(p))
+    print("repr_obj: " + repr(p))
+
+    d: dict[str, any] = {}
+    d["a"] = 1
+    d["b"] = "x"
+    d["c"] = 1e-06
+    d["e"] = [1, 2]
+    d["f"] = null
+    d["g"] = true
+    print("json4_start>>>")
+    print(json.dumps(d, 4))
+    print("<<<json4_end")
+    print("json0: " + json.dumps(d, 0))
+
+    ad = attrdict.AttrDict.of(d)
+    print("ad_repr_start>>>")
+    print(ad.repr_str())
+    print("<<<ad_repr_end")
+    print("ad_str: " + str(ad))
+
+    print("py_repr_ad: " + pyrepr.py_repr(ad))
+    print("py_str_ad: " + pyrepr.py_str(ad))
+
+run_p3()

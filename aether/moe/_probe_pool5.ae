@@ -1,0 +1,64 @@
+import json
+
+# 语言探针 5：接口能否声明可写 prop（带 set）。
+
+interface OwnableWrite:
+    prop owner -> any:
+        get:
+            return null
+        set(v):
+            pass
+
+
+class WithOwner:
+    _owner: any
+
+    def __init__(self):
+        self._owner = null
+
+    prop owner -> any:
+        get:
+            return self._owner
+        set(v):
+            self._owner = v
+
+
+class NoOwner:
+    tokens: str
+
+    def __init__(self):
+        self.tokens = "x"
+
+
+def probe():
+    print("interface_with_setter_compiles")
+    a: any = WithOwner()
+    o = a as? OwnableWrite
+    print(f"match={o == null}")
+    if o != null:
+        try:
+            o.owner = "client-a"
+            print(f"write_through_iface_ok={a as? WithOwner}")
+        except Exception as e:
+            print(f"write_through_iface_error={type_name(e)}: {e.message}")
+
+    # 无 owner 的类不应匹配可写接口
+    n: any = NoOwner()
+    print(f"nomatch_null={(n as? OwnableWrite) == null}")
+
+    # 只读 owner 的类匹配可写接口吗？
+    r: any = ReadOnlyOwner()
+    print(f"readonly_match_null={(r as? OwnableWrite) == null}")
+
+
+class ReadOnlyOwner:
+    _owner: any
+
+    def __init__(self):
+        self._owner = "ro"
+
+    prop owner -> any:
+        return self._owner
+
+
+probe()

@@ -1,0 +1,219 @@
+# deepinfer/cli/models.py 的对齐验收脚本（P13）。
+#
+# 期望值来自 oracle_cli_models.py：exec 原版 cli/models.py，网络换成确定性的离线传输（urlopen 抛错、
+# huggingface_hub 的函数抛 OSError(OFFLINE)）。每个用例 = (kind, args, env)；记录返回值或异常、打印的行、
+# 跑完后的 HF_ENDPOINT。夹具树由基准给出，这里在 os.tempdir()/ae-climodels 下重建，根换成 {ROOT} 比对。
+#
+# 断言标签：const.X / <用例名>.result / <用例名>.printed / <用例名>.hf_endpoint
+#
+# 入口必须叫 run_all()：Aether 会自动调用顶层 main()，若叫 main 就会跑两遍、计数翻倍。
+
+import base64
+import json
+import os
+import sys
+
+import cli.models as models
+
+pass_count = 0
+fail_count = 0
+
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_cli_models.json")
+ROOT = os.join(os.tempdir(), "ae-climodels")
+PLACEHOLDER = "{ROOT}"
+captured: list[str] = []
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def scrub(s: str) -> str:
+    return s.replace(ROOT, PLACEHOLDER)
+
+
+def unscrub(s: str) -> str:
+    return s.replace(PLACEHOLDER, ROOT)
+
+
+def opt_arg(v: any) -> str?:
+    if v == null:
+        return null
+    return unscrub(as_str(v))
+
+
+def str_list(v: any) -> list[str]:
+    out: list[str] = []
+    for x in as_list(v):
+        out.append(unscrub(as_str(x)))
+    return out
+
+
+def repr_list(xs: list[str]) -> str:
+    parts: list[str] = []
+    for x in xs:
+        parts.append(x.pyrepr())
+    return "[" + ", ".join(parts) + "]"
+
+
+def collect(line: str):
+    captured.append(line)
+
+
+# ------------------------------------------------------------ 与 oracle 的 render() 同构 --
+def render_preset(p: models.Preset?) -> str:
+    if p == null:
+        return "None"
+    return ("Preset(" + p.name.pyrepr() + ", " + p.title.pyrepr() + ", " + p.gguf_repo.pyrepr() + ", "
+            + p.meta_repo.pyrepr() + ", " + str(p.trained) + ")")
+
+
+def render_path(p: str?) -> str:
+    if p == null:
+        return "None"
+    return "Path:" + p
+
+
+def render_model(m: models.Model) -> str:
+    return ("Model(gguf=" + render_path(m.gguf) + ", meta=" + render_path(m.meta) + ", trained=" + str(m.trained)
+            + ", title=" + m.title.pyrepr() + ")")
+
+
+def dispatch(kind: str, args: list[any]) -> str:
+    if kind == "cache_dir":
+        return render_path(models.cache_dir())
+    if kind == "preset_for":
+        return render_preset(models.preset_for(unscrub(as_str(args[0]))))
+    if kind == "parse_hf":
+        repo, quant = models.parse_hf(unscrub(as_str(args[0])))
+        return "(" + repo.pyrepr() + ", " + quant.pyrepr() + ")"
+    if kind == "matching":
+        return repr_list(models.matching(str_list(args[0]), as_str(args[1])))
+    if kind == "pick_gguf":
+        return models.pick_gguf(str_list(args[0]), as_str(args[1])).pyrepr()
+    if kind == "find_meta":
+        return render_path(models.find_meta(unscrub(as_str(args[0]))))
+    if kind == "trained_length":
+        name = as_str(args[1])
+        preset: models.Preset? = null
+        if name != "":
+            preset = models.PRESETS[name]
+        return str(models.trained_length(unscrub(as_str(args[0])), preset))
+    if kind == "download_gguf":
+        return render_path(models.download_gguf(as_str(args[0]), as_str(args[1])))
+    if kind == "download_meta":
+        return render_path(models.download_meta(as_str(args[0])))
+    if kind == "resolve":
+        return render_model(models.resolve(opt_arg(args[0]), opt_arg(args[1]), opt_arg(args[2]), opt_arg(args[3])))
+    raise ValueError("unknown kind " + kind)
+
+
+# ------------------------------------------------------------------ 夹具 --
+def build_fixtures(entries: list[any]):
+    if os.exists(ROOT):
+        os.remove(ROOT)
+    os.mkdir(ROOT)
+    for raw in entries:
+        e = as_map(raw)
+        kind = as_str(e["kind"])
+        p = ROOT + "/" + as_str(e["path"])
+        if kind == "dir":
+            os.mkdir(p)
+            continue
+        parent = os.dirname(p)
+        if not os.exists(parent):
+            os.mkdir(parent)
+        if kind == "link":
+            os.symlink(as_str(e["target"]), p)
+        else:
+            os.write_bytes(p, base64.decode_bytes(as_str(e["b64"])))
+
+
+def apply_env(env: dict[str, any]):
+    for key in ["HOME", "DEEPINFER_CACHE", "HF_ENDPOINT"]:
+        value = ""
+        if env.contains(key):
+            value = unscrub(as_str(env[key]))
+        os.setenv(key, value)
+
+
+def test_constants(expected: dict[str, any]):
+    c = as_map(expected["constants"])
+    parts: list[str] = []
+    for key in models.PRESETS.keys():
+        parts.append(key.pyrepr() + ": " + render_preset(models.PRESETS[key]))
+    check("const.PRESETS", "{" + ", ".join(parts) + "}", as_str(c["PRESETS"]))
+    check("const.META_FILES", repr_list(models.META_FILES), as_str(c["META_FILES"]))
+    check("const.DEFAULT_QUANT", models.DEFAULT_QUANT, as_str(c["DEFAULT_QUANT"]))
+    check("const.MIRROR", models.MIRROR, as_str(c["MIRROR"]))
+
+
+def test_cases(expected: dict[str, any]):
+    chdir_done = false
+    for raw in as_list(expected["cases"]):
+        c = as_map(raw)
+        name = as_str(c["name"])
+        kind = as_str(c["kind"])
+        if kind == "resolve" and not chdir_done:
+            os.chdir(ROOT + "/home")
+            chdir_done = true
+        apply_env(as_map(c["env"]))
+        captured.clear()
+        got = ""
+        try:
+            got = "V " + scrub(dispatch(kind, as_list(c["args"])))
+        except Exception as e:
+            got = "E " + type_name(e) + ":" + scrub(e.message)
+        want = ""
+        if c.contains("error"):
+            want = "E " + as_str(c["error"])
+        else:
+            want = "V " + as_str(c["value"])
+        check(name + ".result", got, want)
+        printed: list[str] = []
+        for line in captured:
+            printed.append(scrub(line))
+        want_printed: list[str] = []
+        for x in as_list(c["printed"]):
+            want_printed.append(as_str(x))
+        check(name + ".printed", repr_list(printed), repr_list(want_printed))
+        hf = os.getenv("HF_ENDPOINT") ?? ""
+        check(name + ".hf_endpoint", hf, as_str(c["hf_endpoint"]))
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    start_dir = os.cwd()
+    build_fixtures(as_list(expected["fixtures"]))
+    models.set_printer(collect)
+    test_constants(expected)
+    test_cases(expected)
+    models.set_printer(null)
+    os.chdir(start_dir)
+    os.remove(ROOT)
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

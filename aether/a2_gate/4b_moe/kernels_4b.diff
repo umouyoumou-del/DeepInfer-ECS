@@ -1,0 +1,276 @@
+--- kernels.orig.py	2026-11-27 17:41:32.679625622 -0800
++++ kernels.py	2026-11-27 17:42:31.695621778 -0800
+@@ -19,8 +19,14 @@
+   scales as a 12-bit field at bit 16 + 12 j).  136 bytes per block, as in GGUF.
+ * Q8_0 ("Q8R"): the int8 weights in lane order (32 B per lane), the eight
+   block scales of a super-block as halves.  272 bytes per block, as in GGUF.
++* Q5_K ("Q5R"): the Q4R parts (``qs`` / decoded scales / ``d``,``dmin``) plus the
++  fifth bits, one 32-bit word per lane: bit ``8e + g`` is the high bit of the
++  lane's low weight ``4g + e`` and bit ``8e + 4 + g`` that of its high weight
++  ``4g + e``, so ``(w << (4 - g)) & 0x10101010`` / ``(w >> g) & 0x10101010`` drop
++  them onto bit 4 of each byte next to the nibbles.  180 bytes per block (176 in GGUF).
+ 
+-Activation format "A8" (``T`` tokens, ``K`` inputs, K % 256 == 0):
++Activation format "A8" (``T`` tokens, ``K`` inputs, K % 256 == 0; ``quant_a8`` handles a last block of
++256 / 512 / 768 values when K is not a multiple of 1024, e.g. Qwen3.5-4B's hidden size 2560):
+ 
+ * ``q``  int8  ``[T, K + K/4]``  element k at ``k + 32 * (k >> 7)`` (padding
+   keeps the shared-memory loads free of bank conflicts);
+@@ -108,7 +114,8 @@
+ 
+ // ------------------------------------------------------------------ A8 quant
+ // mode 0: v = x;  mode 1: v = rmsnorm(x) * w;  mode 2: v = silu(x) * x2
+-// grid = (K / 1024, n tokens), block = 256: a block quantizes 1024 values (4 super-blocks);
++// grid = (ceil(K / 1024), n tokens), block = 256: a block quantizes 1024 values (4 super-blocks; the last
++// block of a row with K % 1024 != 0 only K % 1024, a multiple of 256 -- the guards are warp-uniform);
+ // for mode 1 every block recomputes the sum of squares of the whole row (L2-resident).
+ extern "C" __global__ void __launch_bounds__(256) quant_a8(
+     const float* __restrict__ x, const float* __restrict__ x2, const float* __restrict__ w,
+@@ -135,6 +142,7 @@
+ #pragma unroll
+   for (int gi = 0; gi < 4; ++gi) {
+     const int gl = warp * 4 + gi;              // 32-block within this block's 1024 values
++    if (c * 1024 + gl * 32 >= K) break;        // past the row's end (warp-uniform)
+     const int i = c * 1024 + gl * 32 + lane;
+     float v = xrow[i];
+     if (mode == 1) v = v * scale * w[i];
+@@ -155,8 +163,9 @@
+   if (threadIdx.x < 32) {                       // 4 super-blocks x 8 lanes
+     const int bl = threadIdx.x >> 3, l = threadIdx.x & 7, j = l >> 1, h = l & 1;
+     const int b = c * 4 + bl;
+-    xr[(i64)t * nb * 8 + b * 8 + l] = make_float4(sd[8 * bl + 2 * j], sd[8 * bl + 2 * j + 1],
+-                                                  shs[16 * bl + 4 * j + h], shs[16 * bl + 4 * j + 2 + h]);
++    if (b < nb)
++      xr[(i64)t * nb * 8 + b * 8 + l] = make_float4(sd[8 * bl + 2 * j], sd[8 * bl + 2 * j + 1],
++                                                    shs[16 * bl + 4 * j + h], shs[16 * bl + 4 * j + 2 + h]);
+   }
+ }
+ 
+@@ -280,6 +289,43 @@
+   }
+ }
+ 
++// raw Q5_K [N][nb] x 176 B (d, dmin, scales[12], qh[32], qs[128]) -> the Q4R parts (qs, sm, dm) + hb [nb][N][8 x u32].
++// In the raw block the fifth bit of weight 64j + l (l < 32) is bit 2j of qh[l] and that of 64j + 32 + l bit 2j + 1;
++// lane L = 2j+h owns lo(k) = 64j + 16h + k and hi(k) = 64j + 32 + 16h + k, and its word keeps the bit of lo(4g+e) at
++// 8e + g and of hi(4g+e) at 8e + 4 + g (g, e < 4).
++extern "C" __global__ void repack_q5r(const u8* __restrict__ raw, int N, int nb, int row0, int nrows,
++    u8* __restrict__ qs, u32* __restrict__ sm, u32* __restrict__ dm, u32* __restrict__ hb) {
++  const i64 total = (i64)nrows * nb;
++  for (i64 i = blockIdx.x * (i64)blockDim.x + threadIdx.x; i < total; i += (i64)gridDim.x * blockDim.x) {
++    const int lr = (int)(i / nb), b = (int)(i - (i64)lr * nb), row = row0 + lr;
++    const u8* src = raw + i * 176;
++    const i64 dst = (i64)b * N + row;
++    const uint4* q = reinterpret_cast<const uint4*>(src + 48);
++    uint4* o = reinterpret_cast<uint4*>(qs + dst * 128);
++#pragma unroll
++    for (int k = 0; k < 8; ++k) o[k] = q[k];
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++      int s0, m0, s1, m1;
++      q4k_scale_min(src + 4, 2 * j, s0, m0);
++      q4k_scale_min(src + 4, 2 * j + 1, s1, m1);
++      sm[dst * 4 + j] = (u32)s0 | ((u32)s1 << 8) | ((u32)m0 << 16) | ((u32)m1 << 24);
++    }
++    dm[dst] = *reinterpret_cast<const u32*>(src);
++    const u8* qh = src + 16;
++    for (int L = 0; L < 8; ++L) {
++      const int j = L >> 1, h = L & 1;
++      u32 w = 0;
++      for (int k = 0; k < 16; ++k) {
++        const u32 byte = qh[16 * h + k];
++        w |= ((byte >> (2 * j)) & 1u) << (8 * (k & 3) + (k >> 2));
++        w |= ((byte >> (2 * j + 1)) & 1u) << (8 * (k & 3) + 4 + (k >> 2));
++      }
++      hb[dst * 8 + L] = w;
++    }
++  }
++}
++
+ // ------------------------------------------------------------------ GEMV
+ // Warp = 4 slots x 8 lanes.  Slot s handles rows r0+s, r0+s+4, ... (RPL rows per
+ // lane); lane L = 2j+h handles 32 weights of every super-block of its rows.
+@@ -437,6 +483,44 @@
+         }
+         pq += sq; ph += N;
+       }
++    } else if (qt == 13) {   // Q5_K: the Q4R loop with the fifth bits merged in (nibbles shifted down, so no 1/16)
++      const u8* pq = reinterpret_cast<const u8*>(seg[0]) + (i64)r0 * 128 + 16 * L;
++      const u8* ps = reinterpret_cast<const u8*>(seg[1]) + (i64)r0 * 16 + 4 * j;
++      const u8* pd = reinterpret_cast<const u8*>(seg[2]) + (i64)r0 * 4;
++      const u8* phb = reinterpret_cast<const u8*>(seg[3]) + (i64)r0 * 32 + 4 * L;
++      const i64 sq = (i64)N * 128, ss = (i64)N * 16, sdm = (i64)N * 4, shb = (i64)N * 32;
++      const u32 B4 = 0x10101010u;
++#pragma unroll 2
++      for (int b = 0; b < nb; ++b) {
++        int4 xa[T], xb[T];
++        float4 rc[T];
++#pragma unroll
++        for (int t = 0; t < T; ++t) {
++          xa[t] = *reinterpret_cast<const int4*>(sxq + t * KP + 320 * b + plo);
++          xb[t] = *reinterpret_cast<const int4*>(sxq + t * KP + 320 * b + phi);
++          rc[t] = sxr[(t * nb + b) * 8 + L];
++        }
++#pragma unroll
++        for (int i = 0; i < RPL; ++i) {
++          const uint4 q = __ldg(reinterpret_cast<const uint4*>(pq + 512 * i));
++          const u32 w = __ldg(reinterpret_cast<const u32*>(ps + 64 * i));
++          const float2 dm = __half22float2(__ldg(reinterpret_cast<const half2*>(pd + 16 * i)));
++          const u32 hw = __ldg(reinterpret_cast<const u32*>(phb + 128 * i));
++          const float d0 = dm.x * ubyte_f(w, 0), d1 = dm.x * ubyte_f(w, 1);
++          const float m0 = dm.y * ubyte_f(w, 2), m1 = dm.y * ubyte_f(w, 3);
++          const int l0 = (q.x & M) | ((hw << 4) & B4), l1 = (q.y & M) | ((hw << 3) & B4);
++          const int l2 = (q.z & M) | ((hw << 2) & B4), l3 = (q.w & M) | ((hw << 1) & B4);
++          const int h0 = ((q.x >> 4) & M) | (hw & B4), h1 = ((q.y >> 4) & M) | ((hw >> 1) & B4);
++          const int h2 = ((q.z >> 4) & M) | ((hw >> 2) & B4), h3 = ((q.w >> 4) & M) | ((hw >> 3) & B4);
++#pragma unroll
++          for (int t = 0; t < T; ++t) {
++            int dl = dp4a(l0, xa[t].x, 0); dl = dp4a(l1, xa[t].y, dl); dl = dp4a(l2, xa[t].z, dl); dl = dp4a(l3, xa[t].w, dl);
++            int dh = dp4a(h0, xb[t].x, 0); dh = dp4a(h1, xb[t].y, dh); dh = dp4a(h2, xb[t].z, dh); dh = dp4a(h3, xb[t].w, dh);
++            acc[i][t] += d0 * rc[t].x * i2f(dl) + d1 * rc[t].y * i2f(dh) - m0 * rc[t].z - m1 * rc[t].w;
++          }
++        }
++        pq += sq; ps += ss; pd += sdm; phb += shb;
++      }
+     } else {   // Q8_0
+       const u8* pq = reinterpret_cast<const u8*>(seg[0]) + (i64)r0 * 256 + 32 * L;
+       const u8* pd = reinterpret_cast<const u8*>(seg[1]) + (i64)r0 * 16 + 4 * j;
+@@ -602,6 +686,26 @@
+   for (int e = 0; e < 8; ++e) v[e] = s * (float)(i8)(((e < 4 ? q.x : q.y) >> (8 * (e & 3))) & 0xff);
+   store8<OUT>(dst, v);
+ }
++template <typename OUT>
++__device__ __forceinline__ void deq_q5r_body(const u8* __restrict__ qs, const u32* __restrict__ sm,
++    const u32* __restrict__ dm, const u32* __restrict__ hb, int N, int nb, int row0, int nrows, OUT* __restrict__ out) {
++  DEQ_ROW()
++  const int j = l >> 3, hi = (l >> 2) & 1, o = (l & 3) * 8;    // weights 64j + 32hi + o .. +7
++  const uint2 q = *reinterpret_cast<const uint2*>(qs + sb * 128 + 32 * j + o);
++  const u32 w = sm[sb * 4 + j];
++  const float2 d = __half22float2(*reinterpret_cast<const half2*>(dm + sb));
++  const float sc = d.x * (float)((w >> (8 * hi)) & 0xff), mn = d.y * (float)((w >> (16 + 8 * hi)) & 0xff);
++  float v[8];
++#pragma unroll
++  for (int e = 0; e < 8; ++e) {
++    const u32 byte = ((e < 4 ? q.x : q.y) >> (8 * (e & 3))) & 0xff;
++    const int idx = o + e, k = idx & 15;                         // lane 2j + (idx >> 4), its weight k
++    const u32 word = hb[sb * 8 + 2 * j + (idx >> 4)];
++    const int bit = (int)((word >> (8 * (k & 3) + 4 * hi + (k >> 2))) & 1u);
++    v[e] = sc * (float)((hi ? (int)(byte >> 4) : (int)(byte & 15)) + 16 * bit) - mn;
++  }
++  store8<OUT>(dst, v);
++}
+ #define DEQ_ARGS int N, int nb, int row0, int nrows
+ #define DEQ_PASS N, nb, row0, nrows
+ extern "C" __global__ void __launch_bounds__(256) deq_q4r_f16(const u8* qs, const u32* sm, const u32* dm, DEQ_ARGS, half* out) { deq_q4r_body<half>(qs, sm, dm, DEQ_PASS, out); }
+@@ -612,6 +716,8 @@
+ extern "C" __global__ void __launch_bounds__(256) deq_i4r_f32(const u32* qs, const uint2* hs, DEQ_ARGS, float* out) { deq_i4r_body<float>(qs, hs, DEQ_PASS, out); }
+ extern "C" __global__ void __launch_bounds__(256) deq_q8r_f16(const u8* qs, const half* dd, DEQ_ARGS, half* out) { deq_q8r_body<half>(qs, dd, DEQ_PASS, out); }
+ extern "C" __global__ void __launch_bounds__(256) deq_q8r_f32(const u8* qs, const half* dd, DEQ_ARGS, float* out) { deq_q8r_body<float>(qs, dd, DEQ_PASS, out); }
++extern "C" __global__ void __launch_bounds__(256) deq_q5r_f16(const u8* qs, const u32* sm, const u32* dm, const u32* hb, DEQ_ARGS, half* out) { deq_q5r_body<half>(qs, sm, dm, hb, DEQ_PASS, out); }
++extern "C" __global__ void __launch_bounds__(256) deq_q5r_f32(const u8* qs, const u32* sm, const u32* dm, const u32* hb, DEQ_ARGS, float* out) { deq_q5r_body<float>(qs, sm, dm, hb, DEQ_PASS, out); }
+ 
+ // raw Q4_K rows gathered by token id -> fp32 (embedding lookup); grid = n tokens, block = 256
+ extern "C" __global__ void embed_q4k(const u8* __restrict__ w, const i64* __restrict__ ids, int K,
+@@ -632,14 +738,40 @@
+     o[32 + l] = dm.x * sc1 * (float)(q >> 4) - dm.y * m1;
+   }
+ }
++// raw Q6_K rows gathered by token id -> fp32 (tied embeddings, e.g. Qwen3.5-4B); grid = n tokens, block = 256.
++// Same arithmetic as ggml's dequantize_row_q6_K: y = d * scale * (q - 32).
++extern "C" __global__ void embed_q6k(const u8* __restrict__ w, const i64* __restrict__ ids, int K,
++    float* __restrict__ out) {
++  const int t = blockIdx.x;
++  const i64 row = ids[t];
++  const int nb = K / 256;
++  for (int u = threadIdx.x; u < nb * 64; u += blockDim.x) {
++    const int b = u >> 6, r = u & 63, n = r >> 5, l = r & 31, is = l >> 4;     // half n of the super-block
++    const u8* blk = w + (row * nb + b) * 210;
++    const u8* ql = blk + 64 * n;
++    const u8* qh = blk + 128 + 32 * n;
++    const i8* sc = reinterpret_cast<const i8*>(blk + 192 + 8 * n);
++    const float d = __half2float(*reinterpret_cast<const half*>(blk + 208));
++    const int q1 = (int)((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
++    const int q2 = (int)((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
++    const int q3 = (int)((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
++    const int q4 = (int)((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
++    float* o = out + (i64)t * K + 256 * b + 128 * n;
++    o[l] = d * (float)sc[is] * (float)q1;
++    o[l + 32] = d * (float)sc[is + 2] * (float)q2;
++    o[l + 64] = d * (float)sc[is + 4] * (float)q3;
++    o[l + 96] = d * (float)sc[is + 6] * (float)q4;
++  }
++}
+ """
+ 
+ GGML_Q8_0 = 8
+ GGML_Q4_K = 12
++GGML_Q5_K = 13
+ GGML_Q6_K = 14
+ GGML_IQ4_XS = 23
+-QTYPES = {GGML_Q8_0: "Q8_0", GGML_Q4_K: "Q4_K", GGML_Q6_K: "Q6_K", GGML_IQ4_XS: "IQ4_XS"}
+-RAW_BLOCK_BYTES = {GGML_Q8_0: 272, GGML_Q4_K: 144, GGML_Q6_K: 210, GGML_IQ4_XS: 136}   # per 256 weights
++QTYPES = {GGML_Q8_0: "Q8_0", GGML_Q4_K: "Q4_K", GGML_Q5_K: "Q5_K", GGML_Q6_K: "Q6_K", GGML_IQ4_XS: "IQ4_XS"}
++RAW_BLOCK_BYTES = {GGML_Q8_0: 272, GGML_Q4_K: 144, GGML_Q5_K: 176, GGML_Q6_K: 210, GGML_IQ4_XS: 136}   # per 256 weights
+ SEG_FIELDS = 10
+ MAX_SEG = 4
+ 
+@@ -720,7 +852,7 @@
+ 
+ # ---------------------------------------------------------------- weights
+ class QTensor:
+-    """One GGUF matrix on the GPU in the GEMV layout (Q4R / Q6R / I4R / Q8R).
++    """One GGUF matrix on the GPU in the GEMV layout (Q4R / Q5R / Q6R / I4R / Q8R).
+ 
+     ``rows`` x ``cols`` in torch's ``[out, in]`` order (``cols`` = GGUF ne0).
+     """
+@@ -748,6 +880,9 @@
+         nsb = rows * (cols // 256)
+         if qtype == GGML_Q4_K:
+             return [("qs", nsb * 128, torch.uint8), ("sm", nsb * 4, torch.int32), ("dm", nsb, torch.int32)]
++        if qtype == GGML_Q5_K:
++            return [("qs", nsb * 128, torch.uint8), ("sm", nsb * 4, torch.int32), ("dm", nsb, torch.int32),
++                    ("hb", nsb * 8, torch.int32)]
+         if qtype == GGML_Q6_K:
+             return [("ql", nsb * 128, torch.uint8), ("qh", nsb * 64, torch.uint8), ("sc", nsb * 16, torch.int8),
+                     ("d", nsb, torch.float16)]
+@@ -785,6 +920,8 @@
+         p = self.parts
+         if self.qtype == GGML_Q4_K:
+             launch("repack_q4r", grid, 256, dims + (ptr(p["qs"]), ptr(p["sm"]), ptr(p["dm"])))
++        elif self.qtype == GGML_Q5_K:
++            launch("repack_q5r", grid, 256, dims + (ptr(p["qs"]), ptr(p["sm"]), ptr(p["dm"]), ptr(p["hb"])))
+         elif self.qtype == GGML_Q6_K:
+             launch("repack_q6r", grid, 256, dims + (ptr(p["ql"]), ptr(p["qh"]), ptr(p["sc"]), ptr(p["d"])))
+         elif self.qtype == GGML_IQ4_XS:
+@@ -807,6 +944,8 @@
+         p = self.parts
+         if self.qtype == GGML_Q4_K:
+             a, b, c, d = p["qs"].data_ptr(), p["sm"].data_ptr(), p["dm"].data_ptr(), 0
++        elif self.qtype == GGML_Q5_K:
++            a, b, c, d = p["qs"].data_ptr(), p["sm"].data_ptr(), p["dm"].data_ptr(), p["hb"].data_ptr()
+         elif self.qtype == GGML_Q6_K:
+             a, b, c, d = p["ql"].data_ptr(), p["qh"].data_ptr(), p["sc"].data_ptr(), p["d"].data_ptr()
+         elif self.qtype == GGML_IQ4_XS:
+@@ -828,6 +967,8 @@
+         p = self.parts
+         if self.qtype == GGML_Q4_K:
+             launch(f"deq_q4r_{suffix}", grid, 256, (ptr(p["qs"]), ptr(p["sm"]), ptr(p["dm"])) + dims)
++        elif self.qtype == GGML_Q5_K:
++            launch(f"deq_q5r_{suffix}", grid, 256, (ptr(p["qs"]), ptr(p["sm"]), ptr(p["dm"]), ptr(p["hb"])) + dims)
+         elif self.qtype == GGML_Q6_K:
+             launch(f"deq_q6r_{suffix}", grid, 256, (ptr(p["ql"]), ptr(p["qh"]), ptr(p["sc"]), ptr(p["d"])) + dims)
+         elif self.qtype == GGML_IQ4_XS:
+@@ -880,10 +1021,10 @@
+     """Quantize rows of ``x`` (fp32 ``[n, K]``) into ``act``; optional RMSNorm or SwiGLU."""
+     n = x.shape[0] if n is None else n
+     K = x.shape[-1]
+-    if K % 1024:
+-        raise ValueError("quant_a8 needs K % 1024 == 0")
++    if K % 256:
++        raise ValueError("quant_a8 needs K % 256 == 0")
+     mode = 1 if norm_w is not None else (2 if x2 is not None else 0)
+-    launch("quant_a8", (K // 1024, n), 256, (ptr(x), ptr(x2), ptr(norm_w), np.float32(eps), np.int32(K),
++    launch("quant_a8", ((K + 1023) // 1024, n), 256, (ptr(x), ptr(x2), ptr(norm_w), np.float32(eps), np.int32(K),
+                                              np.int32(mode), np.int64(x.stride(0)), ptr(act.q), ptr(act.r)))
+ 
+ 

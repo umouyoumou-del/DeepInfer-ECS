@@ -1,0 +1,33 @@
+import os
+import sys
+
+def show(tag: str, e: Exception):
+    print(tag, "| type_name=", type_name(e), "| message=", e.message)
+
+def run_all():
+    # 1. KeyError 的 message 语义（Python 是 repr(args[0])）
+    try:
+        raise KeyError("GGUF tensor 'nope' was not found in X:\\a\\b\\ok.gguf")
+    except Exception as e:
+        show("keyerr", e)
+
+    # 2. RuntimeError 的 message
+    try:
+        raise RuntimeError("plain message here")
+    except Exception as e:
+        show("runtime", e)
+
+    # 3. FileNotFoundError 存在吗？
+    try:
+        raise FileNotFoundError("X:\\no\\such.gguf")
+    except Exception as e:
+        show("filenotfound", e)
+
+    # 4. 路径分隔符实测
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    print("HERE       =", here)
+    print("JOIN       =", os.join(here, "_fixtures_gguf_index"))
+    print("JOIN2      =", os.join(os.join(here, "_fixtures_gguf_index"), "ok.gguf"))
+    print("argv0      =", sys.argv[0])
+
+run_all()

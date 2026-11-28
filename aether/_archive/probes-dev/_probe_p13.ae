@@ -1,0 +1,25 @@
+import json
+
+class S:
+    a: str
+    b: int
+    c: bool
+    def __init__(self, a: str, b: int = 0, c: bool = false):
+        self.a = a
+        self.b = b
+        self.c = c
+    def show(self) -> str:
+        return self.a + "/" + str(self.b) + "/" + str(self.c)
+
+def run_p13():
+    s1 = S("x")
+    print("s1: " + s1.show())
+    # 具名实参
+    s2 = S("y", b=5)
+    print("s2: " + s2.show())
+    s3 = S(a="z", c=true)
+    print("s3: " + s3.show())
+    s4 = S("w", 7, true)
+    print("s4: " + s4.show())
+
+run_p13()

@@ -1,0 +1,18 @@
+import json
+
+class Dt:
+    name: str
+    def __init__(self, name: str):
+        self.name = name
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+def run_p7():
+    a = Dt("float16")
+    b = Dt("bfloat16")
+    print("a: " + str(a) + " b: " + str(b))
+    m: dict[str, any] = {}
+    m["d"] = a
+    print("json: " + json.dumps(m, 0))
+
+run_p7()

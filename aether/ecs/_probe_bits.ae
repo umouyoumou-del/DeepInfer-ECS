@@ -1,0 +1,34 @@
+import ecs_core
+import json
+import os
+import sys
+
+c = ecs_core.ECSCore()
+c.touch(u64(1), 0, 0, u64(100), u64(10), 5.0)
+got = c.lookup(u64(1))
+if got == null:
+    print("null")
+else:
+    tier, device, nbytes, heat, last_tick = got
+    print(tier, device, nbytes, heat, last_tick)
+
+miss = c.lookup(u64(2))
+print("miss_null", miss == null)
+
+code, chunks = c.plan_chunks_code([1, 2, 3], [4, 4, 4], 2, 8)
+print("code", code)
+print("chunks", str(chunks))
+start, length = chunks[0]
+print("first", start, length)
+
+# any 与 null 的比较
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+raw = json.loads_dict(os.read_file(os.join(HERE, "expected_ecs_core.json")))
+sc = raw["scenarios"] as dict[str, any]
+block = sc["victim_empty"] as dict[str, any]
+v = block["victim"]
+print("v is null:", v == null)
+b2 = sc["victim_filters"] as dict[str, any]
+print("device1:", str(b2["device1"] as int))
+print("no_match null:", (b2["no_match"] == null))

@@ -1,0 +1,314 @@
+# specdecode/draft_policy.ae 的验收脚本（《300tps-融合方案》§4.5 控制面）。
+#
+# 期望值来自 oracle_draft_policy.py —— 那是方案 §4.5 的**可执行规格**（本模块在仓库
+# 里没有 Python 原版，方案 §9 把这块划给 Aether）。oracle 内建了一条硬断言：用
+# T_step(k)=4.5·(1+0.06k)+0.07k 重建 §4.5.2 的三列共 18 格，必须与文档原表逐格相同，
+# 否则连基准都生不出来。因此本脚本比对的不只是"实现 == oracle"，而是
+# "实现 == 方案原文的数值主张 == oracle"。
+#
+# 比对口径：浮点一律 str()（已实测 Aether 与 Python 的 float→str 逐位相同），
+# 整数直接用 str()，布尔用 "true"/"false"，列表压成 "a,b,c"。
+
+import json
+import os
+import sys
+import draft_policy
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_draft_policy.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print("FAIL " + tag)
+        print("     got = " + got)
+        print("     want= " + want)
+
+
+# ---------------------------------------------------------------- any 拆箱
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_int(value: any) -> int:
+    return value as int
+
+
+def as_bool(value: any) -> bool:
+    return value as bool
+
+
+def enc_ints(values: list[int]) -> str:
+    parts: list[str] = []
+    for v in values:
+        parts.append(str(v))
+    return ",".join(parts)
+
+
+def enc_ints_expected(raw: any) -> str:
+    parts: list[str] = []
+    for item in as_list(raw):
+        parts.append(str(as_int(item)))
+    return ",".join(parts)
+
+
+def tf(value: bool) -> str:
+    if value:
+        return "true"
+    return "false"
+
+
+# ---------------------------------------------------------------- 1. 常量
+def test_constants(expected: dict[str, any]):
+    c = as_map(expected["constants"])
+    check("const.base_step_ms", str(draft_policy.BASE_STEP_MS), as_str(c["base_step_ms"]))
+    check("const.verify_growth", str(draft_policy.VERIFY_GROWTH), as_str(c["verify_growth"]))
+    check("const.draft_step_ms", str(draft_policy.DRAFT_STEP_MS), as_str(c["draft_step_ms"]))
+    check("const.hysteresis", str(draft_policy.HYSTERESIS), as_str(c["hysteresis"]))
+    check("const.min_alpha", str(draft_policy.MIN_ALPHA), as_str(c["min_alpha"]))
+    check("const.cooldown_trigger", str(draft_policy.COOLDOWN_TRIGGER), str(as_int(c["cooldown_trigger"])))
+    check("const.cooldown_steps", str(draft_policy.COOLDOWN_STEPS), str(as_int(c["cooldown_steps"])))
+    check("const.alpha_window", str(draft_policy.ALPHA_WINDOW), as_str(c["alpha_window"]))
+    check("const.tbase_window", str(draft_policy.TBASE_WINDOW), as_str(c["tbase_window"]))
+
+
+# ---------------------------------------------------------------- 2. 枚举
+def test_enums(expected: dict[str, any]):
+    names = as_list(expected["domain_names"])
+    check("enum.domain_len", str(len(names)), "3")
+    check("enum.domain_0", draft_policy.domain_name(int(draft_policy.Domain.MATH)), as_str(names[0]))
+    check("enum.domain_1", draft_policy.domain_name(int(draft_policy.Domain.GENERAL)), as_str(names[1]))
+    check("enum.domain_2", draft_policy.domain_name(int(draft_policy.Domain.CODE)), as_str(names[2]))
+    # 枚举自身 == 与 int() 语义
+    check("enum.eq_math", tf(draft_policy.Domain.MATH == draft_policy.Domain.MATH), "true")
+    check("enum.ne_math", tf(draft_policy.Domain.MATH == draft_policy.Domain.CODE), "false")
+    check("enum.intval_code", str(int(draft_policy.Domain.CODE)), "2")
+
+    tier_names = as_list(expected["tier_names"])
+    check("enum.tier_len", str(len(tier_names)), "4")
+    check("enum.tier_0", draft_policy.tier_name(int(draft_policy.Tier.FALLBACK)), as_str(tier_names[0]))
+    check("enum.tier_1", draft_policy.tier_name(int(draft_policy.Tier.NGRAM)), as_str(tier_names[1]))
+    check("enum.tier_2", draft_policy.tier_name(int(draft_policy.Tier.DRAFT_1B)), as_str(tier_names[2]))
+    check("enum.tier_3", draft_policy.tier_name(int(draft_policy.Tier.DRAFT_4B)), as_str(tier_names[3]))
+
+    caps = as_map(expected["domain_cap"])
+    check("enum.cap_math", str(draft_policy.domain_cap(int(draft_policy.Domain.MATH))), str(as_int(caps["MATH"])))
+    check("enum.cap_general", str(draft_policy.domain_cap(int(draft_policy.Domain.GENERAL))), str(as_int(caps["GENERAL"])))
+    check("enum.cap_code", str(draft_policy.domain_cap(int(draft_policy.Domain.CODE))), str(as_int(caps["CODE"])))
+
+
+# ---------------------------------------------------------------- 3. p_step
+def test_p_step(expected: dict[str, any]):
+    rows = as_map(expected["p_step_ms"])
+    k: int = 0
+    while k <= 6:
+        check("pstep." + str(k), str(draft_policy.p_step_ms(k)), as_str(rows[str(k)]))
+        k = k + 1
+
+
+# ---------------------------------------------------------------- 4. tau / tps
+def test_tau_tps(expected: dict[str, any]):
+    table = as_map(expected["tau_tps"])
+    alphas: list[float] = [0.50, 0.70, 0.85]
+    for a in alphas:
+        rows = as_map(table[str(a)])
+        k: int = 0
+        while k <= 6:
+            cell = as_map(rows[str(k)])
+            tag = "tau_tps." + str(a) + "." + str(k)
+            check(tag + ".tau", str(draft_policy.tau_of(a, k)), as_str(cell["tau"]))
+            check(tag + ".tps", str(draft_policy.tps(a, k)), as_str(cell["tps"]))
+            k = k + 1
+
+
+# ---------------------------------------------------------------- 5. §4.5.2 表
+def test_doc_table(expected: dict[str, any]):
+    """方案 §4.5.2 原表的落地复现：18 格整数 TPS。"""
+    table = as_map(expected["doc_table"])
+    alphas: list[float] = [0.50, 0.70, 0.85]
+    for a in alphas:
+        want = enc_ints_expected(table[str(a)])
+        got_parts: list[str] = []
+        k: int = 1
+        while k <= 6:
+            got_parts.append(str(int(round(draft_policy.tps(a, k)))))
+            k = k + 1
+        check("doc_table." + str(a), ",".join(got_parts), want)
+
+
+# ---------------------------------------------------------------- 6. k* 一览
+def test_kstar(expected: dict[str, any]):
+    table = as_map(expected["kstar"])
+    alphas: list[float] = [0.50, 0.60, 0.70, 0.80, 0.85]
+    for a in alphas:
+        row = as_map(table[str(a)])
+        check("kstar." + str(a) + ".math",
+              str(draft_policy.best_k(a, draft_policy.domain_cap(int(draft_policy.Domain.MATH)))),
+              str(as_int(row["math"])))
+        check("kstar." + str(a) + ".general",
+              str(draft_policy.best_k(a, draft_policy.domain_cap(int(draft_policy.Domain.GENERAL)))),
+              str(as_int(row["general"])))
+        check("kstar." + str(a) + ".code",
+              str(draft_policy.best_k(a, draft_policy.domain_cap(int(draft_policy.Domain.CODE)))),
+              str(as_int(row["code"])))
+    # cap<1 的边界
+    check("kstar.cap0", str(draft_policy.best_k(0.7, 0)), "0")
+    check("kstar.capneg", str(draft_policy.best_k(0.7, -3)), "0")
+
+
+# ---------------------------------------------------------------- 7. select_tier
+def test_select_tier(expected: dict[str, any]):
+    cases = as_list(expected["tier_cases"])
+    for item in cases:
+        m = as_map(item)
+        dom_name = as_str(m["domain"])
+        alpha = float(as_str(m["alpha"]))
+        cap_hit = as_bool(m["cap_hit"])
+        dom = 0
+        if dom_name == "GENERAL":
+            dom = 1
+        elif dom_name == "CODE":
+            dom = 2
+        got = draft_policy.tier_name(draft_policy.select_tier(dom, alpha, cap_hit))
+        tag = "tier." + dom_name + "." + as_str(m["alpha"]) + "." + tf(cap_hit)
+        check(tag, got, as_str(m["tier"]))
+
+
+# ---------------------------------------------------------------- 8. batch_k
+def test_batch_k(expected: dict[str, any]):
+    b = as_map(expected["batch_k"])
+    check("batch.empty", str(draft_policy.batch_k([])), str(as_int(b["empty"])))
+    check("batch.single", str(draft_policy.batch_k([5])), str(as_int(b["single"])))
+    check("batch.mixed", str(draft_policy.batch_k([6, 3, 8])), str(as_int(b["mixed"])))
+    check("batch.all_zero", str(draft_policy.batch_k([0, 0])), str(as_int(b["all_zero"])))
+
+
+# ---------------------------------------------------------------- 9. 门控轨迹
+def test_policy_trace(expected: dict[str, any]):
+    pt = as_map(expected["policy_trace"])
+    pol = draft_policy.DraftPolicy()
+    tier = int(draft_policy.Tier.DRAFT_1B)
+    dom = int(draft_policy.Domain.GENERAL)
+    pos = 0
+
+    steps = as_list(pt["steps"])
+    # 前 10 步：A 段 5 步（3/4）+ B 段 5 步（0/4），逐步 record+快照+advance
+    idx: int = 0
+    while idx < 10:
+        if idx < 5:
+            pol.record(tier, dom, pos, 3, 4, 5.58)
+        else:
+            pol.record(tier, dom, pos, 0, 4, 5.58)
+        s = as_map(steps[idx])
+        tag = "trace." + str(idx)
+        check(tag + ".alpha", str(pol.alpha_of(tier, dom, pos)), as_str(s["alpha"]))
+        check(tag + ".k", str(pol.k_for(tier, dom, pos)), str(as_int(s["k"])))
+        check(tag + ".cd", tf(pol.in_cooldown(tier, dom, pos)), tf(as_bool(s["cd"])))
+        check(tag + ".tick", str(pol.tick), str(as_int(s["tick"])))
+        pol.advance(1)
+        idx = idx + 1
+
+    # 第 11 步快照：tick=40 仍冷却中
+    s10 = as_map(steps[10])
+    pol.advance(as_int(s10["tick"]) - pol.tick)
+    check("trace.40.tick", str(pol.tick), str(as_int(s10["tick"])))
+    check("trace.40.cd", tf(pol.in_cooldown(tier, dom, pos)), tf(as_bool(s10["cd"])))
+    check("trace.40.k", str(pol.k_for(tier, dom, pos)), str(as_int(s10["k"])))
+
+    # 第 12 步快照：tick=41 冷却解除
+    s11 = as_map(steps[11])
+    pol.advance(as_int(s11["tick"]) - pol.tick)
+    check("trace.41.tick", str(pol.tick), str(as_int(s11["tick"])))
+    check("trace.41.cd", tf(pol.in_cooldown(tier, dom, pos)), tf(as_bool(s11["cd"])))
+    check("trace.41.k", str(pol.k_for(tier, dom, pos)), str(as_int(s11["k"])))
+
+    # t_base EWMA 终值
+    check("trace.t_base", str(pol.t_base), as_str(pt["t_base"]))
+
+
+# ---------------------------------------------------------------- 10. n-gram
+def test_ngram(expected: dict[str, any]):
+    ng = as_map(expected["ngram"])
+
+    idx = draft_policy.NgramIndex(3)
+    idx.add([1, 2, 3, 4, 1, 2, 3, 5])
+    check("ngram.basic_2_3",
+          enc_ints(idx.propose([1, 2, 3], 3)),
+          enc_ints_expected(ng["basic_history_2_3"]))
+    check("ngram.basic_4",
+          enc_ints(idx.propose([4], 2)),
+          enc_ints_expected(ng["basic_history_4"]))
+    check("ngram.nohit",
+          enc_ints(idx.propose([9, 9], 2)),
+          enc_ints_expected(ng["basic_nohit"]))
+
+    idx2 = draft_policy.NgramIndex(2)
+    idx2.add([10, 11, 12])
+    idx2.add([10, 11, 12])
+    idx2.add([10, 11, 13])
+    check("ngram.freq",
+          enc_ints(idx2.propose([10, 11], 1)),
+          enc_ints_expected(ng["freq_10_11"]))
+
+    idx3 = draft_policy.NgramIndex(2)
+    idx3.add([20, 30])
+    idx3.add([20, 25])
+    check("ngram.tie_small",
+          enc_ints(idx3.propose([20], 1)),
+          enc_ints_expected(ng["tie_small_id"]))
+
+    # 最长后缀优先：history=[1,2] 同时命中 bigram(1,2)->5 与 unigram(2)->{5,3}。
+    # 取最长后缀应得 5；若退化为只看末位 unigram，同频取小 id 会得 3。
+    idx5 = draft_policy.NgramIndex(2)
+    idx5.add([1, 2, 5])
+    idx5.add([4, 2, 3])
+    check("ngram.longest_suffix",
+          enc_ints(idx5.propose([1, 2], 1)),
+          enc_ints_expected(ng["longest_suffix"]))
+
+    idx4 = draft_policy.NgramIndex(1)
+    idx4.add([1, 2])
+    idx4.add([2, 3])
+    idx4.add([3, 4])
+    check("ngram.chain_k2",
+          enc_ints(idx4.propose([1], 2)),
+          enc_ints_expected(ng["chain_k2"]))
+
+
+# ---------------------------------------------------------------- 入口
+def run_all():
+    text = os.read_file(EXPECTED_PATH)
+    expected = as_map(json.loads_dict(text))
+
+    test_constants(expected)
+    test_enums(expected)
+    test_p_step(expected)
+    test_tau_tps(expected)
+    test_doc_table(expected)
+    test_kstar(expected)
+    test_select_tier(expected)
+    test_batch_k(expected)
+    test_policy_trace(expected)
+    test_ngram(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

@@ -1,0 +1,7 @@
+n = 4882
+print("hex()", hex(n))
+print("fstr", f"{n:08x}")
+print("fstr upper", f"{n:08X}")
+m = 2147483648
+print("big", f"{m:08x}", hex(m))
+print("pad test", f"{5:08x}")

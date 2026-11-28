@@ -1,0 +1,55 @@
+# 异常相关探针：environ 的错误包装要从 Python 的 `raise type(e)(...)` 改成
+# 「就地改写 message 再重抛」，先确认 message 可写、str(e) 会跟着变。
+
+import os
+
+
+class Wrapper:
+    _name: str = ""
+
+    def __init__(self, name: str):
+        self._name = name
+
+    def parse_int(self, raw: str?) -> int:
+        try:
+            return int(raw if raw != null else "0")
+        except Exception as e:
+            # Python: raise type(e)(f"{self.name}: {e}") from e
+            print(f"  捕获到 {type_name(e)}，message=[{e.message}]，str(e)=[{e}]")
+            e.message = f"{self._name}: {e.message}"
+            raise e
+
+
+def main():
+    w = Wrapper("DEEPINFER_NCCL_NUM_SMS")
+    try:
+        w.parse_int("abc")
+    except ValueError as e:
+        print(f"外层捕获 ValueError，message=[{e.message}]，str(e)=[{e}]")
+    except Exception as e:
+        print(f"外层捕获 {type_name(e)} —— 类型丢了")
+
+    # str() 对 float 默认值的形态（_int/_float 里会 str(default) 再解析回来）
+    print(f"str(1800.0)=[{str(1800.0)}] str(1.2)=[{str(1.2)}] str(0.0)=[{str(0.0)}]")
+    print(f"float('1800.0')={float("1800.0")} float('1.2')={float("1.2")}")
+    print(f"float('nan')={float("nan")} float('inf')={float("inf")}")
+
+    # 嵌套函数能否捕获外层变量并修改（用于真值/短路的跨条目引用）
+    counter = 0
+
+    def bump() -> int:
+        counter += 1
+        return counter
+
+    bump()
+    bump()
+    print(f"闭包计数 counter={counter}")
+
+    # 全局可变状态：模块级 dict 在函数里可改
+    print(f"模块级 _seen 可写 = {_seen}")
+    _seen["x"] = 1
+    print(f"模块级 _seen 可写 = {_seen}")
+
+
+_seen: dict[str, int] = {}
+main()

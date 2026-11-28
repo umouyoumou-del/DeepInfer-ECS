@@ -1,0 +1,35 @@
+import json
+
+def run_p15():
+    print("int(-3.9): " + str(int(-3.9)))
+    print("int(3.9): " + str(int(3.9)))
+    print("int(-0.5): " + str(int(-0.5)))
+    t = (4096, -1)
+    tb = t as? (int, int)
+    if tb != null:
+        print("tuple cast ok: " + str(tb.0) + "," + str(tb.1))
+    else:
+        print("tuple cast FAILED")
+    # json.dumps 空 list / 空 dict
+    la: list[any] = []
+    da: dict[str, any] = {}
+    print("empty: " + json.dumps(la, 0) + " " + json.dumps(da, 0))
+    # int("-7")
+    print("int(-7 str): " + str(int("-7")))
+    # lower on mixed
+    print("lower: " + "Bfloat16".lower())
+    # list[str] join
+    xs: list[str] = []
+    print("join empty: [" + ",".join(xs) + "]")
+    # json.dumps with sort flag on dict of mixed
+    m: dict[str, any] = {}
+    m["b"] = true
+    m["a"] = null
+    print("canon: " + json.dumps(m, 0, true))
+    # 2.0 的 str
+    print("str 2.0: " + str(2.0))
+    print("str 1e-06: " + str(1e-06))
+    print("str 10000.0: " + str(10000.0))
+    print("str 0.0: " + str(0.0))
+
+run_p15()

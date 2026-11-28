@@ -1,0 +1,198 @@
+# engine/metrics.py 的对齐验收脚本。
+#
+# 期望值来自 ../../deepinfer/engine/metrics.py（Python 原版，经 oracle_metrics.py
+# 以 exec 方式加载并导出到 expected_metrics.json）。本脚本把同一串操作在
+# Aether 的 metrics.ae 上重放，逐字符串比对 render() 全文，并用
+# json.dumps(..., sort_keys=true) 的规范化字符串整串比对 snapshot()/get()
+# （两侧各自 dumps 各自的结构；键集与值全部命中即说明数值与类型都一致）。
+#
+# 注意：Aether ``json.loads_dict`` 会把 JSON 里的整数读成 int、带小数点读成
+# float，而 Python 的 float 字段（如 1.0）导出成 ``1.0`` 再读回会变 int，
+# 直接比对解析后的对象会产生 int/float 歧义。因此 oracle 额外导出了
+# ``*_json`` 字符串字段，本脚本只比字符串，不解析回浮点。
+
+import json
+import math
+import metrics
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_metrics.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+# ---------------------------------------------------------------- 场景 1
+def test_render_basic(expected: dict[str, any]):
+    m = metrics.EngineMetrics()
+    m.inc("requests_total")
+    m.inc("requests_total")
+    m.inc("requests_total", 3.0)
+    m.inc("prompt_tokens_total", 128.0)
+    m.inc("generated_tokens_total", 256.0)
+    m.inc("custom_counter_total", 7.5)
+    m.set_gauge("running_requests", 2.0)
+    m.set_gauge("kv_cache_blocks_used", 100.0)
+    m.set_gauge("kv_cache_blocks_total", 400.0)
+    m.set_gauge("custom_gauge", 1.25)
+    m.observe("ttft_seconds", 0.5)
+    m.observe("ttft_seconds", 1.5)
+    m.observe("tpot_seconds", 0.02)
+    m.observe("decode_step_seconds", 0.25)
+    m.observe("decode_step_seconds", 0.75)
+    m.observe("custom_summary", 3.0)
+
+    exp = expected["render_basic"] as dict[str, any]
+    check("render_basic.render", m.render(), exp["render"] as str)
+
+    snap = m.snapshot()
+    snap.pop("uptime_seconds", null)
+    check("render_basic.snapshot_json", json.dumps(snap, sort_keys=true), exp["snapshot_json"] as str)
+
+    got = {
+        "counter": m.get("requests_total"),
+        "gauge": m.get("running_requests"),
+        "summary_only": m.get("ttft_seconds"),
+        "default": m.get("nope", 9.5),
+        "absent_no_default": m.get("nope"),
+    }
+    check("render_basic.get_json", json.dumps(got, sort_keys=true), exp["get_json"] as str)
+
+
+# ---------------------------------------------------------------- 场景 2
+def test_nonfinite(expected: dict[str, any]):
+    m = metrics.EngineMetrics()
+    m.inc("requests_total", math.nan)
+    m.inc("generated_tokens_total", 10.0)
+    m.set_gauge("running_requests", math.inf)
+    m.set_gauge("queued_requests", 3.0)
+    m.observe("ttft_seconds", math.nan)
+    m.observe("tpot_seconds", 0.5)
+
+    exp = expected["nonfinite"] as dict[str, any]
+    check("nonfinite.render", m.render(), exp["render"] as str)
+
+
+# ---------------------------------------------------------------- 场景 3
+def test_g_format(expected: dict[str, any]):
+    values: list[float] = [
+        0.0,
+        1.0,
+        -1.0,
+        1.5,
+        0.0001,
+        0.00001,
+        1e-20,
+        1e8,
+        1e20,
+        1234567.0,
+        123456789.0,
+        3.14159265,
+        1.0 / 3.0,
+        2.0 / 3.0,
+        1e-7,
+        1234567890123.0,
+    ]
+    m = metrics.EngineMetrics()
+    index = 0
+    for value in values:
+        m.inc(f"probe_{index}", value)
+        index += 1
+
+    exp = expected["g_format"] as dict[str, any]
+    check("g_format.render", m.render(), exp["render"] as str)
+
+
+# ---------------------------------------------------------------- 场景 4
+def test_summary_math(expected: dict[str, any]):
+    m = metrics.EngineMetrics()
+    for value in [0.1, 0.2, 0.3, 0.7, 1.1]:
+        m.observe("prefill_chunk_seconds", value)
+
+    exp = expected["summary_math"] as dict[str, any]
+    check("summary_math.render", m.render(), exp["render"] as str)
+    snap = m.snapshot()
+    snap.pop("uptime_seconds", null)
+    check("summary_math.snapshot_json", json.dumps(snap, sort_keys=true), exp["snapshot_json"] as str)
+
+
+# ---------------------------------------------------------------- 场景 5
+def test_empty(expected: dict[str, any]):
+    m = metrics.EngineMetrics()
+    exp = expected["empty"] as dict[str, any]
+    check("empty.render", m.render(), exp["render"] as str)
+    snap = m.snapshot()
+    snap.pop("uptime_seconds", null)
+    check("empty.snapshot_json", json.dumps(snap, sort_keys=true), exp["snapshot_json"] as str)
+
+
+# ---------------------------------------------------------------- 场景 6
+def test_concurrent(expected: dict[str, any]):
+    m = metrics.EngineMetrics()
+    workers = 4
+    iterations = 200
+
+    def work() -> str:
+        for _iteration in range(iterations):
+            m.inc("requests_total")
+            m.observe("ttft_seconds", 1.0)
+        return "done"
+
+    wg = WaitGroup()
+    for _worker in range(workers):
+        wg.spawn(work)
+    wg.wait()
+
+    exp = expected["concurrent"] as dict[str, any]
+    check("concurrent.requests_total == 800", str(m.get("requests_total")), str(exp["requests_total"] as float))
+
+    snap = m.snapshot()
+    summaries = snap["summaries"] as dict[str, any]
+    ttft = summaries["ttft_seconds"] as dict[str, any]
+    check("concurrent.ttft_count == 800", str(ttft["count"]), str(exp["ttft_count"]))
+    check("concurrent.ttft_avg == 1", str(ttft["avg"]), str(exp["ttft_avg"] as float))
+
+
+# ---------------------------------------------------------------- 时间单调
+def test_uptime_monotonic():
+    m = metrics.EngineMetrics()
+    first = m.snapshot()["uptime_seconds"] as float
+    second = m.snapshot()["uptime_seconds"] as float
+    check("uptime >= 0", str(first >= 0.0), "true")
+    check("uptime non-decreasing", str(second >= first), "true")
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+
+    test_render_basic(expected)
+    test_nonfinite(expected)
+    test_g_format(expected)
+    test_summary_math(expected)
+    test_empty(expected)
+    test_concurrent(expected)
+    test_uptime_monotonic()
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"metrics 对齐失败：{fail_count} 条不一致")
+
+
+# Aether 会自动调用模块顶层的 main()，故入口改名 run_all 并显式调用。
+run_all()

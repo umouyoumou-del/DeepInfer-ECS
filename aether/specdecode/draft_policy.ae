@@ -1,0 +1,378 @@
+"""DSpark 三级草稿的门控策略核（对应《300tps-融合方案》§4.5.5 / §4.5.4 / §4.5.2）。
+
+方案 §9 的划界把这部分明确交给 Aether：
+
+    > **Aether 写**：α 在线估计、k 自适应、域分类、n-gram 索引、冷却状态机 ——
+    > 全是控制面，正是它擅长的静态类型 + 协程。
+    > **别用 Aether 写**：反量化 kernel、MLA 算子、all-to-all 打包 —— 数据面留 CUDA。
+
+所以本文件是**控制面**的实现，不含任何张量运算，也不碰 CUDA。它与
+``oracle_draft_policy.py``（方案 §4.5 的可执行规格）逐条对齐；基准由该 oracle
+生成到 ``specdecode/expected_draft_policy.json``。
+
+════════════════════════════════════════════════════════════════════════
+一、T_step 的闭式（方案正文没写，由 oracle 反解并逐格验算通过）
+════════════════════════════════════════════════════════════════════════
+
+    T_step(k) = BASE_STEP_MS · (1 + VERIFY_GROWTH·k) + DRAFT_STEP_MS · k
+              = 4.5 · (1 + 0.06·k) + 0.07·k
+
+第二项 0.07 正是 §4.5.1 表里「1B-Q4 / 0.5 GB → 0.07 ms」那一格，两个常数在文档
+内部自洽。用它对 §4.5.2 的三列共 18 格做逐格验算，**全部命中原表**（见 oracle
+的 ``_doc_table_selfcheck``）。本模块照抄该闭式，不做任何「改良」。
+
+════════════════════════════════════════════════════════════════════════
+二、与 Python oracle 的实现差异（显式声明，禁止悄悄「修好」）
+════════════════════════════════════════════════════════════════════════
+
+1. **n-gram 键编码**：Python 用 ``tuple(int)`` 做 dict 键（任意元数、天然可哈希）；
+   Aether 的 ``dict`` 键类型元数是**固定的**，无法承载 1..order 阶变长键，故改为
+   字符串编码 ``"1|2|3|"``（每 token 后补一个 ``|``，对正整数序列是单射）。
+   ``propose()`` 的可观测输出与 Python 完全一致，键只是内部表示。
+2. **α / T_base 的累加**：Python 的 ``float`` 双精度与 Aether ``float`` 在本仓库
+   已实测逐位相同（p_step 的 7 个值、α 累加的 5 个值全等），因此本模块直接用
+   ``str(float)`` 与基准比对，不做位模式编码。
+3. **枚举**：用 Aether 原生 ``enum``（``int(x)`` 取整值、``==`` 比值），
+   与 Python ``IntEnum`` 等价。**更正 P4 的一条旧记录**：P4 曾断言「Aether 没有
+   enum 语法」，实测为误——``enum Tier:`` 在 ``ecs/controller.ae`` 里早已在用。
+4. **``dict.get`` 取嵌套 dict 必须判空**：Aether 静态类型不允许对可能为 null 的值
+   直接 ``len()`` / ``.add()``，本模块所有嵌套取值都先 ``== null`` 分支。
+
+════════════════════════════════════════════════════════════════════════
+三、P10 的两处修正（移植 spec_decode 时由新基准抓出，P5 的 169 条没覆盖到）
+════════════════════════════════════════════════════════════════════════
+
+1. **``k_for`` 必须用策略**当前**的 ``t_base``**：oracle 与生产版都是
+   ``best_k(alpha, cap, self.t_base)`` / ``tps(alpha, k, self.t_base)``，``record`` 用
+   ``step_ms`` 的 EWMA 持续改 ``t_base``。P5 版的 ``p_step_ms`` / ``tps`` / ``best_k`` 没有
+   ``t_base`` 形参、恒用 ``BASE_STEP_MS``，于是实测步耗时一偏离 4.5 ms，选出的 k 就可能
+   不同（P5 轨迹的 ``step_ms=5.58`` 恰好没翻转任何一次选择，所以没红）。现已补回与原版
+   同签名的可选形参。
+2. **n-gram 同频决胜不能拿 ``-1`` 当「还没选」**：原版是 ``best_tok is None``；用
+   ``best_tok < 0`` 时，负 token id 会让同频比较走错分支（``{-2: 1, 3: 1}`` 原版取 -2，
+   P5 版取 3）。现改为显式的 ``have_best`` 标志。
+"""
+
+
+# ---------------------------------------------------------------- 枚举
+
+# 域。顺序 = (MATH, GENERAL, CODE)，与 §4.5.2 表里 α=0.5/0.7/0.85 的语境顺序一致。
+enum Domain:
+    MATH = 0
+    GENERAL = 1
+    CODE = 2
+
+
+# 草稿档位。FALLBACK=不猜（τ=1）；NGRAM=零成本上下文续写；两档 DRAFT 走小模型。
+enum Tier:
+    FALLBACK = 0
+    NGRAM = 1
+    DRAFT_1B = 2
+    DRAFT_4B = 3
+
+
+# ---------------------------------------------------------------- 常量
+
+const BASE_STEP_MS: float = 4.5       # T_base（§4.5.2）
+const VERIFY_GROWTH: float = 0.06     # growth（§4.5.2）
+const DRAFT_STEP_MS: float = 0.07     # c：1B-Q4 每步草稿前向（§4.5.1）
+const HYSTERESIS: float = 0.08        # 8% 迟滞（§4.5.5-2）
+const MIN_ALPHA: float = 0.35         # 冷却阈值（§4.5.5-3）
+const COOLDOWN_TRIGGER: int = 3       # 连续 3 步（§4.5.5-3）
+const COOLDOWN_STEPS: int = 32        # 冷却 32 步（§4.5.5-3）
+const ALPHA_WINDOW: float = 0.8       # α 的指数滑动窗口系数
+const TBASE_WINDOW: float = 0.8       # T_base 的 EWMA 系数
+
+
+# 域上限（§4.5.5-3「域上限另设：数学 2~3、对话 6、代码 8」，数学取上限 3）。
+def domain_cap(domain: int) -> int:
+    if domain == int(Domain.MATH):
+        return 3
+    if domain == int(Domain.GENERAL):
+        return 6
+    if domain == int(Domain.CODE):
+        return 8
+    return 0
+
+
+def domain_name(domain: int) -> str:
+    if domain == int(Domain.MATH):
+        return "MATH"
+    if domain == int(Domain.GENERAL):
+        return "GENERAL"
+    if domain == int(Domain.CODE):
+        return "CODE"
+    return "?"
+
+
+def tier_name(tier: int) -> str:
+    if tier == int(Tier.FALLBACK):
+        return "FALLBACK"
+    if tier == int(Tier.NGRAM):
+        return "NGRAM"
+    if tier == int(Tier.DRAFT_1B):
+        return "DRAFT_1B"
+    if tier == int(Tier.DRAFT_4B):
+        return "DRAFT_4B"
+    return "?"
+
+
+# ---------------------------------------------------------------- 纯函数
+
+# 解草稿 k 个 token 时的一步总耗时（毫秒）。见文件头 §一。形参与原版同签名（P10 补回）。
+def p_step_ms(k: int, t_base: float = BASE_STEP_MS, growth: float = VERIFY_GROWTH,
+              c: float = DRAFT_STEP_MS) -> float:
+    return t_base * (1.0 + growth * float(k)) + c * float(k)
+
+
+# 逐位衰减模型的期望接受长度 τ = 1 + α + α² + … + αᵏ。
+def tau_of(alpha: float, k: int) -> float:
+    acc: float = 1.0
+    s: float = 1.0
+    i: int = 0
+    while i < k:
+        acc = acc * alpha
+        s = s + acc
+        i = i + 1
+    return s
+
+
+# 每秒 token 数。k<=0 表示不猜（τ=1、无草稿成本）。
+def tps(alpha: float, k: int, t_base: float = BASE_STEP_MS) -> float:
+    if k <= 0:
+        return 1000.0 / t_base
+    return tau_of(alpha, k) / p_step_ms(k, t_base) * 1000.0
+
+
+# k* = argmax τ(k)/(T_base(1+gk)+ck)，同分取较小 k。cap<1 视为回退（返回 0）。
+def best_k(alpha: float, cap: int, t_base: float = BASE_STEP_MS) -> int:
+    if cap < 1:
+        return 0
+    best: int = 1
+    best_score: float = tps(alpha, 1, t_base)
+    k: int = 2
+    while k <= cap:
+        score: float = tps(alpha, k, t_base)
+        if score > best_score + 1e-12:
+            best_score = score
+            best = k
+        k = k + 1
+    return best
+
+
+# §4.5.4 三级串联的判定顺序。
+def select_tier(domain: int, alpha: float, cap_hit: bool) -> int:
+    if cap_hit:
+        return int(Tier.NGRAM)
+    if alpha < MIN_ALPHA:
+        return int(Tier.FALLBACK)
+    if domain == int(Domain.CODE) and alpha >= 0.8:
+        return int(Tier.DRAFT_4B)
+    return int(Tier.DRAFT_1B)
+
+
+# 同一 batch 的 k_max 取最保守值（§4.5.5 末段）。空 batch → 0。
+def batch_k(ks: list[int]) -> int:
+    if len(ks) == 0:
+        return 0
+    m: int = ks[0]
+    i: int = 1
+    while i < len(ks):
+        if ks[i] < m:
+            m = ks[i]
+        i = i + 1
+    return m
+
+
+# ---------------------------------------------------------------- 门控策略
+
+# α 在线估计 + k 自适应 + 冷却状态机。逐条对应 §4.5.5 三项。
+class DraftPolicy:
+    t_base: float
+    tick: int
+    _acc: dict[(int, int, int), float]
+    _trials: dict[(int, int, int), float]
+    _low_streak: dict[(int, int, int), int]
+    _cooldown_until: dict[(int, int, int), int]
+    _last_k: dict[(int, int, int), int]
+
+    def __init__(self, t_base: float = BASE_STEP_MS):
+        self.t_base = t_base
+        self.tick = 0
+        self._acc = {}
+        self._trials = {}
+        self._low_streak = {}
+        self._cooldown_until = {}
+        self._last_k = {}
+
+    # -- α ------------------------------------------------------
+
+    # 记录一步草稿结果；同时更新 α 累加器、T_base、冷却状态。
+    def record(self, tier: int, domain: int, position: int,
+               accepted: int, drafted: int, step_ms: float) -> void:
+        key = (tier, domain, position)
+        a = self._acc.get(key)
+        if a == null:
+            self._acc[key] = float(accepted)
+            self._trials[key] = float(drafted)
+        else:
+            self._acc[key] = ALPHA_WINDOW * a + float(accepted)
+            self._trials[key] = ALPHA_WINDOW * self._trials[key] + float(drafted)
+
+        # T_base 用实测单步耗时反解并 EWMA 更新（§4.5.5-2）。
+        self.t_base = TBASE_WINDOW * self.t_base + (1.0 - TBASE_WINDOW) * step_ms
+
+        # 冷却状态机（§4.5.5-3）：逐位接受率连续 3 步 < min_alpha 即冷却。
+        est = self.alpha_of(tier, domain, position)
+        if est < MIN_ALPHA:
+            streak: int = self._low_streak.get(key) ?? 0
+            streak = streak + 1
+            self._low_streak[key] = streak
+            if streak >= COOLDOWN_TRIGGER:
+                self._cooldown_until[key] = self.tick + COOLDOWN_STEPS
+                self._low_streak[key] = 0
+        else:
+            self._low_streak[key] = 0
+
+    # Laplace 平滑后的 α；空状态 = 1/2。（§4.5.5-1 明确禁止池化 accepted/drafted）
+    def alpha_of(self, tier: int, domain: int, position: int) -> float:
+        key = (tier, domain, position)
+        acc: float = self._acc.get(key) ?? 0.0
+        tri: float = self._trials.get(key) ?? 0.0
+        return (acc + 1.0) / (tri + 2.0)
+
+    def in_cooldown(self, tier: int, domain: int, position: int) -> bool:
+        key = (tier, domain, position)
+        until = self._cooldown_until.get(key)
+        if until == null:
+            return false
+        u: int = until
+        return self.tick < u
+
+    # -- k ------------------------------------------------------
+
+    # 选定本步 k：冷却→0，NGRAM/FALLBACK→0，否则 argmax + 8% 迟滞。
+    def k_for(self, tier: int, domain: int, position: int) -> int:
+        if tier == int(Tier.NGRAM) or tier == int(Tier.FALLBACK):
+            return 0
+        if self.in_cooldown(tier, domain, position):
+            return 0
+        key = (tier, domain, position)
+        alpha = self.alpha_of(tier, domain, position)
+        cap = domain_cap(domain)
+        # 用策略**当前**的 t_base（record 一直在按 step_ms 更新它），与原版一致（P10 修正）。
+        new_k = best_k(alpha, cap, self.t_base)
+        cur = self._last_k.get(key)
+        if cur == null:
+            self._last_k[key] = new_k
+            return new_k
+        prev: int = cur
+        # 8% 迟滞：只有新 k 的 TPS 超出当前 k 的 8% 才切换。
+        if new_k != prev:
+            if tps(alpha, new_k, self.t_base) > tps(alpha, prev, self.t_base) * (1.0 + HYSTERESIS):
+                self._last_k[key] = new_k
+                return new_k
+        return prev
+
+    # -- 时间轴 -------------------------------------------------
+
+    def advance(self, n: int = 1) -> void:
+        self.tick = self.tick + n
+
+
+# ---------------------------------------------------------------- n-gram 草稿
+
+# 上下文 n-gram 索引（§4.5.4 第一档「n-gram lookup，成本≈0」）。
+# 只做确定性的「最长后缀命中 + 频次最高（同频取小 id）」续写，不做概率建模。
+class NgramIndex:
+    order: int
+    _counts: dict[str, dict[int, int]]
+
+    def __init__(self, order: int = 3):
+        self.order = order
+        self._counts = {}
+
+    # 把 token 序列中每个位置的全部 1..order 阶后缀喂进计数表。
+    def add(self, tokens: list[int]) -> void:
+        n = len(tokens)
+        pos: int = 0
+        while pos < n:
+            hi: int = 1
+            while hi <= self.order:
+                lo = pos - hi + 1
+                if lo < 0:
+                    break
+                key: str = self._encode(tokens, lo, pos)
+                if pos + 1 < n:
+                    nxt = tokens[pos + 1]
+                    bucket = self._counts.get(key)
+                    if bucket == null:
+                        nb: dict[int, int] = {}
+                        nb[nxt] = 1
+                        self._counts[key] = nb
+                    else:
+                        cur = bucket.get(nxt)
+                        if cur == null:
+                            bucket[nxt] = 1
+                        else:
+                            bucket[nxt] = cur + 1
+                hi = hi + 1
+            pos = pos + 1
+
+    # 按「最长后缀 → 高频 → 小 id」贪心续写至多 k 个 token，命中不到就停。
+    def propose(self, history: list[int], k: int) -> list[int]:
+        out: list[int] = []
+        seq: list[int] = []
+        for t in history:
+            seq.append(t)
+        step: int = 0
+        while step < k:
+            pick: int = -1
+            hit: bool = false
+            hi: int = self.order
+            while hi >= 1:
+                if len(seq) >= hi:
+                    key: str = self._encode_tail(seq, hi)
+                    bucket = self._counts.get(key)
+                    if bucket != null:
+                        if len(bucket) > 0:
+                            best_tok: int = -1
+                            best_cnt: int = -1
+                            # 原版是 best_tok is None；不能拿 -1 当哨兵，负 token id 是合法输入（P10 修正）。
+                            have_best: bool = false
+                            for tok in bucket.keys():
+                                cnt = bucket[tok]
+                                if cnt > best_cnt or (cnt == best_cnt and (not have_best or tok < best_tok)):
+                                    best_cnt = cnt
+                                    best_tok = tok
+                                    have_best = true
+                            pick = best_tok
+                            hit = true
+                            break
+                hi = hi - 1
+            if not hit:
+                break
+            out.append(pick)
+            seq.append(pick)
+            step = step + 1
+        return out
+
+    # -- 内部：键编码 -------------------------------------------
+
+    # tokens[lo..pos] 的键：每个 token 后补一个 "|"，对正整数序列是单射。
+    def _encode(self, tokens: list[int], lo: int, pos: int) -> str:
+        s: str = ""
+        i: int = lo
+        while i <= pos:
+            s = s + str(tokens[i]) + "|"
+            i = i + 1
+        return s
+
+    # seq 末 hi 个 token 的键。
+    def _encode_tail(self, seq: list[int], hi: int) -> str:
+        s: str = ""
+        i: int = len(seq) - hi
+        while i < len(seq):
+            s = s + str(seq[i]) + "|"
+            i = i + 1
+        return s

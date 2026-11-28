@@ -1,0 +1,573 @@
+# 跨设备 ECS 传输原语（Cross-device ECS transport primitives）的 Aether 移植。
+#
+# 与 deepinfer/ecs/transport.py 一一对应。张量数学仍然留在 GPU；本模块只把
+# 专家/令牌路由元数据打包成按设备寻址的 packet，并提供多 GPU 测试用的
+# 确定性 all-to-all 模拟器，以及带重试/降级能力的包装层。
+#
+# 对齐说明：
+#   * 二进制协议与 Python 的 struct.pack("<iiiqq", ...) 逐字节相同：
+#     28 字节头 + count 个小端 int64 令牌 + 尾部 payload。
+#   * ECSLoadBalancer.choose / ECSRouter.plan 的打分元组、排序键、热复制
+#     切分（split = max(1, len//len(targets))）全部逐行对齐。
+#   * TorchCollectiveAllToAll 没有移植：它唯一的实现方式是
+#     import torch.distributed 并调用 all_to_all_object，Aether 侧没有可用的
+#     分布式后端。取而代之的是 transport 层保持纯粹的 packet 搬运语义，
+#     真正的集合通信交给外部（见文件末尾说明）。
+
+import binpack
+import controller
+
+# Python 的协议头长度：<iiiqq = 4+4+4+8+8 = 28
+HEADER_SIZE: int = 28
+
+
+# 一个从 src 设备送往 dst 设备的专家路由包。
+# Python 侧是 frozen dataclass；Aether 没有 frozen，约定构造后不再改动字段。
+class ExpertPacket:
+    src_device: int
+    dst_device: int
+    layer: int
+    expert_id: int
+    token_ids: list[int]
+    expert_bytes: int
+    payload: list[u8]
+
+    def __init__(
+        self,
+        src_device: int,
+        dst_device: int,
+        layer: int,
+        expert_id: int,
+        token_ids: list[int],
+        expert_bytes: int = 0,
+        payload: list[u8] = [],
+    ):
+        self.src_device = src_device
+        self.dst_device = dst_device
+        self.layer = layer
+        self.expert_id = expert_id
+        self.token_ids = token_ids
+        self.expert_bytes = expert_bytes
+        self.payload = payload
+
+    prop token_count -> int:
+        return len(self.token_ids)
+
+    prop transfer_bytes -> int:
+        return self.expert_bytes + len(self.payload)
+
+    # 对应 dataclasses.replace(packet, dst_device=...)：其余字段原样搬运。
+    def with_dst(self, dst_device: int) -> ExpertPacket:
+        return ExpertPacket(
+            self.src_device,
+            dst_device,
+            self.layer,
+            self.expert_id,
+            self.token_ids,
+            self.expert_bytes,
+            self.payload,
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"ExpertPacket(src={self.src_device}, dst={self.dst_device},"
+            f" layer={self.layer}, expert={self.expert_id},"
+            f" tokens={len(self.token_ids)}, payload={len(self.payload)})"
+        )
+
+
+# 一次规划的结果。
+class RoutingPlan:
+    packets: list[ExpertPacket]
+    by_device: dict[int, list[ExpertPacket]]
+    cross_device_packets: int
+    cross_device_bytes: int
+    assigned_experts: dict[int, int]
+    queue_depths: dict[int, float]
+    hot_replications: int
+
+    def __init__(
+        self,
+        packets: list[ExpertPacket],
+        by_device: dict[int, list[ExpertPacket]] = {},
+        cross_device_packets: int = 0,
+        cross_device_bytes: int = 0,
+        assigned_experts: dict[int, int] = {},
+        queue_depths: dict[int, float] = {},
+        hot_replications: int = 0,
+    ):
+        self.packets = packets
+        self.by_device = by_device
+        self.cross_device_packets = cross_device_packets
+        self.cross_device_bytes = cross_device_bytes
+        self.assigned_experts = assigned_experts
+        self.queue_depths = queue_depths
+        self.hot_replications = hot_replications
+
+    # 惰性按目的设备分组，并缓存进 self.by_device（同 Python 的缓存语义）。
+    def device_batches(self) -> dict[int, list[ExpertPacket]]:
+        if len(self.by_device) > 0:
+            return self.by_device
+        grouped: dict[int, list[ExpertPacket]] = {}
+        for packet in self.packets:
+            if grouped.get(packet.dst_device) == null:
+                grouped[packet.dst_device] = []
+            grouped[packet.dst_device].append(packet)
+        self.by_device = grouped
+        return grouped
+
+    # Python 侧的等价判断是 by_device 真值；dict 在 Aether 里不能直接转 bool，
+    # 这里用「键集合是否为空」表达同样的意思。
+    def has_batches(self) -> bool:
+        return len(self.by_device) > 0
+
+
+# 单个设备的负载状态。
+class DeviceLoad:
+    queue_depth: float
+    kv_used_ratio: float
+    inflight_bytes: int
+    healthy: bool
+
+    def __init__(
+        self,
+        queue_depth: float = 0.0,
+        kv_used_ratio: float = 0.0,
+        inflight_bytes: int = 0,
+        healthy: bool = true,
+    ):
+        self.queue_depth = queue_depth
+        self.kv_used_ratio = kv_used_ratio
+        self.inflight_bytes = inflight_bytes
+        self.healthy = healthy
+
+
+# 队列深度 + KV 压力感知的设备选择器。
+class ECSLoadBalancer:
+    devices: list[int]
+    states: dict[int, DeviceLoad]
+
+    def __init__(self, devices: list[int]):
+        ds: list[int] = []
+        st: dict[int, DeviceLoad] = {}
+        for device in devices:
+            d = int(device)
+            ds.append(d)
+            st[d] = DeviceLoad()
+        self.devices = ds
+        self.states = st
+
+    # Python 的 update(device, **kwargs) 用 setattr 按名字赋值；
+    # Aether 没有 **kwargs，改成三个显式的可选更新方法（语义等价）。
+    def set_queue_depth(self, device: int, depth: float):
+        self.states[device].queue_depth = depth
+
+    def set_kv_used_ratio(self, device: int, ratio: float):
+        self.states[device].kv_used_ratio = ratio
+
+    def set_inflight_bytes(self, device: int, nbytes: int):
+        self.states[device].inflight_bytes = nbytes
+
+    def set_healthy(self, device: int, healthy: bool):
+        self.states[device].healthy = healthy
+
+    def snapshot(self) -> dict[int, dict[str, any]]:
+        out: dict[int, dict[str, any]] = {}
+        devs = sorted(self.states.keys())
+        for device in devs:
+            state = self.states[device]
+            # 显式标注 dict[str, any]，否则浮点与布尔混在一起会被推断成别的类型。
+            item: dict[str, any] = {
+                "queue_depth": state.queue_depth,
+                "kv_used_ratio": state.kv_used_ratio,
+                "inflight_bytes": state.inflight_bytes,
+                "healthy": state.healthy,
+            }
+            out[device] = item
+        return out
+
+    def choose(self, *, expert_bytes: int, preferred_device: int? = null) -> int:
+        candidates: list[int] = []
+        for device in self.devices:
+            if self.states[device].healthy:
+                candidates.append(device)
+        if len(candidates) == 0:
+            candidates = []
+            for device in self.devices:
+                candidates.append(device)
+
+        # 与 Python 的 score() 完全相同的元组：
+        #   (queue_depth + kv_used_ratio*8 + inflight_bytes/1e9 + 偏好惩罚, device)
+        # 偏好惩罚：未指定偏好或偏好命中时为 0，否则为 max(1.0, expert_bytes/1MB)。
+        def score(device: int) -> (float, int):
+            state = self.states[device]
+            penalty = 0.0
+            if preferred_device != null and preferred_device != device:
+                penalty = max(1.0, expert_bytes / 1000000.0)
+            return (
+                state.queue_depth
+                + state.kv_used_ratio * 8.0
+                + state.inflight_bytes / 1000000000.0
+                + penalty,
+                device,
+            )
+
+        return min(candidates, key=d => score(d))
+
+
+# 把「专家 → 令牌」的分配关系转成按设备寻址的 packet。
+class ECSRouter:
+    controller: controller.ECSController
+    devices: list[int]
+    replicate_hot: bool
+    hot_threshold: float
+    load_balancer: ECSLoadBalancer
+
+    def __init__(
+        self,
+        ctrl: controller.ECSController,
+        *,
+        devices: list[int]? = null,
+        replicate_hot: bool = true,
+        hot_threshold: float = 8.0,
+        load_balancer: ECSLoadBalancer? = null,
+    ):
+        self.controller = ctrl
+        if devices == null or len(devices) == 0:
+            self.devices = ctrl.devices
+        else:
+            ds: list[int] = []
+            for d in devices:
+                ds.append(d)
+            self.devices = ds
+        self.replicate_hot = replicate_hot
+        self.hot_threshold = hot_threshold
+        if load_balancer == null:
+            self.load_balancer = ECSLoadBalancer(self.devices)
+        else:
+            self.load_balancer = load_balancer
+
+    # Python 的 queue_depths / kv_pressure 是 **kwargs 形式的可选字典；
+    # Aether 用空字典表达「不传」。
+    def plan(
+        self,
+        layer: int,
+        assignments: dict[int, list[int]],
+        *,
+        expert_bytes: int = 0,
+        src_device: int = 0,
+        queue_depths: dict[int, float] = {},
+        kv_pressure: dict[int, float] = {},
+    ) -> RoutingPlan:
+        for device in queue_depths.keys():
+            self.load_balancer.set_queue_depth(device, queue_depths[device])
+        for device in kv_pressure.keys():
+            self.load_balancer.set_kv_used_ratio(device, kv_pressure[device])
+
+        loads: dict[int, int] = {}
+        for device in self.devices:
+            loads[device] = 0
+
+        packets: list[ExpertPacket] = []
+        assigned: dict[int, int] = {}
+        hot_copies = 0
+        # 必须按专家 id 排序遍历，否则 packets 的顺序会随字典插入顺序变化。
+        for expert_id in sorted(assignments.keys()):
+            token_ids: list[int] = []
+            for token in assignments[expert_id]:
+                token_ids.append(int(token))
+            if len(token_ids) == 0:
+                continue
+            key = controller.ExpertKey(layer, "route", expert_id).stable_id
+            preferred = self.controller.choose_device(key, nbytes=expert_bytes)
+            heat = self.controller.heat(layer, expert_id)
+
+            if (
+                self.replicate_hot
+                and heat >= self.hot_threshold
+                and len(self.devices) > 1
+            ):
+                # 热专家：按（队列深度 + KV 压力*8 + 已分配字节/1MB）挑前 2 个设备。
+                targets = sorted(
+                    self.devices,
+                    key=d => (
+                        self.load_balancer.states[d].queue_depth
+                        + self.load_balancer.states[d].kv_used_ratio * 8.0
+                        + loads[d] / 1000000.0,
+                        d,
+                    ),
+                )
+                if len(targets) > 2:
+                    targets = targets[0:2]
+                split = max(1, len(token_ids) // len(targets))
+                shards: list[list[int]] = []
+                index = 0
+                while index < len(token_ids):
+                    shards.append(token_ids[index : index + split])
+                    index += split
+                # Python 用 zip(targets, shards, strict=False)：长度不等时截断。
+                pair_count = min(len(targets), len(shards))
+                i = 0
+                while i < pair_count:
+                    target = targets[i]
+                    shard = shards[i]
+                    if len(shard) > 0:
+                        packets.append(
+                            ExpertPacket(
+                                src_device,
+                                target,
+                                layer,
+                                expert_id,
+                                shard,
+                                expert_bytes,
+                            )
+                        )
+                        loads[target] = loads[target] + max(0, expert_bytes)
+                    i += 1
+                assigned[expert_id] = targets[0]
+                hot_copies += max(0, len(shards) - 1)
+                self.controller.add_metric("hot_replications", 1.0)
+                continue
+
+            dst = self.load_balancer.choose(
+                expert_bytes=expert_bytes,
+                preferred_device=preferred,
+            )
+            loads[dst] = loads[dst] + max(0, expert_bytes)
+            assigned[expert_id] = dst
+            packets.append(
+                ExpertPacket(
+                    src_device,
+                    dst,
+                    layer,
+                    expert_id,
+                    token_ids,
+                    expert_bytes,
+                )
+            )
+
+        cross: list[ExpertPacket] = []
+        for packet in packets:
+            if packet.src_device != packet.dst_device:
+                cross.append(packet)
+        cross_bytes = 0
+        for packet in cross:
+            cross_bytes += packet.transfer_bytes
+
+        depths: dict[int, float] = {}
+        for device in self.devices:
+            depths[device] = self.load_balancer.states[device].queue_depth
+
+        plan = RoutingPlan(
+            packets=packets,
+            cross_device_packets=len(cross),
+            cross_device_bytes=cross_bytes,
+            assigned_experts=assigned,
+            queue_depths=depths,
+            hot_replications=hot_copies,
+        )
+        plan.by_device = plan.device_batches()
+        self.controller.add_metric("cross_device_packets", float(len(cross)))
+        self.controller.add_metric("cross_device_bytes", float(plan.cross_device_bytes))
+        return plan
+
+
+# 目的 worker 在交换过程中失败。
+class WorkerFailure(RuntimeError):
+    device: int
+
+    def __init__(self, device: int):
+        super().__init__(f"ECS worker device {device} failed")
+        self.device = device
+
+
+# 进程内的确定性 all-to-all（测试与 CPU 仿真用）。
+class SimulatedAllToAll:
+    devices: list[int]
+    failed_devices: set[int]
+    received: dict[int, list[ExpertPacket]]
+
+    def __init__(self, devices: list[int], failed_devices: list[int] = []):
+        ds: list[int] = []
+        for device in devices:
+            ds.append(int(device))
+        self.devices = ds
+        failed: set[int] = set()
+        for device in failed_devices:
+            failed.add(int(device))
+        self.failed_devices = failed
+        self.reset_received()
+
+    def reset_received(self):
+        rec: dict[int, list[ExpertPacket]] = {}
+        for device in self.devices:
+            rec[device] = []
+        self.received = rec
+
+    # Python 的 set_failed(*devices) 用可变参数；Aether 传一个列表。
+    def set_failed(self, devices: list[int]):
+        failed: set[int] = set()
+        for device in devices:
+            failed.add(int(device))
+        self.failed_devices = failed
+
+    def exchange(
+        self, outbound: dict[int, list[ExpertPacket]]
+    ) -> dict[int, list[ExpertPacket]]:
+        self.reset_received()
+        for source in self.devices:
+            out = outbound.get(source)
+            if out == null:
+                continue
+            for packet in out:
+                if self.received.get(packet.dst_device) == null:
+                    raise ValueError(f"unknown destination device {packet.dst_device}")
+                if self.failed_devices.contains(packet.dst_device):
+                    raise WorkerFailure(packet.dst_device)
+                # Python 里 if/else 两个分支做的是同一件事（都 append 到
+                # received[dst]），这里保留成单一分支，仅注释说明。
+                self.received[packet.dst_device].append(packet)
+        return self.received
+
+
+# 带重试与降级重路由的传输包装层。
+class ResilientAllToAll:
+    backend: SimulatedAllToAll
+    fallback_device: int
+    max_retries: int
+    failed_devices: set[int]
+    metrics: dict[str, float]
+
+    def __init__(
+        self,
+        backend: SimulatedAllToAll,
+        *,
+        fallback_device: int = 0,
+        max_retries: int = 2,
+    ):
+        self.backend = backend
+        self.fallback_device = fallback_device
+        self.max_retries = max(1, max_retries)
+        self.failed_devices = set()
+        self.metrics = {
+            "retries": 0.0,
+            "failovers": 0.0,
+            "failed_packets": 0.0,
+        }
+
+    # 只读指标（Python 侧直接 resilient.metrics["failovers"]）。
+    def metric(self, name: str) -> float:
+        return self.metrics.get(name, 0.0)
+
+    def exchange(
+        self, outbound: dict[int, list[ExpertPacket]]
+    ) -> dict[int, list[ExpertPacket]]:
+        current: dict[int, list[ExpertPacket]] = {}
+        for source in outbound.keys():
+            copied: list[ExpertPacket] = []
+            for packet in outbound[source]:
+                copied.append(packet)
+            current[source] = copied
+
+        last_error: WorkerFailure? = null
+        attempt = 0
+        while attempt < self.max_retries:
+            attempt += 1
+            try:
+                return self.backend.exchange(current)
+            except WorkerFailure as exc:
+                last_error = exc
+                self.failed_devices.add(exc.device)
+                self.metrics["retries"] = self.metrics["retries"] + 1.0
+                rerouted = 0
+                sources = sorted(current.keys())
+                for source in sources:
+                    updated: list[ExpertPacket] = []
+                    for packet in current[source]:
+                        if self.failed_devices.contains(packet.dst_device):
+                            # 目的设备就是降级设备本身：这个包没法再重路由，直接丢弃。
+                            if packet.dst_device == self.fallback_device:
+                                continue
+                            updated.append(packet.with_dst(self.fallback_device))
+                            rerouted += 1
+                        else:
+                            updated.append(packet)
+                    current[source] = updated
+                self.metrics["failed_packets"] = self.metrics["failed_packets"] + float(rerouted)
+                if rerouted > 0:
+                    self.metrics["failovers"] = self.metrics["failovers"] + 1.0
+                if rerouted == 0:
+                    raise
+        if last_error != null:
+            raise last_error
+        raise RuntimeError("ECS retry loop did not execute")
+
+
+# ---------- 二进制协议 ----------
+#
+# Python 侧：
+#   header = struct.pack("<iiiqq", src, dst, layer, expert_id, count)
+#   token_blob = struct.pack(f"<{count}q", *token_ids)
+#   return header + token_blob + payload
+#
+# Aether 侧逐字节复刻，头固定 28 字节。
+
+def encode_packet(packet: ExpertPacket) -> list[u8]:
+    count = len(packet.token_ids)
+    header = binpack.pack_ints(
+        "<iiiqq",
+        [
+            packet.src_device,
+            packet.dst_device,
+            packet.layer,
+            packet.expert_id,
+            count,
+        ],
+    )
+    token_blob = binpack.pack_ints(f"<{count}q", packet.token_ids)
+    return binpack.concat([header, token_blob, packet.payload])
+
+
+def decode_packet(data: list[u8], *, expert_bytes: int = 0) -> ExpertPacket:
+    if len(data) < HEADER_SIZE:
+        raise ValueError("packet is too short")
+    head = binpack.unpack_ints("<iiiqq", data, 0)
+    src = head[0]
+    dst = head[1]
+    layer = head[2]
+    expert_id = head[3]
+    count = head[4]
+    offset = HEADER_SIZE
+    # 与 Python 相同：count 为 0 时不做解包（"<0q" 本来就是零长度）。
+    token_ids: list[int] = []
+    if count > 0:
+        raw = binpack.unpack_ints(f"<{count}q", data, offset)
+        for token in raw:
+            token_ids.append(int(token))
+    offset = offset + 8 * count
+    return ExpertPacket(
+        src,
+        dst,
+        layer,
+        expert_id,
+        token_ids,
+        expert_bytes,
+        binpack.slice_bytes(data, offset, -1),
+    )
+
+
+# 便利封装：等价于 Python 的 dict 解包后按设备取包。
+def collect_batches(
+    inbox: dict[int, list[ExpertPacket]],
+) -> dict[int, list[ExpertPacket]]:
+    out: dict[int, list[ExpertPacket]] = {}
+    for device in sorted(inbox.keys()):
+        out[device] = inbox[device]
+    return out
+
+
+def count_packets(inbox: dict[int, list[ExpertPacket]]) -> int:
+    total = 0
+    for device in inbox.keys():
+        total += len(inbox[device])
+    return total

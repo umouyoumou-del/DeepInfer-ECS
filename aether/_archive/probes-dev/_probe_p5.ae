@@ -1,0 +1,53 @@
+import json
+
+def run_p5():
+    # 1) 2 元素元组
+    t2 = (1, -1)
+    print("t2_str: " + str(t2))
+    print("t2_json: " + json.dumps(t2, 0))
+    print("t2_len: " + str(len(t2)))
+    print("t2_idx0: " + str(t2[0]))
+
+    # 2) 整数取模 0
+    a = 4
+    b = 0
+    try:
+        r = a % b
+        print("mod_ok: " + str(r))
+    except ZeroDivisionError as e:
+        print("mod_err: " + e.message)
+
+    # 3) 整数整除 0
+    try:
+        q = a // b
+        print("div_ok: " + str(q))
+    except ZeroDivisionError as e:
+        print("divfloor_err: " + e.message)
+
+    # 4) list[str] 排序
+    xs: list[str] = ["qwen2:qwen2", "gemma:gemma", "gemma2:gemma2", "llama:llama", "mistral:mistral"]
+    s = sorted(xs)
+    print("sorted: " + json.dumps(s, 0))
+
+    # 5) 手动 raise KeyError 带单引号
+    try:
+        raise KeyError("'hidden_size'")
+    except KeyError as e:
+        print("keyerr: " + e.message)
+
+    # 6) int("abc") 原生消息
+    try:
+        n = int("abc")
+        print("int_ok: " + str(n))
+    except ValueError as e:
+        print("int_err: " + e.message)
+
+    # 7) bool 的 str / json
+    print("bool_str: " + str(true) + " " + str(false))
+
+    # 8) list[bool] 的 str
+    lb: list[bool] = [true, false]
+    print("lb_str: " + str(lb))
+    print("lb_json: " + json.dumps(lb, 0))
+
+run_p5()

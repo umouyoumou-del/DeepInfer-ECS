@@ -1,0 +1,46 @@
+# 探测：any 容器里的元组能否 as? (int, int)；json.dumps 的 (m, 0) 形态。
+import json
+
+import core.attrdict
+
+cfg = attrdict.AttrDict()
+cfg.set("window_size", (7, -1))
+cfg.set("nested", "abc")
+
+raw = cfg.data["window_size"]
+print("type_name=" + type_name(raw))
+
+t2 = raw as? (int, int)
+if t2 == null:
+    print("as_pair=null")
+else:
+    print("as_pair=" + str(t2.0) + "," + str(t2.1))
+
+tany = raw as? (any, any)
+if tany == null:
+    print("as_anypair=null")
+else:
+    print("as_anypair=ok")
+
+m: dict[str, any] = {}
+m["a"] = 1
+m["b"] = 2.5
+m["c"] = true
+m["d"] = null
+m["e"] = (3, 4)
+print("dumps0=" + json.dumps(m, 0))
+print("dumps4=" + json.dumps(m, 4))
+
+empty: dict[str, any] = {}
+print("dumps0_empty=" + json.dumps(empty, 0))
+
+# AttrDict 能否 as? AttrDict（通过 any 传）
+box: any = cfg
+ad = box as? attrdict.AttrDict
+if ad == null:
+    print("as_attrdict=null")
+else:
+    print("as_attrdict=ok data_keys=" + ",".join(ad.data.keys()))
+
+# str(AttrDict) 的形态
+print("str_attrdict=" + str(cfg))

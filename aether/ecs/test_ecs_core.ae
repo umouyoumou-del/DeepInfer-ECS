@@ -1,0 +1,312 @@
+# ecs_core.ae 的对齐验收脚本（P0：C++ 策略核 → Aether 单二进制）。
+#
+# 期望值来自 oracle_ecs_core.py —— 那是 `ecs_core.cpp` 的**逐行 Python 转写**，
+# 不是凭记忆重写的近似实现。本机没有 g++/clang++（PORTING_STATUS 里已记录），
+# 无法现场编译 `.dll` 做真正的 ctypes 对拍，因此改用「同语义转写 + 同参数重放」
+# 这条等价路径：C++ 的这 8 个函数全是确定性整数/double 运算，没有随机、没有
+# 并行、没有未定义行为，转写结果与编译产物逐位一致。
+#
+# 浮点一律用 double 位模式的 16 位十六进制比对（`heat_bits`），而不是十进制串：
+# Python 的 `str(10.0)` 是 `'10.0'`，某些运行时会输出 `'10'`，用位模式可以绕开
+# 这种呈现差异。Aether 侧 `binpack.hex_of(binpack.pack("<d",[x]))` 与 oracle 侧
+# `struct.pack("<d", x).hex()` 生成同样的 16 个字符。
+#
+# 比对粒度刻意做到「字段级」而非「整包 JSON 相等」：一旦某条不一致，报告能直接
+# 指出是 tier、device、bytes、heat 还是 last_tick 出了问题。
+
+import binpack
+import ecs_core
+import json
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_ecs_core.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def bits(x: float) -> str:
+    # 与 oracle_ecs_core.bits() 完全同构：8 字节小端 double → 16 位 hex。
+    return binpack.hex_of(binpack.pack("<d", [x]))
+
+
+def scenario(expected: dict[str, any], name: str) -> dict[str, any]:
+    return expected[name] as dict[str, any]
+
+
+def check_lookup(tag: str, core: ecs_core.ECSCore, key: u64, want: any):
+    """比对一次 lookup：want 为 null 时要求查不到，否则逐字段比对。"""
+    got = core.lookup(key)
+    if want == null:
+        check(f"{tag}.missing", str(got == null), "true")
+        return
+    check(f"{tag}.present", str(got == null), "false")
+    if got == null:
+        # 已记录一次失败；后续字段无从取值，补 5 条占位失败以免报告里出现空档。
+        check(f"{tag}.tier", "null", "-")
+        check(f"{tag}.device", "null", "-")
+        check(f"{tag}.bytes", "null", "-")
+        check(f"{tag}.heat_bits", "null", "-")
+        check(f"{tag}.last_tick", "null", "-")
+        return
+    tier, device, nbytes, heat, last_tick = got
+    w = want as dict[str, any]
+    check(f"{tag}.tier", str(tier), str(w["tier"] as int))
+    check(f"{tag}.device", str(device), str(w["device"] as int))
+    check(f"{tag}.bytes", str(nbytes), str(w["bytes"] as int))
+    check(f"{tag}.heat_bits", bits(heat), w["heat_bits"] as str)
+    check(f"{tag}.last_tick", str(last_tick), str(w["last_tick"] as int))
+
+
+def check_victim(tag: str, got: u64?, want: any):
+    if want == null:
+        check(f"{tag}", str(got == null), "true")
+        return
+    if got == null:
+        check(f"{tag}", "null", str(want as int))
+        return
+    check(f"{tag}", str(int(got)), str(want as int))
+
+
+def check_plan(
+    tag: str,
+    core: ecs_core.ECSCore,
+    ids: list[int],
+    counts: list[int],
+    max_experts: int,
+    max_tokens: int,
+    want: any,
+):
+    """want = [return_code, [[start, length], ...]]，逐块比对。"""
+    code, chunks = core.plan_chunks_code(ids, counts, max_experts, max_tokens)
+    pair = want as list[any]
+    check(f"plan_chunks[{tag}].code", str(code), str(pair[0] as int))
+    want_chunks = pair[1] as list[any]
+    check(f"plan_chunks[{tag}].count", str(len(chunks)), str(len(want_chunks)))
+    i = 0
+    while i < len(chunks) and i < len(want_chunks):
+        expect = want_chunks[i] as list[any]
+        got_pair = chunks[i]
+        check(f"plan_chunks[{tag}][{i}].start", str(got_pair[0]), str(expect[0] as int))
+        check(f"plan_chunks[{tag}][{i}].length", str(got_pair[1]), str(expect[1] as int))
+        i += 1
+
+
+# ---------------------------------------------------------------- 1. 新建/查找
+
+
+def test_basic(expected: dict[str, any]):
+    block = scenario(expected, "basic_new_lookup")
+    core = ecs_core.ECSCore()
+    core.reset()
+    check("basic.touch1", str(core.touch(u64(1), 0, 0, u64(100), u64(10), 5.0)),
+          str(block["touch1"] as int))
+    check("basic.touch2", str(core.touch(u64(2), 1, 1, u64(200), u64(11), 3.0)),
+          str(block["touch2"] as int))
+    check("basic.entry_count", str(core.entry_count()), str(block["count"] as int))
+    check_lookup("basic.lookup1", core, u64(1), block["lookup1"])
+    check_lookup("basic.lookup2", core, u64(2), block["lookup2"])
+    check_lookup("basic.lookup_missing", core, u64(99), block["lookup_missing"])
+
+
+# ---------------------------------------------------------------- 2. heat 语义
+
+
+def test_heat(expected: dict[str, any]):
+    # 已存在条目：累加后截断到 0。
+    block = scenario(expected, "existing_heat_clamp")
+    core = ecs_core.ECSCore()
+    core.touch(u64(5), 0, 0, u64(10), u64(1), 2.0)
+    core.touch(u64(5), 0, 0, u64(10), u64(2), 3.5)
+    core.touch(u64(5), 0, 0, u64(10), u64(3), -10.0)   # 5.5 - 10 → 截断到 0
+    core.touch(u64(5), 0, 0, u64(10), u64(4), 1.25)    # 0 + 1.25
+    check("heat.count", str(core.entry_count()), str(block["count"] as int))
+    check_lookup("heat.clamp", core, u64(5), block["lookup"])
+
+    # 首建时负 heat **不**截断（C++ 直接 heat = heat_delta）。
+    block = scenario(expected, "new_negative_heat")
+    core = ecs_core.ECSCore()
+    core.touch(u64(7), 2, 0, u64(0), u64(1), -3.5)
+    check_lookup("heat.new_negative", core, u64(7), block["lookup"])
+
+
+# ---------------------------------------------------------------- 3. set_tier / remove
+
+
+def test_mutators(expected: dict[str, any]):
+    block = scenario(expected, "set_tier")
+    core = ecs_core.ECSCore()
+    core.touch(u64(8), 0, 0, u64(5), u64(1), 1.0)
+    check("set_tier.hit", str(core.set_tier(u64(8), 2, 3)), str(block["hit"] as int))
+    check("set_tier.miss", str(core.set_tier(u64(1234), 1, 1)), str(block["miss"] as int))
+    check_lookup("set_tier.lookup", core, u64(8), block["lookup"])
+
+    block = scenario(expected, "remove")
+    core = ecs_core.ECSCore()
+    core.touch(u64(9), 0, 0, u64(5), u64(1), 1.0)
+    core.touch(u64(10), 0, 0, u64(5), u64(2), 1.0)
+    check("remove.hit", str(core.remove(u64(9))), str(block["hit"] as int))
+    check("remove.miss", str(core.remove(u64(9))), str(block["miss"] as int))
+    check("remove.entry_count", str(core.entry_count()), str(block["count"] as int))
+    check_lookup("remove.lookup9", core, u64(9), block["lookup9"])
+    check_lookup("remove.lookup10", core, u64(10), block["lookup10"])
+
+
+# ---------------------------------------------------------------- 4. choose_victim
+
+
+def test_victim_by_heat(expected: dict[str, any]):
+    block = scenario(expected, "victim_by_heat")
+    core = ecs_core.ECSCore()
+    core.touch(u64(1), 0, 0, u64(10), u64(1), 10.0)
+    core.touch(u64(2), 0, 0, u64(10), u64(2), 1.0)    # 最冷
+    core.touch(u64(3), 0, 0, u64(10), u64(3), 5.0)
+    check_victim("victim_by_heat", core.choose_victim(0, -1, u64(0), u64(100)),
+                 block["victim"])
+
+
+def test_victim_by_age(expected: dict[str, any]):
+    # heat 相等（score 的 age 项只有 1e-9 量级，不改变比较结果）→ 更旧者被淘汰。
+    block = scenario(expected, "victim_by_age")
+    core = ecs_core.ECSCore()
+    core.touch(u64(1), 0, 0, u64(10), u64(10), 4.0)   # last_tick=10 → age 90
+    core.touch(u64(2), 0, 0, u64(10), u64(50), 4.0)   # last_tick=50 → age 50
+    check_victim("victim_by_age", core.choose_victim(0, -1, u64(0), u64(100)),
+                 block["victim"])
+
+
+def test_victim_filters(expected: dict[str, any]):
+    block = scenario(expected, "victim_filters")
+    core = ecs_core.ECSCore()
+    core.touch(u64(1), 0, 0, u64(10), u64(1), 1.0)
+    core.touch(u64(2), 0, 1, u64(10), u64(2), 1.0)
+    core.touch(u64(3), 1, 0, u64(10), u64(3), 1.0)
+    # key=3 钉住：C++ 原版没有 pin 的导出入口（该过滤分支实为死代码），
+    # Aether 侧补了 set_pinned；oracle 侧用「直接改字段」对齐同一状态。
+    check("victim_filters.pin_hit", str(core.set_pinned(u64(3), 1)), "0")
+    check("victim_filters.pin_miss", str(core.set_pinned(u64(4), 1)), "-1")
+    check_victim("victim_filters.tier0_device0",
+                 core.choose_victim(0, 0, u64(0), u64(100)),
+                 block["tier0_device0"])
+    check_victim("victim_filters.tier0_any",
+                 core.choose_victim(0, -1, u64(0), u64(100)),
+                 block["tier0_any"])
+    check_victim("victim_filters.tier1_pinned_only",
+                 core.choose_victim(1, -1, u64(0), u64(100)),
+                 block["tier1_pinned_only"])
+    check_victim("victim_filters.device1",
+                 core.choose_victim(-1, 1, u64(0), u64(100)),
+                 block["device1"])
+    check_victim("victim_filters.no_match",
+                 core.choose_victim(9, 9, u64(0), u64(100)),
+                 block["no_match"])
+
+
+def test_victim_empty(expected: dict[str, any]):
+    block = scenario(expected, "victim_empty")
+    core = ecs_core.ECSCore()
+    check_victim("victim_empty", core.choose_victim(-1, -1, u64(0), u64(0)),
+                 block["victim"])
+
+
+def test_victim_required_bytes(expected: dict[str, any]):
+    # required_bytes 在 C++ 里是空操作：更冷的条目即使「装不下」也要被选。
+    block = scenario(expected, "victim_required_bytes_ignored")
+    core = ecs_core.ECSCore()
+    core.touch(u64(1), 0, 0, u64(999), u64(1), 2.0)
+    core.touch(u64(2), 0, 0, u64(5), u64(2), 1.0)
+    check_victim("victim_required_bytes_ignored",
+                 core.choose_victim(0, -1, u64(10), u64(100)),
+                 block["victim"])
+
+
+# ---------------------------------------------------------------- 5. plan_chunks
+
+
+def test_plan_chunks(expected: dict[str, any]):
+    block = scenario(expected, "plan_chunks")
+    core = ecs_core.ECSCore()
+    check_plan("normal", core, [1, 2, 3], [4, 4, 4], 2, 8, block["normal"])
+    check_plan("single_over_budget", core, [7], [1000], 8, 16,
+               block["single_over_budget"])
+    check_plan("zero_counts", core, [1, 2, 3], [0, 0, 0], 8, 16, block["zero_counts"])
+    check_plan("neg_counts_as_zero", core, [1, 2], [-5, 3], 8, 16,
+               block["neg_counts_as_zero"])
+    check_plan("max_experts_one", core, [1, 2, 3, 4], [1, 1, 1, 1], 1, 64,
+               block["max_experts_one"])
+    check_plan("empty", core, [], [], 8, 64, block["empty"])
+    check_plan("invalid_max_experts", core, [1], [1], 0, 8,
+               block["invalid_max_experts"])
+    check_plan("invalid_max_tokens", core, [1], [1], 8, 0,
+               block["invalid_max_tokens"])
+
+
+# ---------------------------------------------------------------- 6. 容量上限
+
+
+def test_capacity_cap(expected: dict[str, any]):
+    block = scenario(expected, "capacity_cap")
+    core = ecs_core.ECSCore()
+    i = 0
+    while i < core.MAX_ENTRIES:
+        core.touch(u64(i), 0, 0, u64(0), u64(i), 1.0)
+        i += 1
+    check("capacity_cap.full_count", str(core.entry_count()),
+          str(block["full_count"] as int))
+    cap = u64(core.MAX_ENTRIES)
+    check("capacity_cap.overflow_code",
+          str(core.touch(cap, 0, 0, u64(0), cap, 1.0)),
+          str(block["overflow_code"] as int))
+    check("capacity_cap.count_after", str(core.entry_count()),
+          str(block["count_after"] as int))
+
+
+# ---------------------------------------------------------------- 7. reset
+
+
+def test_reset(expected: dict[str, any]):
+    # reset 在 oracle 里只作为「起手清空」出现，这里单独验一次语义。
+    core = ecs_core.ECSCore()
+    core.touch(u64(1), 0, 0, u64(1), u64(1), 1.0)
+    core.touch(u64(2), 0, 0, u64(1), u64(2), 1.0)
+    core.reset()
+    check("reset.entry_count", str(core.entry_count()), "0")
+    check("reset.lookup", str(core.lookup(u64(1)) == null), "true")
+
+
+def run_all():
+    raw = json.loads_dict(os.read_file(EXPECTED_PATH))
+    expected = raw["scenarios"] as dict[str, any]
+    test_basic(expected)
+    test_heat(expected)
+    test_mutators(expected)
+    test_victim_by_heat(expected)
+    test_victim_by_age(expected)
+    test_victim_filters(expected)
+    test_victim_empty(expected)
+    test_victim_required_bytes(expected)
+    test_plan_chunks(expected)
+    test_capacity_cap(expected)
+    test_reset(expected)
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"ecs_core 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

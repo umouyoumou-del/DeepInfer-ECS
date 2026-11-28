@@ -1,0 +1,63 @@
+import json
+
+# 语言探针 3：无 setattr/getattr/hasattr 时的替代方案。
+# 关键问题：能否用身份比较（is）做「pending -> client」的侧表。
+
+class Box:
+    tokens: str
+
+    def __init__(self, tokens: str):
+        self.tokens = tokens
+
+
+def probe():
+    print("== 1. identity comparison ==")
+    a = Box("t")
+    b = Box("t")
+    c = a
+    try:
+        print(f"a_is_c={a == c}")
+        print(f"a_is_b={a == b}")
+    except Exception as e:
+        print(f"is_error={type_name(e)}: {e.message}")
+
+    print("== 2. identity through any ==")
+    aa: any = a
+    cc: any = c
+    try:
+        print(f"any_is={aa == cc}")
+    except Exception as e:
+        print(f"any_is_error={type_name(e)}: {e.message}")
+
+    print("== 3. list of pairs, search by identity ==")
+    pairs: list[list[any]] = []
+    pairs.append([a, "client-a"])
+    pairs.append([b, "client-b"])
+    found = "none"
+    for pair in pairs:
+        if pair[0] == c:
+            found = pair[1] as str
+    print(f"found={found}")
+
+    print("== 4. can we mutate a declared public field of a typed object passed in ==")
+    a.tokens = "changed"
+    print(f"a_tokens={a.tokens}")
+
+    print("== 5. hash / dict key with object ==")
+    d: dict[str, str] = {}
+    try:
+        d["k"] = "v"
+        print(f"dict_ok={d["k"]}")
+    except Exception as e:
+        print(f"dict_error={type_name(e)}")
+
+    print("== 6. return object from function typed as any / concrete ==")
+    r = make_box()
+    print(f"returned={r.tokens}")
+
+
+def make_box() -> Box:
+    return Box("from-fn")
+
+
+probe()

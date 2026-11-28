@@ -1,0 +1,55 @@
+## costs (llama.cpp b12170, A2 @ 997 MHz)
+OLMoE decode 12.15 ms/token (82.3 tok/s); DeepInfer fused decode 19.51 ms (51.3 tok/s)
+draft 530M Q4_0              353 MiB    6.26 ms/token = 0.51 of an OLMoE step
+draft 530M F16              1140 MiB   15.05 ms/token = 1.24 of an OLMoE step
+draft 1B-Instruct Q4_K_M     753 MiB   11.36 ms/token = 0.94 of an OLMoE step
+
+## verify pass of T tokens
+| T | llama.cpp ms | ×step | DeepInfer ms | ×step | distinct experts/layer | uniform | bytes model ×step |
+| 1 | 12.93 | 1.06 | 21.69 | 1.11 | 8.00 | 8.00 | 1.00 |
+| 2 | 14.38 | 1.18 | 26.81 | 1.37 | 12.76 | 15.00 | 1.39 |
+| 3 | 19.22 | 1.58 | 30.51 | 1.56 | 16.62 | 21.12 | 1.71 |
+| 4 | 23.71 | 1.95 | 36.88 | 1.89 | 19.85 | 26.48 | 1.98 |
+| 5 | 28.12 | 2.32 | 39.51 | 2.03 | 22.64 | 31.17 | 2.20 |
+| 6 | 33.09 | 2.72 | 41.54 | 2.13 | 25.04 | 35.28 | 2.40 |
+| 7 | 37.88 | 3.12 | 48.44 | 2.48 | 27.13 | 38.87 | 2.57 |
+| 8 | 43.68 | 3.60 | 52.46 | 2.69 | 29.03 | 42.01 | 2.73 |
+| 9 | 40.69 | 3.35 | 56.98 | 2.92 | 30.69 | 44.76 | 2.87 |
+
+## τ by teacher forcing (6 prompts × 128 tokens, positions 1..127)
+530M Q4_0    τ(k=1..6) = [1.705, 2.183, 2.427, 2.674, 2.843, 2.942]  per-position α_j = [0.7, 0.709, 0.756, 0.761, 0.729, 0.715]
+             P(first draft token right) by domain: [('chat', 0.654), ('explain', 0.559), ('code', 0.756), ('math', 0.787), ('list', 0.693)]
+1B-Instruct  τ(k=1..6) = [1.81, 2.411, 2.854, 3.162, 3.544, 3.772]  per-position α_j = [0.798, 0.817, 0.848, 0.848, 0.847, 0.847]
+             P(first draft token right) by domain: [('chat', 0.756), ('explain', 0.63), ('code', 0.921), ('math', 0.827), ('list', 0.732)]
+
+## end to end, llama.cpp draft-simple, fixed k, greedy
+| draft | k | τ (server) | tok/s | ×plain | identical | cycle ms | ideal cycle ms | overhead ms |
+| (none) | 0 | 1 | 80.56 | 1.00 | 6/6 | 12.41 | — | — |
+| 530M Q4_0 | 1 | 1.734 | 51.78 | 0.64 | 3/6 | 33.5 | 20.6 | 12.8 |
+| 530M Q4_0 | 2 | 2.207 | 44.33 | 0.55 | 3/6 | 49.8 | 31.7 | 18.0 |
+| 530M Q4_0 | 3 | 2.494 | 38.41 | 0.48 | 3/6 | 64.9 | 42.5 | 22.4 |
+| 530M Q4_0 | 4 | 2.748 | 34.75 | 0.43 | 3/6 | 79.1 | 53.1 | 25.9 |
+| 1B-Instruct | 1 | 1.829 | 45.49 | 0.56 | 3/6 | 40.2 | 25.7 | 14.5 |
+| 1B-Instruct | 2 | 2.473 | 40.71 | 0.51 | 3/6 | 60.8 | 41.9 | 18.8 |
+| 1B-Instruct | 3 | 3.008 | 37.28 | 0.46 | 3/6 | 80.7 | 57.8 | 22.9 |
+| 530M, synthetic τ=1.4 | 1 | 1.347 | 40.52 | 0.50 | (n/a) | 33.3 | 20.6 | — |
+| 530M, synthetic τ=1.4 | 2 | 1.286 | 25.85 | 0.32 | (n/a) | 49.7 | 31.7 | — |
+divergences from the target-only text (top-2 log-prob gap of the TARGET there): {'0:58': 0.0441, '1:28': 0.0188, '1:63': 0.0422, '1:68': 0.0256, '5:1': 0.0896}
+
+## break-even: τ (and α in the per-position decay model) needed to match plain decode
+| engine / draft | k=1 | k=2 | k=3 | k=4 |
+| llama.cpp + 530M (bench costs) | τ≥1.70 (α≥0.70) | τ≥2.61 (α≥0.86) | τ≥3.50 (α≥0.91) | τ≥4.38 (α≥0.93) |
+| llama.cpp + 1B (bench costs) | τ≥2.12 (impossible) | τ≥3.45 (impossible) | τ≥4.76 (impossible) | τ≥6.06 (impossible) |
+| llama.cpp + free draft (n-gram) | τ≥1.18 (α≥0.18) | τ≥1.58 (α≥0.41) | τ≥1.95 (α≥0.53) | τ≥2.32 (α≥0.60) |
+| DeepInfer + 530M-cost draft | τ≥1.69 (α≥0.69) | τ≥2.21 (α≥0.71) | τ≥2.85 (α≥0.78) | τ≥3.31 (α≥0.79) |
+| DeepInfer + free draft | τ≥1.37 (α≥0.37) | τ≥1.56 (α≥0.40) | τ≥1.89 (α≥0.51) | τ≥2.03 (α≥0.53) |
+τ≈1.4 at k=1 (the experiment's premise): {'llama.cpp + 530M (bench costs)': 67.8, 'llama.cpp + 1B (bench costs)': 54.4, 'llama.cpp + free draft (n-gram)': 97.4, 'DeepInfer + 530M-cost draft': 42.3, 'DeepInfer + free draft': 52.2} tok/s vs plain {'llama.cpp': 82.3, 'DeepInfer': 51.3}
+
+## the plan's model (draft_policy.py: VERIFY_GROWTH=0.06, DRAFT_STEP_MS=0.07) vs measured, 530M, T_base=12.15
+α measured = 0.700; select_tier(GENERAL, α, cap_hit=False) = DRAFT_1B; best_k(α, cap=8, T_base) = 5
+| k | plan step ms | measured cycle ms | plan tok/s | measured tok/s |
+| 1 | 12.95 | 33.5 | 131.3 | 51.8 |
+| 2 | 13.75 | 49.8 | 159.3 | 44.3 |
+| 3 | 14.54 | 64.9 | 174.1 | 38.4 |
+| 4 | 15.34 | 79.1 | 180.6 | 34.7 |
+A2-calibrated constants: growth 0.280 per drafted token (mean over k=1..4), c 6.26 ms -> best k 1, 77.9 tok/s < plain 82.3: the policy keeps drafting (best_k >= 1, select_tier only checks α >= MIN_ALPHA=0.35)

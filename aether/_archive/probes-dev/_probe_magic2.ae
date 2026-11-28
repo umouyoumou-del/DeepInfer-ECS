@@ -1,0 +1,15 @@
+import os
+import sys
+import binpack
+
+def run_all():
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    p = os.join(here, "_fixtures_gguf_index/ok.gguf")
+    data = os.read_bytes(p)
+    print("size", data.length)
+    print("first4", [int(data[i]) for i in range(4)])
+    m = binpack.slice_bytes(data, 0, 4)
+    print("m", [int(x) for x in m], "len", m.length)
+    print("cmp", int(m[0]) == 71, int(m[1]) == 85, int(m[2]) == 85, int(m[3]) == 70)
+
+run_all()

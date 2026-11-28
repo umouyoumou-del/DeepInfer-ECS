@@ -1,0 +1,323 @@
+"""ECS 控制面策略核（对应 deepinfer/ecs/ecs_core.cpp + core.py）。
+
+原仓库把 CPU 记账层写成一份 C++ 共享库（`ecs_core.cpp`），由 `core.py` 用
+ctypes 装载并给出 `ECSCore` 门面。P0 的目标是把这两者合并成一个 Aether
+单二进制——不再需要运行时 `g++`/`clang++` 编译 `.dll`，策略核直接编译进可执行
+文件。
+
+本文件逐行复刻 `ecs_core.cpp` 的语义，**不做任何「改良」**，以便与 C++ 侧
+逐条对拍：
+
+* `g_entries` 是一个「key -> EcsEntry」表，容量上限 65536。
+* 首次 `touch` 新建条目时 **heat 直接取 heat_delta**（可为负，不做截断）；
+  仅对已存在条目更新时用 `max(0.0, heat + heat_delta)` 截断到 0。
+* `choose_victim` 的打分是 `heat - age * 1e-9`（age = tick - last_tick，且
+  tick 落后于 last_tick 时 age 记 0）；取分数最小者，分数相等时取 age 更大者。
+  `required_bytes` 在 C++ 里只留了一句注释、并无实际过滤，这里如实保留。
+* 返回码：`touch` 新建失败（表满）返回 -2；`set_tier`/`remove`/`lookup`/
+  `choose_victim` 未命中返回 -1；`plan_chunks` 参数非法返回 -1。
+* `plan_chunks` 不对负数 token 计数求和（`counts[end] > 0 ? counts[end] : 0`）。
+
+与 C++ 的唯一差异（已在注释中标明、且不影响任何可观测决策）：
+`std::unordered_map` 的遍历顺序不属于标准契约，原实现里 `choose_victim` 的
+遍历序因此是「实现相关」的；这里固定为 **插入顺序**（Aether dict 保序），
+oracle 侧同样按插入顺序遍历，两侧完全一致。只有当两个条目的 (score, age)
+完全相等时，遍历序才会影响 victim，测试用例刻意避开这种歧义。
+"""
+
+
+# 一条放置记录。字段与 EcsEntry 一一对应（internal，字段名不对外）。
+class EcsEntry:
+    key: u64
+    tier: int
+    device: int
+    nbytes: u64
+    heat: float
+    last_tick: u64
+    pinned: int
+
+    def __init__(
+        self,
+        key: u64,
+        tier: int,
+        device: int,
+        nbytes: u64,
+        heat: float,
+        last_tick: u64,
+        pinned: int,
+    ):
+        self.key = key
+        self.tier = tier
+        self.device = device
+        self.nbytes = nbytes
+        self.heat = heat
+        self.last_tick = last_tick
+        self.pinned = pinned
+
+
+# choose_victim 的打分：heat 主导、age 破平（age 越大分数越低 → 更该淘汰旧条目）。
+def ecs_score(heat: float, last_tick: u64, tick: u64) -> float:
+    age: float = 0.0
+    if tick >= last_tick:
+        age = float(tick - last_tick)
+    # 与 C++ 完全一致的常量 1.0e-9。
+    return heat - age * 1.0e-9
+
+
+# 控制面策略核。对应 C++ 里的全局 `g_entries` + 一组 extern "C" 函数。
+class ECSCore:
+    # 容量上限。对应 C++ 里 `if (g_entries.size() >= 65536) return -2;`。
+    MAX_ENTRIES: int = 65536
+
+    _entries: dict[u64, EcsEntry]
+    _order: list[u64]
+    _lock: Mutex
+
+    def __init__(self):
+        self._entries = {}
+        # 插入顺序表：dict 本身保序，但删除后再插入会挪到末尾；这里额外维护
+        # 一份 key 顺序，等价于 unordered_map「先 erase 再 emplace」的效果，
+        # 也让 choose_victim 的遍历序显式可控。
+        self._order = []
+        self._lock = Mutex()
+
+    # ---------------------------------------------------------------- 基本操作
+
+    def reset(self):
+        """清空所有条目。对应 `ecs_reset`。"""
+        with self._lock:
+            self._entries = {}
+            self._order = []
+
+    def touch(
+        self,
+        key: u64,
+        tier: int,
+        device: int,
+        nbytes: u64,
+        tick: u64,
+        heat_delta: float,
+    ) -> int:
+        """触摸一个专家。对应 `ecs_touch`：新建返回 0、表满返回 -2。"""
+        with self._lock:
+            existing = self._entries.get(key)
+            if existing == null:
+                if len(self._entries) >= self.MAX_ENTRIES:
+                    return -2
+                # 首建：heat 直接取 heat_delta（不截断到 0，与 C++ 一致）。
+                entry = EcsEntry(key, tier, device, nbytes, heat_delta, tick, 0)
+                self._entries[key] = entry
+                self._order.append(key)
+                return 0
+            # 已存在：更新放置，heat 累加后截断到 0。
+            existing.tier = tier
+            existing.device = device
+            existing.nbytes = nbytes
+            new_heat = existing.heat + heat_delta
+            if new_heat < 0.0:
+                new_heat = 0.0
+            existing.heat = new_heat
+            existing.last_tick = tick
+            return 0
+
+    def set_tier(self, key: u64, tier: int, device: int) -> int:
+        """只改 tier/device。对应 `ecs_set_tier`：未命中返回 -1。"""
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry == null:
+                return -1
+            entry.tier = tier
+            entry.device = device
+            return 0
+
+    def set_pinned(self, key: u64, pinned: int) -> int:
+        """钉住 / 解钉一个条目。未命中返回 -1。
+
+        **这是 Aether 侧新增的接口，C++ 版本没有。** 原版 `EcsEntry` 里有
+        `pinned` 字段、`ecs_choose_victim` 也会跳过 `pinned != 0` 的条目，
+        但没有任何导出函数能把它置 1（`ecs_touch` 新建恒写 0，命中时只改
+        tier/device/bytes/heat/last_tick，不碰 pinned），所以那条过滤分支在
+        原版里是**不可达的死代码**。为了能真正验证这一分支（控制器将来若要把
+        模型权重常驻在某个 tier，就需要它），这里补一个 setter；oracle 侧用
+        「直接改字段」的等价操作对齐。
+        """
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry == null:
+                return -1
+            entry.pinned = pinned
+            return 0
+
+    def remove(self, key: u64) -> int:
+        """删除条目。对应 `ecs_remove`：删掉返回 0，不存在返回 -1。"""
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry == null:
+                return -1
+            del self._entries[key]
+            # 从顺序表里移除（保持遍历序正确）。
+            kept: list[u64] = []
+            for k in self._order:
+                if k != key:
+                    kept.append(k)
+            self._order = kept
+            return 0
+
+    def choose_victim(
+        self, tier: int, device: int, required_bytes: u64, tick: u64
+    ) -> u64?:
+        """挑一个淘汰对象。对应 `ecs_choose_victim`：无候选返回 null（C++ -1）。
+
+        `required_bytes` 在 C++ 里只留注释、无实际过滤，这里同样忽略它，
+        但保留参数以便调用方零改动迁移。
+        """
+        with self._lock:
+            victim: EcsEntry? = null
+            victim_score: float = 0.0
+            victim_age: u64 = 0
+            for key in self._order:
+                entry = self._entries.get(key)
+                if entry == null:
+                    continue
+                if entry.pinned != 0:
+                    continue
+                if tier >= 0 and entry.tier != tier:
+                    continue
+                if device >= 0 and entry.device != device:
+                    continue
+                # required_bytes 过滤在 C++ 中为空操作，这里刻意不做。
+                score = ecs_score(entry.heat, entry.last_tick, tick)
+                age: u64 = 0
+                if tick >= entry.last_tick:
+                    age = tick - entry.last_tick
+                if victim == null:
+                    victim = entry
+                    victim_score = score
+                    victim_age = age
+                elif score < victim_score:
+                    victim = entry
+                    victim_score = score
+                    victim_age = age
+                elif score == victim_score and age > victim_age:
+                    victim = entry
+                    victim_score = score
+                    victim_age = age
+            if victim == null:
+                return null
+            return victim.key
+
+    def lookup(
+        self, key: u64
+    ) -> (int, int, u64, float, u64)?:
+        """查条目，返回 (tier, device, bytes, heat, last_tick)；未命中返回 null。"""
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry == null:
+                return null
+            return (entry.tier, entry.device, entry.nbytes, entry.heat, entry.last_tick)
+
+    def entry_count(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    # ---------------------------------------------------------------- 分块打包
+
+    def plan_chunks_code(
+        self,
+        expert_ids: list[int],
+        counts: list[int],
+        max_experts: int,
+        max_tokens: int,
+    ) -> (int, list[(int, int)]):
+        """对应 `ecs_plan_chunks`。返回 (返回码, 块列表)。
+
+        C++ 在下列情况返回 -1：count<0、max_experts<1、max_tokens<1、
+        out_capacity<1（这里 out_capacity 恒为 count+1）。否则返回块数。
+        注意 C++ **不对该函数加锁**，这里同样不加。
+        """
+        count = len(expert_ids)
+        if count < 0 or max_experts < 1 or max_tokens < 1 or count + 1 < 1:
+            empty: list[(int, int)] = []
+            return (-1, empty)
+        chunks: list[(int, int)] = []
+        start = 0
+        while start < count:
+            end = start
+            tokens: int = 0
+            while end < count and end - start < max_experts:
+                nxt: int = 0
+                raw = counts[end]
+                if raw > 0:
+                    nxt = raw
+                if end > start and tokens + nxt > max_tokens:
+                    break
+                tokens += nxt
+                end += 1
+            if end == start:
+                end += 1
+            chunks.append((start, end - start))
+            start = end
+        return (len(chunks), chunks)
+
+
+# ctypes 门面在 `core.py` 里的 8 个方法名，这里给一个同名便捷包装，
+# 方便把原先 `core.ECSCore()` 的调用点无缝换成本模块。
+class ECSCoreFacade:
+    _core: ECSCore
+
+    def __init__(self):
+        self._core = ECSCore()
+
+    def reset(self):
+        self._core.reset()
+
+    def touch(
+        self,
+        key: int,
+        tier: int,
+        device: int,
+        nbytes: int,
+        tick: int,
+        heat_delta: float,
+    ) -> int:
+        return self._core.touch(
+            u64(key), tier, device, u64(nbytes), u64(tick), heat_delta
+        )
+
+    def set_tier(self, key: int, tier: int, device: int) -> int:
+        return self._core.set_tier(u64(key), tier, device)
+
+    def remove(self, key: int) -> int:
+        return self._core.remove(u64(key))
+
+    def choose_victim(
+        self, tier: int, device: int, required_bytes: int, tick: int
+    ) -> int:
+        got = self._core.choose_victim(tier, device, u64(required_bytes), u64(tick))
+        if got == null:
+            return -1
+        return int(got)
+
+    def entry_count(self) -> int:
+        return self._core.entry_count()
+
+    def plan_chunks(
+        self,
+        expert_ids: list[int],
+        counts: list[int],
+        *,
+        max_experts: int,
+        max_tokens: int,
+    ) -> list[(int, int)]:
+        # 与 core.py 的 plan_chunks 对齐：长度不一致抛 ValueError；其余走 C++ 语义。
+        if len(expert_ids) != len(counts):
+            raise ValueError("expert_ids and counts must have equal length")
+        if len(expert_ids) == 0:
+            out: list[(int, int)] = []
+            return out
+        code, chunks = self._core.plan_chunks_code(
+            expert_ids, counts, max(1, max_experts), max(1, max_tokens)
+        )
+        if code < 0:
+            raise RuntimeError("C++ ECS chunk planner failed")
+        return chunks

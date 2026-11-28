@@ -1,0 +1,21 @@
+import core.attrdict
+import json
+import os
+import model_spec
+
+doc = json.loads_dict(os.read_file("X:/DeepInfer-ECS/aether/expected_model_spec.json"))
+pi = doc["parse_inputs"] as dict[str, any]
+cfg = pi["qwen2_full"] as dict[str, any]
+print("cfg type:", type_name(cfg))
+print("hidden_size:", cfg["hidden_size"], type_name(cfg["hidden_size"]))
+print("torch_dtype:", cfg["torch_dtype"], type_name(cfg["torch_dtype"]))
+print("rms_norm_eps:", cfg["rms_norm_eps"], type_name(cfg["rms_norm_eps"]), str(cfg["rms_norm_eps"]))
+print("rope_theta:", cfg["rope_theta"], type_name(cfg["rope_theta"]), str(cfg["rope_theta"]))
+sp = model_spec.get_adapter(cfg, "config.json").parse(cfg, "config.json")
+print("parsed:", sp.family, sp.hidden_size, str(sp.dtype))
+g = sp.to_gpt_config() as attrdict.AttrDict
+print("gpt keys n:", len(g.keys()), g.keys()[0])
+mc = sp.to_model_config() as attrdict.AttrDict
+print("mc keys n:", len(mc.keys()))
+mm = mc.get_item("sentence_level_mask") as attrdict.AttrDict
+print("mask keys:", mm.keys())

@@ -1,0 +1,33 @@
+import quantization.pyrepr as pyrepr
+import json
+
+def run_p6():
+    ls: list[str] = ["Qwen2ForCausalLM"]
+    print("repr_ls1: " + pyrepr.py_repr(ls))
+    ls2: list[str] = ["Qwen2ForCausalLM", "Other"]
+    print("repr_ls2: " + pyrepr.py_repr(ls2))
+    print("str_ls2: " + pyrepr.py_str(ls2))
+
+    ld: dict[str, any] = {}
+    ld["type"] = "linear"
+    ld["factor"] = 2.0
+    print("repr_dict: " + pyrepr.py_repr(ld))
+
+    le: dict[str, any] = {}
+    print("repr_empty_dict: " + pyrepr.py_repr(le))
+
+    print("repr_bool: " + pyrepr.py_repr(true) + " " + pyrepr.py_repr(false))
+    print("repr_null: " + pyrepr.py_repr(null))
+    print("repr_int: " + pyrepr.py_repr(4))
+    print("repr_float: " + pyrepr.py_repr(2.0))
+
+    # 嵌套
+    n: dict[str, any] = {}
+    n["k"] = [1, true, null, "s"]
+    print("repr_nested: " + pyrepr.py_repr(n))
+
+    # 元组
+    t = (1, -1)
+    print("repr_tuple: " + pyrepr.py_repr(t))
+
+run_p6()

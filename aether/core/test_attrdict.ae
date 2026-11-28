@@ -1,0 +1,226 @@
+# core/attrdict.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_attrdict.py（exec 加载 Python 原版 AttrDict 后跑出的 40 个
+# 场景）。本脚本用同一份 JSON 重放同样的「初始文档 + 操作步骤 + 探针」，
+# 逐条比对字符串结果。
+#
+# 探针输出统一成字符串，方便逐字比对：
+#   repr          -> json.dumps(data, indent=4)      等价 Python 的 __repr__
+#   canon         -> json.dumps(data, sort_keys)     合并结果用（键顺序不保证）
+#   keys          -> 键列表的规范化 JSON
+#   value/attr    -> 目标值的规范化 JSON
+#   type_of_path  -> AttrDict / dict / list / other
+#
+# 异常也当成结果比：Python 的 AttributeError 在本移植里是自建同名类，
+# 期望侧记录为 {"type":"AttributeError","message":"q"}，这里比 "类型:消息"。
+
+import attrdict
+import json
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_attrdict.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def kind_name(value: any) -> str:
+    if value is attrdict.AttrDict:
+        return "AttrDict"
+    as_map = value as? dict[str, any]
+    if as_map != null:
+        return "dict"
+    as_list = value as? list[any]
+    if as_list != null:
+        return "list"
+    return "other"
+
+
+def child(cur: any, key: str) -> any:
+    if cur is attrdict.AttrDict:
+        return cur.get_item(key)
+    plain = cur as? dict[str, any]
+    if plain == null:
+        raise TypeError("不是映射：" + key)
+    return plain[key]
+
+
+def walk(doc: any, path: list[any]) -> any:
+    cur: any = doc
+    for raw in path:
+        cur = child(cur, raw as str)
+    return cur
+
+
+def canon_of(value: any) -> str:
+    if value is attrdict.AttrDict:
+        return value.canon()
+    return json.dumps(value, 0, true)
+
+
+def path_of(spec: dict[str, any]) -> list[any]:
+    raw = spec.get("path")
+    if raw == null:
+        return []
+    return raw as list[any]
+
+
+def set_at(d: attrdict.AttrDict, path: list[any], value: any):
+    cur: any = d
+    idx = 0
+    while idx < path.length - 1:
+        cur = child(cur, path[idx] as str)
+        idx += 1
+    key = path[path.length - 1] as str
+    if cur is attrdict.AttrDict:
+        cur.set(key, value)
+    else:
+        plain = cur as? dict[str, any]
+        if plain == null:
+            raise TypeError("不是映射：" + key)
+        plain[key] = value
+
+
+def apply_steps(doc: dict[str, any], steps: list[any]) -> attrdict.AttrDict:
+    d = attrdict.AttrDict.of(doc)
+    for raw in steps:
+        step = raw as dict[str, any]
+        op = step["op"] as str
+        if op == "set":
+            d.set(step["key"] as str, step["value"])
+        elif op == "setattr":
+            d.set_attr(step["key"] as str, step["value"])
+        elif op == "del":
+            d.remove(step["key"] as str)
+        elif op == "delattr":
+            d.delete_attr(step["key"] as str)
+        elif op == "setdefault":
+            default: any = null
+            if step.contains("value"):
+                default = step["value"]
+            d.setdefault(step["key"] as str, default)
+        elif op == "update":
+            d.update(step["value"] as dict[str, any])
+        elif op == "alias":
+            d.set(step["dst"] as str, d.get_item(step["src"] as str))
+        elif op == "setpath":
+            set_at(d, step["path"] as list[any], step["value"])
+        elif op == "merge_inplace":
+            if step["mode"] as str == "iadd":
+                d.iplus(step["value"] as dict[str, any])
+            else:
+                d.iunion(step["value"] as dict[str, any])
+        elif op == "add":
+            d = d.plus(step["value"] as dict[str, any])
+        elif op == "radd":
+            d = d.rplus(step["value"] as dict[str, any])
+        elif op == "or":
+            d = d.union(step["value"] as dict[str, any])
+        elif op == "ror":
+            d = d.runion(step["value"] as dict[str, any])
+        elif op == "merge":
+            left = step["left"] as dict[str, any]
+            right = step["right"] as dict[str, any]
+            # Python 侧 merge 返回普通 dict；这里包一层 AttrDict 便于后续探针，
+            # 只影响「根节点类型」这一项，合并类用例都不探根类型。
+            d = attrdict.AttrDict.of(attrdict.merge(left, right))
+        elif op == "copy":
+            d = d.copy()
+        else:
+            raise ValueError("未知 op: " + op)
+    return d
+
+
+def probe(d: attrdict.AttrDict, spec: dict[str, any]) -> str:
+    kind = spec["kind"] as str
+    if kind == "repr":
+        return d.repr_str()
+    elif kind == "canon":
+        return d.canon()
+    elif kind == "keys":
+        return json.dumps(d.keys(), 0, true)
+    elif kind == "type_of_path":
+        return kind_name(walk(d, path_of(spec)))
+    elif kind == "value":
+        return canon_of(walk(d, path_of(spec)))
+    elif kind == "attr":
+        return canon_of(d.get_attr(spec["name"] as str))
+    raise ValueError("未知 probe: " + kind)
+
+
+def run_case(case: dict[str, any]):
+    tag = case["tag"] as str
+    doc = case["doc"] as dict[str, any]
+    steps = case["steps"] as list[any]
+    spec = case["probe"] as dict[str, any]
+    wants_error = case.contains("error")
+
+    got = ""
+    err = ""
+    try:
+        d = apply_steps(doc, steps)
+        got = probe(d, spec)
+    except attrdict.AttributeError as e:
+        err = "AttributeError:" + e.message
+    except Exception as e:
+        err = "Exception:" + e.message
+
+    if wants_error:
+        want = case["error"] as dict[str, any]
+        want_text = (want["type"] as str) + ":" + (want["message"] as str)
+        check(tag + " [raises]", err, want_text)
+        return
+
+    if err != "":
+        check(tag, err, case["result"] as str)
+    else:
+        check(tag, got, case["result"] as str)
+
+
+def test_merge_is_pure():
+    """merge 不能改动入参（Python 版是纯函数，这里同样逐键新建 dict）。"""
+    left: dict[str, any] = {"a": {"x": 1, "y": 2}}
+    right: dict[str, any] = {"a": {"z": 9}}
+    first = attrdict.merge(left, right)
+    second = attrdict.merge(left, right)
+    check(
+        "merge.pure.left",
+        json.dumps(left, 0, true),
+        "{\"a\": {\"x\": 1, \"y\": 2}}",
+    )
+    check("merge.pure.right", json.dumps(right, 0, true), "{\"a\": {\"z\": 9}}")
+    check(
+        "merge.pure.idempotent",
+        json.dumps(first, 0, true),
+        json.dumps(second, 0, true),
+    )
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    cases = expected["cases"] as list[any]
+    for raw in cases:
+        run_case(raw as dict[str, any])
+    test_merge_is_pure()
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"attrdict 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

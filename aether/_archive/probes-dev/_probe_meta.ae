@@ -1,0 +1,14 @@
+import os
+import sys
+import gguf_index
+
+def run_all():
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    p = os.join(here, "_fixtures_gguf_index/metadata.gguf")
+    idx = gguf_index.GGUFIndex(p, false)
+    for k in idx.metadata.keys():
+        v = idx.metadata[k]
+        print(k, "=>", type_name(v), "|", str(v))
+    idx.close()
+
+run_all()

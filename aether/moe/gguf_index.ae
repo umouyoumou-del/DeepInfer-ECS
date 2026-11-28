@@ -1,0 +1,671 @@
+"""GGUF 表头二进制解析 + 张量读写（对应 deepinfer/moe/gguf_index.py）。
+
+原版依赖 ``numpy``（反量化）与 ``mmap``（按需切片）。Aether 侧做了三处替换：
+
+1. **整文件读入内存**。``use_mmap`` 形参保留但忽略——表头解析与切片都在
+   ``os.read_bytes`` 得到的 ``list[u8]`` 上做。
+2. **结构体拆包用 ``binpack``**。标量用 ``unpack_ints``；``u64`` 一律走
+   ``index_u64``（``unpack_ints("<Q")`` 在值超过 int64 上限时会抛）。
+3. **反量化调 ``gguf_table.dequantize``**，而不是 ``gguf.dequantize``。
+
+``KeyError`` 的坑：Python 的 ``str(KeyError(msg))`` 是 ``repr(msg)``（加引号、
+把反斜杠翻倍）。Aether 的 ``KeyError.message`` 却只是裸消息。基准文件是对
+``str(exc)`` 取的，所以这里必须先用 ``_py_repr_str`` 把消息做成 Python repr 的
+样子再抛，才能逐字命中（路径分隔符的 ``\\\\`` → ``//`` 由测试侧 ``norm`` 处理）。
+"""
+
+import binpack
+import os
+
+import gguf_error
+import gguf_table as gt
+
+
+# GGUF metadata value type ids（与 Python 侧 _GGUF_* 常量一一对应）
+_GGUF_UINT8 = 0
+_GGUF_INT8 = 1
+_GGUF_UINT16 = 2
+_GGUF_INT16 = 3
+_GGUF_UINT32 = 4
+_GGUF_INT32 = 5
+_GGUF_FLOAT32 = 6
+_GGUF_BOOL = 7
+_GGUF_STRING = 8
+_GGUF_ARRAY = 9
+_GGUF_UINT64 = 10
+_GGUF_INT64 = 11
+_GGUF_FLOAT64 = 12
+
+# GGML 张量类型 id（只用到 view 分支需要的两个）
+_GGML_F32 = 0
+_GGML_F16 = 1
+
+
+# ---------------------------------------------------------- Python 语义小工具
+
+
+def _py_repr_str(value: str) -> str:
+    """Python ``repr(str)``：优先单引号；串内有 ' 且没有 " 时改用双引号。"""
+    has_single = value.contains("'")
+    has_double = value.contains("\"")
+    quote = "'"
+    if has_single and not has_double:
+        quote = "\""
+    out = quote
+    for raw in value:
+        ch = str(raw)
+        if ch == "\\":
+            out += "\\\\"
+        elif ch == quote:
+            out += "\\" + quote
+        elif ch == "\t":
+            out += "\\t"
+        elif ch == "\n":
+            out += "\\n"
+        elif ch == "\r":
+            out += "\\r"
+        else:
+            out += ch
+    return out + quote
+
+
+_PRINTABLE = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+
+def _py_bytes_repr(data: list[u8]) -> str:
+    """Python ``repr(bytes)``：可打印 ASCII 原样，其余转 ``\\xNN``。"""
+    out = "b'"
+    for raw in data:
+        b = int(raw)
+        if b == 92:
+            out += "\\\\"
+        elif b == 39:
+            out += "\\'"
+        elif b == 9:
+            out += "\\t"
+        elif b == 10:
+            out += "\\n"
+        elif b == 13:
+            out += "\\r"
+        elif b >= 32 and b < 127:
+            out += _PRINTABLE[b - 32]
+        else:
+            hi = (b >> 4) & 15
+            lo = b & 15
+            out += "\\x" + _hex_digit(hi) + _hex_digit(lo)
+    return out + "'"
+
+
+def _hex_digit(n: int) -> str:
+    if n < 10:
+        return str(n)
+    if n == 10:
+        return "a"
+    if n == 11:
+        return "b"
+    if n == 12:
+        return "c"
+    if n == 13:
+        return "d"
+    if n == 14:
+        return "e"
+    return "f"
+
+
+def _prod(values: list[int]) -> int:
+    out = 1
+    for v in values:
+        out = out * v
+    return out
+
+
+def _dims_repr(dims: list[int]) -> str:
+    """Python tuple 的 repr：``(256, 2)`` / ``(256,)``。"""
+    parts: list[str] = []
+    for d in dims:
+        parts.append(str(d))
+    if parts.length == 1:
+        return "(" + parts[0] + ",)"
+    return "(" + parts.join(", ") + ")"
+
+
+def _int_of(value: any) -> int:
+    """``int(x)`` 的窄化：bool→0/1、int 原样、u64/float/str 转 int。"""
+    if value is bool:
+        if value:
+            return 1
+        return 0
+    if value is int:
+        return value
+    if value is u64:
+        return int(value)
+    if value is float:
+        return int(value)
+    if value is str:
+        return int(value)
+    raise TypeError(
+        "int() argument must be a string or a number, not '" + type_name(value) + "'"
+    )
+
+
+# -------------------------------------------------------------- 张量描述
+
+
+class TENSORINFO:
+    """一个 GGUF 张量描述符（对应 ``GGUFTensorInfo``）。"""
+
+    name: str
+    dims: list[int]
+    qtype: int
+    offset: int
+    nbytes: int
+
+    def __init__(self, name: str, dims: list[int], qtype: int, offset: int, nbytes: int):
+        self.name = name
+        self.dims = dims
+        self.qtype = qtype
+        self.offset = offset
+        self.nbytes = nbytes
+
+    prop element_count -> int:
+        return _prod(self.dims)
+
+    prop block_size -> int:
+        return gt.block_size_of(self.qtype)
+
+    prop type_size -> int:
+        return gt.type_size_of(self.qtype)
+
+    prop qtype_name -> str:
+        return gt.qtype_name(self.qtype)
+
+    prop is_quantized -> bool:
+        return gt.is_quantized(self.qtype)
+
+    prop byte_shape -> list[int]:
+        if not self.is_quantized:
+            raise ValueError(self.name + " is not quantized")
+        rev: list[int] = []
+        i = self.dims.length - 1
+        while i >= 0:
+            rev.append(self.dims[i])
+            i -= 1
+        last = rev[rev.length - 1] // self.block_size * self.type_size
+        out: list[int] = []
+        k = 0
+        while k < rev.length - 1:
+            out.append(rev[k])
+            k += 1
+        out.append(last)
+        return out
+
+    prop numpy_shape -> list[int]:
+        out: list[int] = []
+        i = self.dims.length - 1
+        while i >= 0:
+            out.append(self.dims[i])
+            i -= 1
+        return out
+
+
+class TensorArray:
+    """反量化/视图结果的轻量载体：扁平数据 + shape + dtype。
+
+    Aether 没有 numpy ndarray，也建不出真正的 N 维数组，所以把「值」摊平成
+    ``list[float]``，另用 ``shape`` / ``dtype`` 记下原版 ndarray 的两个最常被
+    观察的属性（``unquantized_read`` 就对 ``f16_shape`` / ``f16_dtype`` 断言）。
+    """
+
+    data: list[float]
+    shape: list[int]
+    dtype: str
+
+    def __init__(self, data: list[float], shape: list[int], dtype: str):
+        self.data = data
+        self.shape = shape
+        self.dtype = dtype
+
+
+# ------------------------------------------------------------ 表头读取器
+
+
+class _HeaderReader:
+    """游标式读取器，等价 Python 的 ``_HeaderReader``（基于 file object）。"""
+
+    data: list[u8]
+    path: str
+    pos: int
+
+    def __init__(self, data: list[u8], path: str):
+        self.data = data
+        self.path = path
+        self.pos = 0
+
+    def read_exact(self, size: int) -> list[u8]:
+        start = self.pos
+        end = start + size
+        if end > self.data.length:
+            got = self.data.length - start
+            if got < 0:
+                got = 0
+            raise gguf_error.GGUFTruncatedError(
+                self.path
+                + " ended while reading GGUF header at offset "
+                + str(start)
+                + " (wanted "
+                + str(size)
+                + " bytes, got "
+                + str(got)
+                + ")"
+            )
+        chunk = binpack.slice_bytes(self.data, start, end)
+        self.pos = end
+        return chunk
+
+    def u32(self) -> int:
+        return binpack.unpack_ints("<I", self.read_exact(4), 0)[0]
+
+    def u64(self) -> u64:
+        return binpack.index_u64(self.read_exact(8), 0)
+
+    def string(self) -> str:
+        size = _int_of(self.u64())
+        return self.read_exact(size).decode()
+
+    def scalar(self, value_type: int) -> any:
+        if value_type == _GGUF_STRING:
+            return self.string()
+        if value_type == _GGUF_ARRAY:
+            raise ValueError("arrays are not scalars")
+        if value_type == _GGUF_UINT8:
+            return binpack.unpack_ints("<B", self.read_exact(1), 0)[0]
+        if value_type == _GGUF_INT8:
+            return binpack.unpack_ints("<b", self.read_exact(1), 0)[0]
+        if value_type == _GGUF_UINT16:
+            return binpack.unpack_ints("<H", self.read_exact(2), 0)[0]
+        if value_type == _GGUF_INT16:
+            return binpack.unpack_ints("<h", self.read_exact(2), 0)[0]
+        if value_type == _GGUF_UINT32:
+            return binpack.unpack_ints("<I", self.read_exact(4), 0)[0]
+        if value_type == _GGUF_INT32:
+            return binpack.unpack_ints("<i", self.read_exact(4), 0)[0]
+        if value_type == _GGUF_FLOAT32:
+            got = binpack.unpack_from("<f", self.read_exact(4), 0)
+            return got[0] as? float
+        if value_type == _GGUF_BOOL:
+            raw = binpack.unpack_ints("<B", self.read_exact(1), 0)[0]
+            return raw != 0
+        if value_type == _GGUF_UINT64:
+            return self.u64()
+        if value_type == _GGUF_INT64:
+            return binpack.unpack_ints("<q", self.read_exact(8), 0)[0]
+        if value_type == _GGUF_FLOAT64:
+            got = binpack.unpack_from("<d", self.read_exact(8), 0)
+            return got[0] as? float
+        raise gguf_error.GGUFError(
+            "unknown GGUF metadata value type " + str(value_type)
+        )
+
+    def skip_array_elements(self, element_type: int, count: int):
+        if element_type == _GGUF_STRING:
+            i = 0
+            while i < count:
+                size = _int_of(self.u64())
+                self.pos += size
+                i += 1
+            return
+        if element_type == _GGUF_ARRAY:
+            i = 0
+            while i < count:
+                nested_type = self.u32()
+                nested_count = _int_of(self.u64())
+                self.skip_array_elements(nested_type, nested_count)
+                i += 1
+            return
+        size = _scalar_size(element_type)
+        self.pos += size * count
+
+    def metadata_value(self, value_type: int, max_array: int) -> any:
+        if value_type != _GGUF_ARRAY:
+            return self.scalar(value_type)
+        element_type = self.u32()
+        count = _int_of(self.u64())
+        if count > max_array:
+            self.skip_array_elements(element_type, count)
+            out: dict[str, any] = {}
+            out["array_element_type"] = element_type
+            out["array_length"] = count
+            return out
+        items: list[any] = []
+        i = 0
+        while i < count:
+            items.append(self.metadata_value(element_type, max_array))
+            i += 1
+        return items
+
+
+def _scalar_size(value_type: int) -> int:
+    """数组跳过时用：给定标量类型的字节宽度；未知类型抛 GGUFError。"""
+    if value_type == _GGUF_UINT8:
+        return 1
+    if value_type == _GGUF_INT8:
+        return 1
+    if value_type == _GGUF_UINT16:
+        return 2
+    if value_type == _GGUF_INT16:
+        return 2
+    if value_type == _GGUF_UINT32:
+        return 4
+    if value_type == _GGUF_INT32:
+        return 4
+    if value_type == _GGUF_FLOAT32:
+        return 4
+    if value_type == _GGUF_BOOL:
+        return 1
+    if value_type == _GGUF_UINT64:
+        return 8
+    if value_type == _GGUF_INT64:
+        return 8
+    if value_type == _GGUF_FLOAT64:
+        return 8
+    raise gguf_error.GGUFError(
+        "unknown GGUF array element type " + str(value_type)
+    )
+
+
+# ---------------------------------------------------------------- 主索引
+
+
+class GGUFIndex:
+    """解析后的 GGUF 表头 + 整文件字节缓存。"""
+
+    path: str
+    file_size: int
+    tensors: dict[str, TENSORINFO]
+    metadata: dict[str, any]
+    version: int
+    alignment: int
+    data_start: int
+    tensor_data_bytes: int
+    _data: list[u8]
+
+    def __init__(self, path: str, use_mmap: bool = true):
+        self.path = path
+        if not os.is_file(path):
+            raise FileNotFoundError(path)
+        self.file_size = os.file_size(path)
+        self.tensors = {}
+        self.metadata = {}
+        self.version = 0
+        self.alignment = 32
+        self.data_start = 0
+        self.tensor_data_bytes = 0
+        data = os.read_bytes(path)
+        self._data = data
+
+        reader = _HeaderReader(data, path)
+        magic = reader.read_exact(4)
+        if not _is_gguf_magic(magic):
+            raise gguf_error.GGUFError(
+                path + " is not a GGUF file (magic=" + _py_bytes_repr(magic) + ")"
+            )
+        self.version = reader.u32()
+        if self.version != 2 and self.version != 3:
+            raise gguf_error.GGUFError("unsupported GGUF version " + str(self.version))
+        tensor_count = _int_of(reader.u64())
+        metadata_count = _int_of(reader.u64())
+
+        i = 0
+        while i < metadata_count:
+            key = reader.string()
+            value_type = reader.u32()
+            self.metadata[key] = reader.metadata_value(value_type, 32)
+            i += 1
+
+        if self.metadata.contains("general.alignment"):
+            self.alignment = _int_of(self.metadata["general.alignment"])
+        else:
+            self.alignment = 32
+        if self.alignment < 1 or (self.alignment & (self.alignment - 1)) != 0:
+            raise gguf_error.GGUFError("invalid GGUF alignment " + str(self.alignment))
+
+        j = 0
+        while j < tensor_count:
+            name = reader.string()
+            n_dims = reader.u32()
+            if n_dims < 1 or n_dims > 8:
+                raise gguf_error.GGUFError(
+                    "tensor " + _py_repr_str(name) + " has invalid rank " + str(n_dims)
+                )
+            dims: list[int] = []
+            d = 0
+            while d < n_dims:
+                dims.append(_int_of(reader.u64()))
+                d += 1
+            qtype_raw = reader.u32()
+            if not gt.GGML_QUANT_SIZES.contains(qtype_raw):
+                raise gguf_error.GGUFError(
+                    "tensor "
+                    + _py_repr_str(name)
+                    + " uses unsupported GGML type "
+                    + str(qtype_raw)
+                )
+            block_size = gt.block_size_of(qtype_raw)
+            type_size = gt.type_size_of(qtype_raw)
+            offset = _int_of(reader.u64())
+            elements = _prod(dims)
+            if elements % block_size != 0:
+                raise gguf_error.GGUFError(
+                    "tensor "
+                    + _py_repr_str(name)
+                    + " element count "
+                    + str(elements)
+                    + " is not a multiple of block size "
+                    + str(block_size)
+                )
+            self.tensors[name] = TENSORINFO(
+                name, dims, qtype_raw, offset, (elements // block_size) * type_size
+            )
+            j += 1
+
+        header_end = reader.pos
+        self.data_start = (
+            (header_end + self.alignment - 1) // self.alignment * self.alignment
+        )
+
+        max_bytes = 0
+        for name in self.tensors.keys():
+            info = self.tensors[name]
+            span = info.offset + info.nbytes
+            if span > max_bytes:
+                max_bytes = span
+        self.tensor_data_bytes = max_bytes
+        required_size = self.data_start + self.tensor_data_bytes
+        if required_size > self.file_size:
+            raise gguf_error.GGUFTruncatedError(
+                self.path
+                + " is incomplete: tensor data needs "
+                + str(required_size)
+                + " bytes but file has only "
+                + str(self.file_size)
+                + "; resume the download before attempting to load it"
+            )
+
+    def close(self):
+        """无 mmap 可释放；保留接口以对齐原版的 ``close()``。"""
+        self._data = []
+
+    def tensor(self, name: str) -> TENSORINFO:
+        if not self.tensors.contains(name):
+            inner = "GGUF tensor " + _py_repr_str(name) + " was not found in " + self.path
+            # Python 的 KeyError 消息会再包一层 repr，这里必须显式复刻。
+            raise KeyError(_py_repr_str(inner))
+        return self.tensors[name]
+
+    def tensor_names(self, prefix: str = "") -> list[str]:
+        out: list[str] = []
+        for name in self.tensors.keys():
+            if name.startswith(prefix):
+                out.append(name)
+        out.sort()
+        return out
+
+    def read_raw(
+        self,
+        tensor: any,
+        count: int? = null,
+        relative_offset: int = 0,
+        copy: bool = false,
+    ) -> list[u8]:
+        """取一段张量原始字节（等价 ``np.uint8`` 视图/拷贝）。"""
+        info = tensor as? TENSORINFO
+        if info == null:
+            info = self.tensor(tensor as str)
+        info2 = info!
+        cnt = 0
+        if count == null:
+            cnt = info2.nbytes - relative_offset
+        else:
+            cnt = count
+        if relative_offset < 0 or cnt < 0 or relative_offset + cnt > info2.nbytes:
+            raise ValueError(
+                "byte range ["
+                + str(relative_offset)
+                + ", "
+                + str(relative_offset + cnt)
+                + ") is outside tensor "
+                + _py_repr_str(info2.name)
+                + " ("
+                + str(info2.nbytes)
+                + " bytes)"
+            )
+        absolute_offset = self.data_start + info2.offset + relative_offset
+        return binpack.slice_bytes(self._data, absolute_offset, absolute_offset + cnt)
+
+    def read_tensor(self, name: str) -> TensorArray:
+        """完整反量化一个张量（只用于非专家权重）。"""
+        info = self.tensor(name)
+        raw = self.read_raw(info, null, 0, false)
+        if not info.is_quantized:
+            if info.qtype == _GGML_F32:
+                return TensorArray(_decode_f32(raw), info.numpy_shape, "float32")
+            if info.qtype == _GGML_F16:
+                return TensorArray(_decode_f16(raw), info.numpy_shape, "float16")
+            raise NotImplementedError(
+                "unquantized tensor "
+                + _py_repr_str(name)
+                + " type "
+                + info.qtype_name
+                + " is not supported"
+            )
+        ints: list[int] = []
+        for b in raw:
+            ints.append(int(b))
+        return TensorArray(gt.dequantize(ints, info.qtype), info.numpy_shape, "float32")
+
+    def expert_tensor(
+        self, name: str, expert_index: int, expert_count: int? = null
+    ) -> TensorArray:
+        """从一个 3-D 专家张量里反量化出**单个**专家。"""
+        info = self.tensor(name)
+        if info.dims.length != 3:
+            raise ValueError(
+                "expected a 3-D expert tensor for "
+                + _py_repr_str(name)
+                + ", got "
+                + _dims_repr(info.dims)
+            )
+        in_features = info.dims[0]
+        out_features = info.dims[1]
+        stored_experts = info.dims[2]
+        if expert_count != null and stored_experts != expert_count:
+            raise ValueError(
+                _py_repr_str(name)
+                + " stores "
+                + str(stored_experts)
+                + " experts, expected "
+                + str(expert_count)
+            )
+        if expert_index < 0 or expert_index >= stored_experts:
+            raise IndexError(
+                "expert "
+                + str(expert_index)
+                + " is outside "
+                + _py_repr_str(name)
+                + " ("
+                + str(stored_experts)
+                + " experts)"
+            )
+        elements_per_expert = in_features * out_features
+        bytes_per_expert = elements_per_expert // info.block_size * info.type_size
+        raw = self.read_raw(
+            info, bytes_per_expert, expert_index * bytes_per_expert, false
+        )
+        shape: list[int] = [out_features, in_features]
+        if info.is_quantized:
+            ints: list[int] = []
+            for b in raw:
+                ints.append(int(b))
+            return TensorArray(gt.dequantize(ints, info.qtype), shape, "float32")
+        if info.qtype == _GGML_F32:
+            return TensorArray(_decode_f32(raw), shape, "float32")
+        if info.qtype == _GGML_F16:
+            return TensorArray(_decode_f16(raw), shape, "float16")
+        raise NotImplementedError("expert tensor type " + info.qtype_name + " is not supported")
+
+
+def _is_gguf_magic(magic: list[u8]) -> bool:
+    if magic.length != 4:
+        return false
+    return int(magic[0]) == 71 and int(magic[1]) == 71 and int(magic[2]) == 85 and int(magic[3]) == 70
+
+
+def _decode_f32(raw: list[u8]) -> list[float]:
+    out: list[float] = []
+    i = 0
+    while i + 4 <= raw.length:
+        got = binpack.unpack_from("<f", raw, i)
+        v = got[0] as? float
+        if v == null:
+            raise TypeError("binpack <f unpack did not yield a float")
+        out.append(v)
+        i += 4
+    return out
+
+
+def _decode_f16(raw: list[u8]) -> list[float]:
+    out: list[float] = []
+    i = 0
+    while i + 2 <= raw.length:
+        out.append(gt.f16_to_f32(int(raw[i]), int(raw[i + 1])))
+        i += 2
+    return out
+
+
+def inspect_gguf(path: str) -> dict[str, any]:
+    """诊断用摘要（对应 ``inspect_gguf``）。"""
+    index = GGUFIndex(path)
+    qtypes: dict[str, int] = {}
+    total_bytes = 0
+    for name in index.tensors.keys():
+        info = index.tensors[name]
+        qn = info.qtype_name
+        if qtypes.contains(qn):
+            qtypes[qn] = qtypes[qn] + 1
+        else:
+            qtypes[qn] = 1
+        total_bytes += info.nbytes
+    meta_out: dict[str, any] = {}
+    for key in index.metadata.keys():
+        if not key.startswith("tokenizer."):
+            meta_out[key] = index.metadata[key]
+    result: dict[str, any] = {}
+    result["path"] = index.path
+    result["file_size"] = index.file_size
+    result["data_start"] = index.data_start
+    result["tensor_count"] = index.tensors.length
+    result["tensor_data_bytes"] = total_bytes
+    result["quantization_types"] = qtypes
+    result["metadata"] = meta_out
+    index.close()
+    return result

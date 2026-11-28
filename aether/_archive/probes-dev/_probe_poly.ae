@@ -1,0 +1,29 @@
+class Base:
+    prop family -> str:
+        return ""
+    def parse(tag: str) -> str:
+        return "base:" + tag
+
+class Sub(Base):
+    prop family -> str:
+        return "sub"
+    def parse(tag: str) -> str:
+        return "sub:" + tag
+
+def imap(a: Base, i: int) -> dict[str, any]:
+    d: dict[str, any] = {}
+    d["family"] = a.family
+    d["key"] = str(i)
+    return d
+
+def run_it():
+    xs: list[Base] = []
+    xs.append(Sub())
+    xs.append(Base())
+    for a in xs:
+        print(a.family + " | " + a.parse("t"))
+    print(str(imap(xs[0], 3)))
+    ys: list[any] = []
+    ys.append(Sub())
+    print((ys[0] as Base).family)
+run_it()

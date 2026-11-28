@@ -1,0 +1,37 @@
+import binpack
+import math
+
+def u32_of(x: float) -> int:
+    packed = binpack.pack("<f", [x])
+    return binpack.unpack_ints("<I", packed, 0)[0]
+
+def f_of_u32(bits: int) -> float:
+    packed = binpack.pack_ints("<I", [bits])
+    got = binpack.unpack_from("<f", packed, 0)
+    v = got[0] as? float
+    if v == null:
+        raise TypeError("not float")
+    return v
+
+def run_all():
+    z = 0.0
+    nz_lit = -0.0
+    nz_var = -z
+    print("z == nz_lit      =", str(z == nz_lit))
+    print("u32(z)           =", str(u32_of(z)))
+    print("u32(-0.0 literal)=", str(u32_of(nz_lit)))
+    print("u32(-z)          =", str(u32_of(nz_var)))
+    print("u32(-1.0*0.0)    =", str(u32_of(-1.0 * z)))
+    print("u32(f_of_u32(0x80000000)) =", str(u32_of(f_of_u32(0x80000000))))
+    print("u32(f_of_u32(0x00000000)) =", str(u32_of(f_of_u32(0))))
+    # 用 1/x 区分
+    print("1/-0.0 lit       =", str(1.0 / nz_lit))
+    print("1/f_of_u32(0x80000000) =", str(1.0 / f_of_u32(0x80000000)))
+    # 负值整体
+    print("u32(-1.0)        =", str(u32_of(-1.0)))
+    print("u32(-1.5)        =", str(u32_of(-1.5)))
+    print("u32(0.0)         =", str(u32_of(0.0)))
+    # pack_ints 无符号
+    print("pack_ints 0x80000000 un<f =", str(f_of_u32(2147483648)))
+
+run_all()

@@ -1,0 +1,538 @@
+"""HF ``config.json`` → 推理 config（对应 ``deepinfer/hugging_face/config.py`` 的
+``load_hf_model_config``，P11）。
+
+分派与原版逐行同构：
+
+1. ``architectures`` 必须是只含一个 str 的 list；
+2. 架构必须在 ``ModelRegistry.get_supported_archs()`` 里——即
+   ``deepinfer/model_executor/models/__init__.py`` 的 ``_MODELS`` 键，原样顺序抄成
+   ``SUPPORTED_ARCHITECTURES``（基准的 ``registry`` 段钉住它，与原文逐项相同）；
+3. qwen2 / llama / mistral / gemma / gemma2 交给已移植的 ``model_spec.build_model_config``；
+4. ``deepseek_v41`` 走本文件的 V4.1 构建器；其余 model_type 报 ValueError。
+
+V4.1 构建器的**求值顺序**与原版一致（关键字实参自左向右、``.get`` 的默认值先求值），
+所以缺键 / 校验失败时抛出的是**同一处**的同一个异常；结果树与原版逐键相同（基准 ``tree`` 段）。
+
+与 Python 原版的差异（显式声明）：
+
+* **值一律按 JSON 原样存**（int / float / bool / str / null / list / dict），原版也是；
+  只有原版做算术或 ``range`` 的地方（层数、head_dim 相减、hc_mult 相乘、``[x] * n``）才要求
+  int。那些字段若给了 float / str，原版会算出 float 或抛 TypeError，本移植不复刻——
+  **不在基准域内**。``text_config`` / ``quantization_config`` / ``vision_config`` /
+  ``rope_scaling`` 本身不是 JSON 对象时同理。
+* Python 的 ``AttrDict`` 是 ``dict`` 子类，层映射 ``{layer: source}`` 也被包成 AttrDict；
+  Aether 的 ``AttrDict`` 只有 str 键，所以 int 键的那几张表用 ``IntAttrDict``。
+  ``(sliding_window, 0)`` 这种元素类型不定的元组用 ``PyTuple``，``getattr(torch, "bfloat16")``
+  用 ``TorchDtype``（与 ``model_spec`` 的 dtype 哨兵同形）。
+* ``next(...)`` 耗尽时的 ``StopIteration``：Aether 没有这个内建，这里自建，``str()`` 为空串，
+  与原版一致。
+"""
+
+import json
+import os
+
+import core.attrdict
+import model_spec
+import pypath
+import pyvalue
+
+
+# ModelRegistry.get_supported_archs()：deepinfer/model_executor/models/__init__.py 的 _MODELS 键，原样顺序。
+SUPPORTED_ARCHITECTURES: list[str] = [
+    "DeepseekV41ForCausalLM",
+    "Qwen2ForCausalLM",
+    "LlamaForCausalLM",
+    "MistralForCausalLM",
+    "GemmaForCausalLM",
+    "Gemma2ForCausalLM",
+]
+
+_SPEC_FAMILIES: list[any] = ["qwen2", "llama", "mistral", "gemma", "gemma2"]
+
+
+class StopIteration(Exception):
+    """内建 ``StopIteration`` 的替身：``next()`` 没给默认值且迭代器耗尽。"""
+
+    pass
+
+
+class TorchDtype:
+    """``getattr(torch, name)`` 的替身，只承载名字。"""
+
+    name: str
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+
+class PyTuple:
+    """元素类型不定的 Python 元组。"""
+
+    items: list[any]
+
+    def __init__(self, items: list[any]):
+        self.items = items
+
+
+class IntAttrDict:
+    """键是 int 的 AttrDict（被 AttrDict 包起来的 ``{layer: ...}`` 层映射）。"""
+
+    data: dict[int, any]
+
+    def __init__(self):
+        self.data = {}
+
+    def keys(self) -> list[int]:
+        out: list[int] = []
+        for k in self.data.keys():
+            out.append(k)
+        return out
+
+    def get_item(self, key: int) -> any:
+        if not self.data.contains(key):
+            raise KeyError(str(key))
+        return self.data[key]
+
+
+# ------------------------------------------------------------------ 取值小工具
+
+
+def _get(d: dict[str, any], key: str) -> any:
+    """``d[key]``：缺键抛 ``KeyError``，消息是 ``repr(key)``（与 CPython 的 ``str(KeyError(k))`` 同）。"""
+    if not d.contains(key):
+        raise KeyError(pyvalue.repr_str(key))
+    return d[key]
+
+
+def _get_or(d: dict[str, any], key: str, default: any) -> any:
+    if d.contains(key):
+        return d[key]
+    return default
+
+
+def _obj(value: any) -> dict[str, any]:
+    """JSON 子对象。不是对象时原版的 ``x[key]`` 抛 TypeError——不在基准域内，这里同样拒绝。"""
+    d = value as? dict[str, any]
+    if d == null:
+        raise TypeError("'" + pyvalue.type_name_py(value) + "' object is not subscriptable")
+    return d
+
+
+def _int(value: any) -> int:
+    """原版做算术 / range 的字段：要求是 int（bool 按 Python 也算 int）。"""
+    if value is bool or value is int:
+        return pyvalue.py_int(value)
+    raise TypeError("expected an integer, got '" + pyvalue.type_name_py(value) + "' (outside the ported domain)")
+
+
+def _list(value: any) -> list[any]:
+    xs = pyvalue.as_any_list(value)
+    if xs == null:
+        raise TypeError("object of type '" + pyvalue.type_name_py(value) + "' has no len()")
+    return xs
+
+
+def _repeat(value: any, n: int) -> list[any]:
+    """``[value] * n``（n <= 0 给空表）。"""
+    out: list[any] = []
+    i = 0
+    while i < n:
+        out.append(value)
+        i += 1
+    return out
+
+
+def _ad(d: dict[str, any]) -> attrdict.AttrDict:
+    return attrdict.AttrDict.of(d)
+
+
+# ------------------------------------------------------------------ 校验
+
+
+def _assert_supported(hf: dict[str, any]) -> void:
+    text = _obj(_get(hf, "text_config"))
+    keys: list[str] = ["hidden_act", "attention_bias", "attention_dropout", "num_key_value_heads"]
+    expected: list[any] = ["silu", false, 0.0, 1]
+    i = 0
+    while i < len(keys):
+        actual = _get(text, keys[i])
+        if not pyvalue.py_eq(actual, expected[i]):
+            raise ValueError("Unsupported HF " + keys[i] + ": " + pyvalue.py_repr(actual)
+                             + "; expected " + pyvalue.py_repr(expected[i]))
+        i += 1
+    dtype = _get(hf, "dtype")
+    if not pyvalue.py_eq(dtype, "bfloat16"):
+        raise ValueError("Unsupported HF dtype: " + pyvalue.py_repr(dtype) + "; expected 'bfloat16'")
+
+
+# ------------------------------------------------------------------ 构建器各部件
+
+
+def _source_map(source_ids: any, n_layer: int) -> IntAttrDict:
+    """每层映射到「不晚于它的最近源层」：``{layer: max(s for s in ids if s <= layer)}``。"""
+    ids: list[int] = []
+    for s in _list(source_ids):
+        ids.append(_int(s))
+    ids = sorted(ids)
+    if len(ids) == 0:
+        raise IndexError("list index out of range")
+    out = IntAttrDict()
+    layer = ids[0]
+    while layer < n_layer:
+        best = ids[0]
+        for s in ids:
+            if s <= layer and s > best:
+                best = s
+        out.data[layer] = best
+        layer += 1
+    return out
+
+
+def _shared_layer_cfg(text: dict[str, any]) -> attrdict.AttrDict:
+    n_layer = _int(_get(text, "num_hidden_layers"))
+    candidate_source = _get(text, "candidate_source_layer_id")
+    d: dict[str, any] = {}
+    d["layer_index_module_map"] = _source_map(_get(text, "index_source_layer_ids"), n_layer)
+    d["layer_kv_map"] = _source_map(_get(text, "kv_source_layer_ids"), n_layer)
+    kv_default = _get(text, "kv_source_layer_ids")
+    d["layer_index_k_map"] = _source_map(_get_or(text, "index_k_source_layer_ids", kv_default), n_layer)
+    shared = _ad(d)
+    if candidate_source != null:
+        cs = _int(candidate_source)
+        cmap = IntAttrDict()
+        layer = cs
+        while layer < n_layer:
+            cmap.data[layer] = candidate_source
+            layer += 1
+        shared.set("layer_candidate_source_map", cmap)
+        c: dict[str, any] = {}
+        c["candidate_topk_blocks"] = _get(text, "candidate_topk_blocks")
+        c["candidate_block_size"] = _get(text, "candidate_block_size")
+        c["topk_block_score_reduce"] = "max"
+        ccfg = IntAttrDict()
+        ccfg.data[cs] = _ad(c)
+        shared.set("candidate_source_cfg", ccfg)
+    return shared
+
+
+def _rope_yarn_params(text: dict[str, any]) -> attrdict.AttrDict:
+    scaling = _obj(_get(text, "rope_scaling"))
+    d: dict[str, any] = {}
+    d["original_max_position_embeddings"] = _get(scaling, "original_max_position_embeddings")
+    d["factor"] = _get(scaling, "factor")
+    d["beta_fast"] = _get(scaling, "beta_fast")
+    d["beta_slow"] = _get(scaling, "beta_slow")
+    d["mscale"] = false
+    return _ad(d)
+
+
+def _wrap_cfg(cfg: dict[str, any]) -> attrdict.AttrDict:
+    outer: dict[str, any] = {}
+    outer["cfg"] = _ad(cfg)
+    return _ad(outer)
+
+
+def _win_spec(text: dict[str, any]) -> attrdict.AttrDict:
+    """非压缩层（滑窗）：sparse_stage=0 覆盖 gpt 层面的 2。"""
+    c: dict[str, any] = {}
+    c["attn_sink_init_value"] = 0
+    c["sink_mode"] = "swa"
+    c["rope_theta"] = _get(text, "rope_theta")
+    c["sparse_stage"] = 0
+    return _wrap_cfg(c)
+
+
+def _compress_spec(text: dict[str, any], ratio: any, shared: attrdict.AttrDict) -> attrdict.AttrDict:
+    c: dict[str, any] = {}
+    c["attn_sink_init_value"] = 0
+    c["sink_mode"] = "swa"
+    c["n_packed_heads"] = _get(text, "num_attention_heads")
+    c["kv_compress_ratio"] = ratio
+    c["compress_overlap"] = false
+    c["compress_rope_theta"] = _get(text, "compress_rope_theta")
+    c["index_topk"] = _get(text, "index_topk")
+    ai: dict[str, any] = {}
+    ai["use_kproj"] = true
+    ai["use_knorm"] = true
+    ai["index_n_heads"] = _get(text, "index_n_heads")
+    ai["index_head_dim"] = _get(text, "index_head_dim")
+    ai["use_rope"] = true
+    ai["qk_rope_head_dim"] = _get(text, "qk_rope_head_dim")
+    c["attn_index"] = _ad(ai)
+    c["layer_info_shared_cfg"] = shared
+    if pyvalue.truthy(_get_or(text, "rope_scaling", null)):
+        c["rope_variant"] = "yarn"
+    else:
+        c["rope_variant"] = "base"
+    if pyvalue.truthy(_get_or(text, "rope_scaling", null)):
+        c["rope_yarn_params"] = _rope_yarn_params(text)
+    else:
+        c["rope_yarn_params"] = null
+    return _wrap_cfg(c)
+
+
+def _dflash_spec(text: dict[str, any]) -> attrdict.AttrDict:
+    c: dict[str, any] = {}
+    c["attn_sink_init_value"] = 0
+    c["sink_mode"] = "swa"
+    c["rope_theta"] = _get(text, "rope_theta")
+    return _wrap_cfg(c)
+
+
+def _build_attn_module_list(text: dict[str, any], shared: attrdict.AttrDict) -> list[any]:
+    """n_layer 个主干层 + 1 个 lm head 占位（None）+ nextn 个 DFlash 层。"""
+    ratios = _list(_get(text, "compress_ratios"))
+    n_layer = _int(_get(text, "num_hidden_layers"))
+    nextn = _int(_get_or(text, "num_nextn_predict_layers", 0))
+    if len(ratios) != n_layer + nextn:
+        raise AssertionError("compress_ratios length " + str(len(ratios)) + " != n_layer(" + str(n_layer)
+                             + ") + nextn(" + str(nextn) + ")")
+    specs: list[any] = []
+    for ratio in ratios[:n_layer]:
+        if pyvalue.py_eq(ratio, 0):
+            specs.append(_win_spec(text))
+        else:
+            specs.append(_compress_spec(text, ratio, shared))
+    specs.append(null)
+    i = 0
+    while i < nextn:
+        specs.append(_dflash_spec(text))
+        i += 1
+    return specs
+
+
+def _n_prefill_layer(text: dict[str, any]) -> int:
+    """第一个 ratio==1 的层（它及其之前是 prefill 侧）；没有就是 next() 的 StopIteration。"""
+    ratios = _list(_get(text, "compress_ratios"))
+    i = 0
+    for ratio in ratios:
+        if pyvalue.py_eq(ratio, 1):
+            return i
+        i += 1
+    raise StopIteration("")
+
+
+def _build_moe(text: dict[str, any]) -> attrdict.AttrDict:
+    d: dict[str, any] = {}
+    for key in ["moe_intermediate_size", "n_routed_experts", "n_shared_experts", "num_experts_per_tok",
+                "routed_scaling_factor", "scoring_func", "norm_topk_prob", "topk_method"]:
+        d[key] = _get(text, key)
+    return _ad(d)
+
+
+def _build_dflash_cfg(hf: dict[str, any]) -> attrdict.AttrDict:
+    text = _obj(_get(hf, "text_config"))
+    d: dict[str, any] = {}
+    d["sliding_window"] = _get(text, "sliding_window")
+    d["dspark_block_size"] = _get(text, "dspark_block_size")
+    d["dspark_target_layer_ids"] = pyvalue.py_list(_get(text, "dspark_target_layer_ids"))
+    d["dspark_target_attn_input"] = _get_or(text, "dspark_target_attn_input", true)
+    d["dspark_markov_rank"] = _get(text, "dspark_markov_rank")
+    d["pad_token_id"] = _get(hf, "pad_token_id")
+    d["dspark_noise_token_id"] = _get(text, "dspark_noise_token_id")
+    m: dict[str, any] = {}
+    m["n_routed_experts"] = _get(text, "dspark_n_routed_experts")
+    m["num_experts_per_tok"] = _get(text, "dspark_num_experts_per_tok")
+    d["moe"] = _ad(m)
+    return _ad(d)
+
+
+def _build_engram(hf: dict[str, any], hf_dir: str) -> any:
+    text = _obj(_get(hf, "text_config"))
+    layer_ids = _get_or(text, "engram_layer_ids", null)
+    if not pyvalue.truthy(layer_ids):
+        return null
+    n_ngram_tables = _int(_get(text, "engram_max_ngram_size")) - 1
+    d: dict[str, any] = {}
+    d["fp8_embed"] = pyvalue.py_eq(_get(_obj(_get(hf, "quantization_config")), "quant_method"), "fp8")
+    d["fp8_proj"] = pyvalue.py_eq(_get(_obj(_get(hf, "quantization_config")), "quant_method"), "fp8")
+    d["vocab_size"] = _repeat(_get(text, "engram_vocab_size"), n_ngram_tables)
+    d["n_head_per_ngram"] = _repeat(_get(text, "engram_n_heads"), n_ngram_tables)
+    d["n_embed_per_ngram"] = _repeat(_int(_get(text, "engram_head_dim")) * _int(_get(text, "engram_n_heads")),
+                                     n_ngram_tables)
+    d["engram_max_ngram_size"] = _get(text, "engram_max_ngram_size")
+    d["engram_layer_ids"] = pyvalue.py_list(layer_ids)
+    d["enable_tokenizer_compression"] = pyvalue.truthy(_get_or(text, "engram_compressed_vocab_size", null))
+    d["tokenizer_name_or_path"] = pypath.join(hf_dir, "tokenizer.json")
+    slm: dict[str, any] = {}
+    slm["bos_token_id"] = _get(hf, "bos_token_id")
+    slm["eos_token_id"] = _get(hf, "eos_token_id")
+    d["sentence_level_mask"] = _ad(slm)
+    d["engram_pad_token_id"] = _get(text, "engram_pad_token_id")
+    d["tokenizer_vocab_size"] = _get(text, "vocab_size")
+    return _ad(d)
+
+
+def _build_vision(hf: dict[str, any]) -> (attrdict.AttrDict, attrdict.AttrDict):
+    """(cfg.vision, cfg.mlp_projector)；两者同时以同一个对象挂在 vl_aligner 下。"""
+    text = _obj(_get(hf, "text_config"))
+    vision_cfg = _obj(_get(hf, "vision_config"))
+    vp: dict[str, any] = {}
+    vp["recomputing_every_layer"] = 2
+    vd: dict[str, any] = {}
+    vd["params"] = _ad(vp)
+    vision = _ad(vd)
+    pp: dict[str, any] = {}
+    pp["projector_type"] = "downsample_mlp_gelu"
+    pp["input_dim"] = _get(vision_cfg, "hidden_size")
+    pp["hidden_size"] = _get(text, "hidden_size")
+    pp["depth"] = 2
+    pp["downsample_ratio"] = _get(vision_cfg, "downsample_ratio")
+    pd: dict[str, any] = {}
+    pd["params"] = _ad(pp)
+    return (vision, _ad(pd))
+
+
+def _gpt_defaults() -> dict[str, any]:
+    """``_GPT_DEFAULTS``（原样顺序）。"""
+    d: dict[str, any] = {}
+    d["compress_overlap"] = false
+    d["einsum_out_clamp_value"] = null
+    d["hc_dynamic"] = true
+    d["hc_dynamic_scale"] = 0.01
+    d["hc_enabled"] = true
+    d["hc_post_init_value"] = 0.0
+    d["hc_post_mult_value"] = 2.0
+    d["hc_pre_init_value"] = 3.0
+    d["hc_res_init_value"] = 3.0
+    d["hc_rms_after_fn"] = true
+    d["is_exp_norm"] = false
+    d["kv_compress_ratio"] = 1
+    d["kv_lora_norm_out_scale"] = 1
+    d["layer_info_shared_cfg"] = null
+    d["n_packed_heads"] = 0
+    d["rope_interleaved"] = true
+    d["rope_variant"] = "base"
+    d["rope_yarn_params"] = null
+    d["sparse_stage"] = 2
+    d["index_topk"] = null
+    d["use_ape"] = false
+    d["use_kv_norm_weight"] = true
+    d["use_q_norm_weight"] = false
+    d["use_qnorm"] = false
+    d["use_rope"] = true
+    d["v_scaling_factor"] = 1.0
+    d["yoco_swa_share_hidden"] = false
+    return d
+
+
+def _activation_type(hidden_act: any) -> str:
+    """``{"silu": "swiglu"}[text["hidden_act"]]``。"""
+    if pyvalue.py_eq(hidden_act, "silu"):
+        return "swiglu"
+    raise KeyError(pyvalue.py_repr(hidden_act))
+
+
+def _build_deepseek_v41(hf: dict[str, any], hf_path: str, architecture: str) -> any:
+    text = _obj(_get(hf, "text_config"))
+    _assert_supported(hf)
+
+    quant = _obj(_get(hf, "quantization_config"))
+    qkeys: list[str] = ["quant_method", "expert_dtype", "activation_scheme", "weight_block_size", "scale_fmt"]
+    block: list[any] = [32, 32]
+    qexpected: list[any] = ["fp8", "fp4", "dynamic", block, "ue8m0"]
+    i = 0
+    while i < len(qkeys):
+        actual = _get(quant, qkeys[i])
+        if not pyvalue.py_eq(actual, qexpected[i]):
+            raise ValueError("Unsupported HF " + qkeys[i] + ": " + pyvalue.py_repr(actual)
+                             + "; expected " + pyvalue.py_repr(qexpected[i]))
+        i += 1
+    fp8 = pyvalue.py_eq(_get(quant, "quant_method"), "fp8")
+    mxfp4 = pyvalue.py_eq(_get(quant, "expert_dtype"), "fp4")
+
+    n_layer = _get(text, "num_hidden_layers")
+    nextn = _get_or(text, "num_nextn_predict_layers", 0)
+    shared = _shared_layer_cfg(text)
+    vision, projector = _build_vision(hf)
+
+    # AttrDict(_GPT_DEFAULTS, **kwargs)：默认键在前，关键字实参按书写顺序逐个求值、追加在后。
+    g = _gpt_defaults()
+    g["num_hidden_layers"] = n_layer
+    g["hidden_size"] = _get(text, "hidden_size")
+    g["num_attention_heads"] = _get(text, "num_attention_heads")
+    g["vocab_size"] = _get(text, "vocab_size")
+    g["max_position_embeddings"] = _get(text, "max_position_embeddings")
+    g["activation_type"] = _activation_type(_get(text, "hidden_act"))
+    g["attention_dropout"] = _get(text, "attention_dropout")
+    g["attention_bias"] = _get(text, "attention_bias")
+    g["rms_norm_eps"] = _get(text, "rms_norm_eps")
+    g["swiglu_limit"] = _get(text, "swiglu_limit")
+    g["tie_word_embeddings"] = _get(text, "tie_word_embeddings")
+    window: list[any] = [_get(text, "sliding_window"), 0]
+    g["window_size"] = PyTuple(window)
+    g["rope_theta"] = _get(text, "rope_theta")
+    g["q_lora_rank"] = _get(text, "q_lora_rank")
+    g["head_dim"] = _get(text, "head_dim")
+    # HF 的共享 KV 向量含 RoPE，内部 rank 不含。
+    g["kv_lora_rank"] = _int(_get(text, "head_dim")) - _int(_get(text, "qk_rope_head_dim"))
+    g["num_key_value_heads"] = _get(text, "num_key_value_heads")
+    g["o_lora_rank"] = _get(text, "o_lora_rank")
+    g["qk_rope_head_dim"] = _get(text, "qk_rope_head_dim")
+    g["o_groups"] = _get(text, "o_groups")
+    g["hc_mult"] = _get(text, "hc_mult")
+    g["hc_shifted"] = _get_or(text, "hc_shifted", true)
+    g["hc_norm_group_size"] = _int(_get(text, "hc_mult")) * _int(_get(text, "hidden_size"))
+    g["hc_eps"] = _get(text, "hc_eps")
+    g["hc_sinkhorn_iters"] = _get(text, "hc_sinkhorn_iters")
+    g["n_prefill_layer"] = _n_prefill_layer(text)
+    g["num_nextn_predict_layers"] = nextn
+    g["mxfp4"] = mxfp4
+    # 稀疏 KV 精度与专家权重精度无关；默认 FP4。
+    g["use_fp4_sparse_kv"] = _get_or(text, "use_fp4_sparse_kv", true)
+    g["fp8_attn"] = fp8
+    g["fp8_mlp"] = fp8
+    g["mxfp8"] = fp8
+    g["moe"] = _build_moe(text)
+    g["dflash_cfg"] = _build_dflash_cfg(hf)
+    g["engram"] = _build_engram(hf, pypath.parent(hf_path))
+    g["attn_module_list"] = _build_attn_module_list(text, shared)
+    gpt = _ad(g)
+
+    top: dict[str, any] = {}
+    top["architecture"] = architecture
+    top["gpt"] = gpt
+    va: dict[str, any] = {}
+    va["vision"] = vision
+    va["aligner"] = projector
+    top["vl_aligner"] = _ad(va)
+    top["vision"] = vision
+    top["mlp_projector"] = projector
+    slm: dict[str, any] = {}
+    slm["bos_token_id"] = _get(hf, "bos_token_id")
+    slm["eos_token_id"] = _get(hf, "eos_token_id")
+    top["sentence_level_mask"] = _ad(slm)
+    top["dtype"] = TorchDtype(pyvalue.py_str(_get(hf, "dtype")))
+    top["max_position_embeddings"] = _get(text, "max_position_embeddings")
+    top["hidden_size"] = _get(text, "hidden_size")
+    top["num_attention_heads"] = _get(text, "num_attention_heads")
+    top["num_nextn_predict_layers"] = nextn
+    return _ad(top)
+
+
+# ------------------------------------------------------------------ 入口
+
+
+# 把 HF config.json 解析成 model_cfg（AttrDict）。
+def load_hf_model_config(path: str) -> any:
+    hf_path = pypath.normalize(path)
+    # 原版 hf_path.read_text()：区域设置编码（本机 UTF-8），BOM 保留、非法字节抛 UnicodeDecodeError。
+    hf = json.loads(os.read_text(hf_path, "utf-8")) as dict[str, any]
+    architectures = _get_or(hf, "architectures", null)
+    items = pyvalue.as_any_list(architectures)
+    if items == null or len(items) != 1 or not (items[0] is str):
+        raise ValueError("Expected architectures to contain exactly one architecture name in " + hf_path
+                         + ", got " + pyvalue.py_repr(architectures))
+    architecture: str = items[0] as str
+    if not SUPPORTED_ARCHITECTURES.contains(architecture):
+        raise ValueError("Unsupported HF architecture " + pyvalue.repr_str(architecture) + " in " + hf_path
+                         + "; supported architectures: " + pyvalue.py_repr(SUPPORTED_ARCHITECTURES))
+    model_type = _get_or(hf, "model_type", null)
+    if pyvalue.py_in(model_type, _SPEC_FAMILIES):
+        return model_spec.build_model_config(hf, hf_path)
+    if not pyvalue.py_eq(model_type, "deepseek_v41"):
+        raise ValueError("Expected a deepseek_v41, qwen2, llama, mistral or gemma HF config.json: " + hf_path)
+    return _build_deepseek_v41(hf, hf_path, architecture)

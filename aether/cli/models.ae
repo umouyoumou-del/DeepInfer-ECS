@@ -1,0 +1,418 @@
+"""要跑哪个模型：本地 GGUF（``-m``）或从 Hugging Face 拉（``-hf``）。对应 ``deepinfer/cli/models.py``（P13）。
+
+运行时从 GGUF 读权重，从旁边一个小目录读 HF 的 config / tokenizer。``-hf`` 两样都下载：GGUF 从量化仓库拉，
+那些小文件从原始仓库拉；两个预设覆盖本项目实测过的模型；下载放在 ``~/.cache/deepinfer``（``DEEPINFER_CACHE``
+覆盖），之后离线复用；huggingface.co 不应答且没设 ``HF_ENDPOINT`` 时改用 hf-mirror.com 镜像。
+
+与原版逐行同构。**网络是注入的** ``Transport``：缺省的 ``OfflineTransport`` 就是「huggingface.co 不应答、
+下载一律失败」——这是测试能钉住的唯一网络行为，原版在没有网时的每一步（换镜像并打印、写 ``HF_ENDPOINT``、
+``DownloadError`` 的措辞、``resolve`` 退回本地 meta 目录）都在这条路径上照原样发生。真正联网的实现（HF API、
+断点续传）属于 §三 之外的 I/O，本轮没写。
+
+原版行为、照样复刻（都钉在用例里）：
+
+* ``download_gguf`` 用 ``".cache" not in path.parts`` 跳过 HF 自己的缓存子目录，但它查的是**整条路径**的各段——
+  缺省缓存根 ``~/.cache/deepinfer`` 自己就含 ``.cache``，于是缓存里的 GGUF 永远命中不了、每次都去下载；
+* ``Path.rglob`` 带出点文件、也带出名为 ``*.gguf`` 的**目录**，但不进符号链接目录；
+* ``SystemExit`` 在 Python 里不是 ``Exception``（``with _downloading`` 的 ``except Exception`` 接不住它），这里的
+  下载包装只接 ``TransportError``，同样放它过去。
+
+``print`` 走 ``_emit``（缺省就是 ``print``），测试用 ``set_printer`` 收集输出；生产行为不变。
+"""
+
+import json
+import os
+
+import pypath
+import pyvalue
+
+
+class SystemExit(Exception): pass
+class DownloadError(RuntimeError): pass
+class AttributeError(Exception): pass
+class TransportError(IOError): pass
+
+
+class Preset:
+    name: str
+    title: str
+    gguf_repo: str
+    meta_repo: str
+    trained: int     # context length the model was trained to
+
+    def __init__(self, name: str, title: str, gguf_repo: str, meta_repo: str, trained: int):
+        self.name = name
+        self.title = title
+        self.gguf_repo = gguf_repo
+        self.meta_repo = meta_repo
+        self.trained = trained
+
+
+class Model:
+    gguf: str
+    meta: str
+    trained: int
+    title: str
+
+    def __init__(self, gguf: str, meta: str, trained: int, title: str):
+        self.gguf = gguf
+        self.meta = meta
+        self.trained = trained
+        self.title = title
+
+
+def _presets() -> dict[str, Preset]:
+    d: dict[str, Preset] = {}
+    d["coder"] = Preset("coder", "DeepSeek-Coder-V2-Lite-Instruct", "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+                        "deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct", 131072)
+    d["chat"] = Preset("chat", "DeepSeek-V2-Lite-Chat", "second-state/DeepSeek-V2-Lite-Chat-GGUF",
+                       "deepseek-ai/DeepSeek-V2-Lite-Chat", 32768)
+    return d
+
+
+# second-state 的 Q4_K_M 文件是所有已记录结果的实测对象（sha256 核过）
+PRESETS: dict[str, Preset] = _presets()
+META_FILES: list[str] = ["config.json", "configuration_deepseek.py", "modeling_deepseek.py", "generation_config.json",
+                         "tokenizer.json", "tokenizer_config.json"]
+DEFAULT_QUANT: str = "Q4_K_M"
+MIRROR: str = "https://hf-mirror.com"
+OFFLINE: str = "network access is disabled (offline transport)"
+
+
+# ------------------------------------------------------------------ 注入点：网络与输出
+interface Transport:
+    def probe(timeout: float) -> bool
+    def list_repo_files(repo: str) -> list[str]
+    def hf_hub_download(repo: str, filename: str, local_dir: str) -> str
+    def snapshot_download(repo: str, allow_patterns: list[str], local_dir: str)
+
+
+class OfflineTransport:
+    def __init__(self):
+        pass
+
+    def probe(self, timeout: float) -> bool:
+        return false
+
+    def list_repo_files(self, repo: str) -> list[str]:
+        raise TransportError(OFFLINE)
+
+    def hf_hub_download(self, repo: str, filename: str, local_dir: str) -> str:
+        raise TransportError(OFFLINE)
+
+    def snapshot_download(self, repo: str, allow_patterns: list[str], local_dir: str):
+        raise TransportError(OFFLINE)
+
+
+_transport: Transport = OfflineTransport()
+_printer: (fn(str) -> void)? = null
+
+
+def set_transport(t: Transport):
+    global _transport
+    _transport = t
+
+
+# 测试用：把 print 换成收集函数；传 null 恢复。
+def set_printer(f: (fn(str) -> void)?):
+    global _printer
+    _printer = f
+
+
+def _emit(line: str):
+    p = _printer
+    if p != null:
+        p(line)
+    else:
+        print(line)
+
+
+# ------------------------------------------------------------------ 路径小工具
+# Path.home()：HOME 去掉末尾 /（为空则是 /）；HOME 不存在时 Python 查 pwd，这里退到 os.path.expanduser("~")。
+def _home() -> str:
+    h = os.getenv("HOME")
+    if h == null:
+        return pypath.normalize(os.path.expanduser("~"))
+    trimmed = h.rstrip("/")
+    if trimmed == "":
+        return "/"
+    return pypath.normalize(trimmed)
+
+
+# Path(p).expanduser()：只认「~」与「~/...」（~user 形式未实现）。
+def _expanduser(p: str) -> str:
+    if p == "~":
+        return _home()
+    if p.startswith("~/"):
+        return pypath.join(_home(), p[2:])
+    return pypath.normalize(p)
+
+
+def _has_part(p: str, part: str) -> bool:
+    for seg in p.split("/"):
+        if seg == part:
+            return true
+    return false
+
+
+# Path.rglob("*.gguf") 在 CPython 3.12 的顺序与范围：起点是顶层，然后按 Path.walk(top_down, 不跟随符号链接)
+# 的先序依次给出每个目录的子目录；每个起点列出名字以 .gguf 结尾的条目（文件、目录、链接、断链都算，点文件也算）。
+# 目录内用名字排序代替 scandir 顺序（后者由文件系统决定）。
+def _rglob_gguf(top: str) -> list[str]:
+    starts: list[str] = [""]
+    stack: list[str] = [""]
+    while len(stack) > 0:
+        d = stack[len(stack) - 1]
+        stack = stack[:len(stack) - 1]
+        here = top
+        if d != "":
+            here = top + "/" + d
+        children: list[str] = []
+        for n in sorted(os.listdir(here)):
+            full = here + "/" + n
+            if os.is_dir(full) and not os.path.islink(full):
+                children.append(n)
+        for c in children:
+            if d == "":
+                starts.append(c)
+            else:
+                starts.append(d + "/" + c)
+        i = len(children) - 1
+        while i >= 0:
+            if d == "":
+                stack.append(children[i])
+            else:
+                stack.append(d + "/" + children[i])
+            i -= 1
+    out: list[str] = []
+    for s in starts:
+        here = top
+        if s != "":
+            here = top + "/" + s
+        for n in sorted(os.listdir(here)):
+            if n.endswith(".gguf"):
+                if s == "":
+                    out.append(n)
+                else:
+                    out.append(s + "/" + n)
+    return out
+
+
+# ------------------------------------------------------------------ 原版的各个函数
+def cache_dir() -> str:
+    env = os.getenv("DEEPINFER_CACHE")
+    if env != null and env != "":
+        return pypath.normalize(env)
+    return pypath.join(pypath.join(_home(), ".cache"), "deepinfer")
+
+
+# 名字、仓库 id 或文件名指的是哪个预设。
+def preset_for(text: str) -> Preset?:
+    lowered = text.lower()
+    if PRESETS.contains(lowered):
+        return PRESETS[lowered]
+    if lowered.contains("coder-v2-lite"):
+        return PRESETS["coder"]
+    if lowered.contains("v2-lite-chat"):
+        return PRESETS["chat"]
+    return null
+
+
+# ``repo[:QUANT]`` 或预设名 -> ``(repo, quant)``。
+def parse_hf(spec: str) -> (str, str):
+    repo, _, quant = spec.partition(":")
+    key = repo.lower()
+    out_repo = repo
+    if PRESETS.contains(key):
+        out_repo = PRESETS[key].gguf_repo
+    if quant == "":
+        quant = DEFAULT_QUANT
+    return (out_repo, quant)
+
+
+# 原版 ``_matching``：quant 的单文件 GGUF，名字最短的在前（稳定排序）。
+def matching(files: list[str], quant: str) -> list[str]:
+    tag = quant.lower()
+    out: list[str] = []
+    for name in files:
+        low = name.lower()
+        if low.endswith(".gguf") and low.contains(tag) and not low.contains("-of-"):
+            out.append(name)
+    return sorted(out, key=(n) => len(n))
+
+
+# 仓库文件里 quant 的单文件 GGUF。
+def pick_gguf(files: list[str], quant: str) -> str:
+    matches = matching(files, quant)
+    if len(matches) == 0:
+        found_set: set[str] = set()
+        for name in files:
+            if name.lower().endswith(".gguf"):
+                found_set.add(name[name.rfind("/") + 1:])
+        found: list[str] = []
+        for x in found_set:
+            found.append(x)
+        listing = ", ".join(sorted(found))
+        if listing == "":
+            listing = "no GGUF files"
+        raise SystemExit("no " + quant + " GGUF in that repo; it has: " + listing)
+    return matches[0]
+
+
+# huggingface.co 不应答时把 HF_ENDPOINT 指到镜像（原版在 import huggingface_hub 之前调）。
+def use_mirror_if_needed(timeout: float = 4.0) -> str:
+    current = os.getenv("HF_ENDPOINT")
+    if current != null and current != "":
+        return current
+    if _transport.probe(timeout):
+        return "https://huggingface.co"
+    os.setenv("HF_ENDPOINT", MIRROR)
+    _emit("huggingface.co did not answer; downloading from " + MIRROR + " (set HF_ENDPOINT to choose)")
+    return MIRROR
+
+
+# 原版 ``_downloading`` 的 except 分支：给用户一行字而不是回溯。
+def _download_failed(what: str, endpoint: str, e: TransportError) -> DownloadError:
+    text = e.message.strip()
+    detail = type_name(e)
+    if text != "":
+        detail = text.splitlines()[0]
+    return DownloadError("could not download " + what + " from " + endpoint + ": " + detail)
+
+
+# 仓库里 quant 的 GGUF，只下载一次；之后用缓存里的文件、不碰网络。
+def download_gguf(repo: str, quant: str) -> str:
+    target = pypath.join(pypath.join(cache_dir(), "models"), repo.replace("/", "--"))
+    if os.is_dir(target):
+        cached: list[str] = []
+        for rel in _rglob_gguf(target):
+            if not _has_part(pypath.join(target, rel), ".cache"):
+                cached.append(rel)
+        hits = matching(cached, quant)
+        if len(hits) > 0:
+            return pypath.join(target, hits[0])
+    endpoint = use_mirror_if_needed()
+    files: list[str] = []
+    try:
+        files = _transport.list_repo_files(repo)
+    except TransportError as e:
+        raise _download_failed(repo, endpoint, e)
+    filename = pick_gguf(files, quant)
+    _emit("model: " + repo + "/" + filename + " -> " + target)
+    path = ""
+    try:
+        path = _transport.hf_hub_download(repo, filename, target)
+    except TransportError as e:
+        raise _download_failed(repo, endpoint, e)
+    return pypath.normalize(path)
+
+
+def download_meta(repo: str) -> str:
+    target = pypath.join(pypath.join(cache_dir(), "meta"), repo.replace("/", "--"))
+    complete = true
+    for name in META_FILES:
+        if not os.is_file(pypath.join(target, name)):
+            complete = false
+            break
+    if complete:
+        return target
+    what = repo + "'s config and tokenizer"
+    endpoint = use_mirror_if_needed()
+    _emit("config and tokenizer: " + repo + " -> " + target)
+    try:
+        _transport.snapshot_download(repo, META_FILES, target)
+    except TransportError as e:
+        raise _download_failed(what, endpoint, e)
+    return target
+
+
+# 本地 GGUF 旁边已有的 config / tokenizer 目录（运行时去找的位置）。
+def find_meta(gguf: str) -> str?:
+    parent = pypath.parent(gguf)
+    candidates: list[str] = [pypath.join(parent, "meta"), pypath.join(pypath.parent(parent), "meta"), parent]
+    for candidate in candidates:
+        if os.is_file(pypath.join(candidate, "config.json")) and os.is_file(pypath.join(candidate, "tokenizer_config.json")):
+            return candidate
+    return null
+
+
+def _get_attr_dict(value: any) -> dict[str, any]:
+    d = value as? dict[str, any]
+    if d == null:
+        raise AttributeError("'" + pyvalue.type_name_py(value) + "' object has no attribute 'get'")
+    return d
+
+
+def _get(d: dict[str, any], key: str) -> any:
+    if d.contains(key):
+        return d[key]
+    return null
+
+
+def trained_length(meta: str, preset: Preset?) -> int:
+    if preset != null:
+        return preset.trained
+    config = _get_attr_dict(json.loads(os.read_text(pypath.join(meta, "config.json"), "utf-8")))
+    scaling_raw = _get(config, "rope_scaling")
+    scaling: any = scaling_raw
+    if not pyvalue.truthy(scaling_raw):
+        empty: dict[str, any] = {}
+        scaling = empty
+    s = _get_attr_dict(scaling)
+    value = _get(s, "original_max_position_embeddings")
+    if not pyvalue.truthy(value):
+        value = _get(config, "max_position_embeddings")
+        if not pyvalue.truthy(value):
+            value = 4096
+    return pyvalue.py_int(value)
+
+
+def _given(v: str?) -> bool:
+    return v != null and v != ""
+
+
+# 把命令行的模型选项变成磁盘上的文件，缺的就下载。
+def resolve(model: str?, hf: str?, meta: str? = null, meta_hf: str? = null) -> Model:
+    hf_spec = hf
+    if not _given(model) and not _given(hf):
+        hf_spec = "coder"
+    gguf = ""
+    preset: Preset? = null
+    if _given(model):
+        gguf = _expanduser(model ?? "")
+        if not os.is_file(gguf):
+            raise SystemExit("model file not found: " + gguf)
+        preset = preset_for(pypath.name(gguf))
+    else:
+        spec = hf_spec ?? ""
+        repo, quant = parse_hf(spec)
+        preset = preset_for(spec)
+        if preset == null:
+            preset = preset_for(repo)
+        gguf = download_gguf(repo, quant)
+    meta_dir = ""
+    if _given(meta):
+        meta_dir = _expanduser(meta ?? "")
+    elif _given(meta_hf):
+        meta_dir = download_meta(meta_hf ?? "")
+    elif preset != null:
+        # 预设自己的那几个小文件（小、有缓存）；GGUF 旁边的目录可能属于别的模型
+        try:
+            meta_dir = download_meta(preset.meta_repo)
+        except DownloadError as e:      # 离线：退回磁盘上已有的
+            found = find_meta(gguf)
+            if found == null:
+                raise e
+            meta_dir = found
+            _emit("offline: using the config and tokenizer in " + meta_dir)
+    else:
+        found2 = find_meta(gguf)
+        if found2 == null:
+            raise SystemExit("no config/tokenizer files for this GGUF: pass --meta DIR (a folder with config.json and "
+                             + "tokenizer files) or --meta-hf ORG/REPO (the original model's Hugging Face repo)")
+        meta_dir = found2
+    trained = trained_length(meta_dir, preset)
+    title = pypath.stem(gguf)
+    if preset != null:
+        title = preset.title
+    return Model(gguf, meta_dir, trained, title)

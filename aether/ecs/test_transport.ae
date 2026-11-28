@@ -1,0 +1,354 @@
+# transport 层的对齐验收脚本。
+#
+# 期望值来自两处：
+#   * tests/ecs/test_ecs.py 的断言（Python 参考实现）
+#   * oracle_transport.py 打印的逐字节十六进制（Python struct.pack 的产物）
+# 只要本脚本全部 OK，Aether 侧的传输语义与二进制协议就与 Python 完全一致。
+
+import binpack
+import controller
+import json
+import os
+import transport
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}: {got}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}: got={got} want={want}")
+
+
+def check_hex(tag: str, data: list[u8], want: str):
+    check(tag, binpack.hex_of(data), want)
+
+
+# ---------- 场景 1：路由 + packet 往返（test_ecs_router_transport_and_packet_roundtrip） ----------
+def test_router_and_roundtrip():
+    c = controller.ECSController(devices=[0, 1])
+    # 把专家 7 钉在设备 1 上。
+    c.touch(
+        controller.ExpertKey(2, "route", 7).stable_id,
+        tier=controller.Tier.L3,
+        device=1,
+        nbytes=32,
+    )
+    router = transport.ECSRouter(c, devices=[0, 1], replicate_hot=false)
+    plan = router.plan(2, {7: [10, 11], 8: [12]}, expert_bytes=32, src_device=0)
+
+    check("assigned_experts[7] == 1", str(plan.assigned_experts[7]), "1")
+    check("assigned_experts[8] == 0", str(plan.assigned_experts[8]), "0")
+    check("len(packets) == 2", str(len(plan.packets)), "2")
+    check("cross_device_packets == 1", str(plan.cross_device_packets), "1")
+    check("cross_device_bytes == 32", str(plan.cross_device_bytes), "32")
+    check("metric cross_device_packets", str(c.metric("cross_device_packets")), "1.0")
+
+    # device_batches()：按 dst 分组，缓存复用。
+    batches = plan.device_batches()
+    check("batches keys", str(sorted(batches.keys())), "[0, 1]")
+    check("batches[1] len", str(len(batches[1])), "1")
+    check("batches cached", str(plan.device_batches() == batches), "true")
+
+    p0 = plan.packets[0]
+    p1 = plan.packets[1]
+    check("packet0 dst", str(p0.dst_device), "1")
+    check("packet0 tokens", str(p0.token_ids), "[10, 11]")
+    check("packet0 token_count", str(p0.token_count), "2")
+    check("packet0 transfer_bytes", str(p0.transfer_bytes), "32")
+    check("packet1 dst", str(p1.dst_device), "0")
+
+    # 逐字节比对 Python struct.pack 的产物。
+    check_hex(
+        "encode(packet0) hex",
+        transport.encode_packet(p0),
+        "000000000100000002000000070000000000000002000000000000000a000000000000000b00000000000000",
+    )
+    check_hex(
+        "encode(packet1) hex",
+        transport.encode_packet(p1),
+        "000000000000000002000000080000000000000001000000000000000c00000000000000",
+    )
+
+    # 往返：decode(encode(p)) 的 token_ids 与 payload 都要还原。
+    rt = transport.decode_packet(transport.encode_packet(p0))
+    check("roundtrip token_ids", str(rt.token_ids), "[10, 11]")
+    check("roundtrip src", str(rt.src_device), "0")
+    check("roundtrip dst", str(rt.dst_device), "1")
+    check("roundtrip layer", str(rt.layer), "2")
+    check("roundtrip expert", str(rt.expert_id), "7")
+    check("roundtrip payload len", str(len(rt.payload)), "0")
+
+    # SimulatedAllToAll：2 个包全部投递。
+    mesh = transport.SimulatedAllToAll([0, 1])
+    inbox = mesh.exchange({0: plan.packets, 1: []})
+    check("inbox total == 2", str(transport.count_packets(inbox)), "2")
+    check("inbox[0] len", str(len(inbox[0])), "1")
+    check("inbox[1] len", str(len(inbox[1])), "1")
+
+    # 未知目的设备要抛 ValueError。
+    bad = transport.ExpertPacket(0, 9, 2, 7, [1], 0)
+    try:
+        mesh.exchange({0: [bad], 1: []})
+        check("unknown dst raises", "no raise", "ValueError")
+    except ValueError:
+        check("unknown dst raises", "ValueError", "ValueError")
+
+    # 失败设备要抛 WorkerFailure，并带上 device。
+    mesh2 = transport.SimulatedAllToAll([0, 1], [1])
+    try:
+        mesh2.exchange({0: plan.packets, 1: []})
+        check("failed dst raises", "no raise", "WorkerFailure")
+    except transport.WorkerFailure as e:
+        check("failed dst raises", f"WorkerFailure({e.device})", "WorkerFailure(1)")
+
+
+# ---------- 场景 2：热专家复制（test_ecs_evictor_callback_and_queue_balancing 后半） ----------
+def test_hot_replication():
+    c = controller.ECSController(devices=[0, 1])
+    c.touch(
+        controller.ExpertKey(2, "route", 7).stable_id,
+        tier=controller.Tier.L3,
+        device=0,
+        heat_delta=20.0,
+    )
+    router = transport.ECSRouter(
+        c, devices=[0, 1], replicate_hot=true, hot_threshold=8.0
+    )
+    plan = router.plan(
+        2,
+        {7: [1, 2, 3, 4], 8: [5]},
+        expert_bytes=100,
+        queue_depths={0: 10.0, 1: 0.0},
+    )
+    check("hot_replications == 1", str(plan.hot_replications), "1")
+    check("metric hot_replications", str(c.metric("hot_replications")), "1.0")
+    check("assigned_experts[7]", str(plan.assigned_experts[7]), "1")
+    check("assigned_experts[8]", str(plan.assigned_experts[8]), "1")
+    check("len(packets) == 3", str(len(plan.packets)), "3")
+    check("cross_device_packets == 2", str(plan.cross_device_packets), "2")
+    check("cross_device_bytes == 200", str(plan.cross_device_bytes), "200")
+    check("queue_depths[0]", str(plan.queue_depths[0]), "10.0")
+
+    # 热专家 7 的 4 个 token 被切成 2 片，分别送到设备 1 与 0。
+    check_hex(
+        "encode(hot shard0) hex",
+        transport.encode_packet(plan.packets[0]),
+        "0000000001000000020000000700000000000000020000000000000001000000000000000200000000000000",
+    )
+    check_hex(
+        "encode(hot shard1) hex",
+        transport.encode_packet(plan.packets[1]),
+        "0000000000000000020000000700000000000000020000000000000003000000000000000400000000000000",
+    )
+    check_hex(
+        "encode(expert8) hex",
+        transport.encode_packet(plan.packets[2]),
+        "000000000100000002000000080000000000000001000000000000000500000000000000",
+    )
+
+    mesh = transport.SimulatedAllToAll([0, 1])
+    inbox = mesh.exchange({0: plan.packets, 1: []})
+    check("inbox total == len(packets)", str(transport.count_packets(inbox)), "3")
+
+    # 阈值生效性：热度 20 但阈值 30 时不应复制。
+    c2 = controller.ECSController(devices=[0, 1])
+    c2.touch(
+        controller.ExpertKey(2, "route", 7).stable_id,
+        tier=controller.Tier.L3,
+        device=0,
+        heat_delta=20.0,
+    )
+    r2 = transport.ECSRouter(
+        c2, devices=[0, 1], replicate_hot=true, hot_threshold=30.0
+    )
+    plan2 = r2.plan(2, {7: [1, 2, 3, 4]}, expert_bytes=100)
+    check("threshold blocks replication", str(plan2.hot_replications), "0")
+    check("threshold single packet", str(len(plan2.packets)), "1")
+
+    # 单设备时不可能复制。
+    c3 = controller.ECSController(devices=[0])
+    c3.touch(
+        controller.ExpertKey(2, "route", 7).stable_id,
+        tier=controller.Tier.L3,
+        device=0,
+        heat_delta=100.0,
+    )
+    r3 = transport.ECSRouter(c3, devices=[0], replicate_hot=true, hot_threshold=1.0)
+    plan3 = r3.plan(2, {7: [1, 2]}, expert_bytes=10)
+    check("single device no replication", str(plan3.hot_replications), "0")
+
+    # replicate_hot=false 时热专家也走普通路径。
+    c4 = controller.ECSController(devices=[0, 1])
+    c4.touch(
+        controller.ExpertKey(2, "route", 7).stable_id,
+        tier=controller.Tier.L3,
+        device=0,
+        heat_delta=100.0,
+    )
+    r4 = transport.ECSRouter(c4, devices=[0, 1], replicate_hot=false)
+    plan4 = r4.plan(2, {7: [1, 2]}, expert_bytes=10)
+    check("replicate_hot=false", str(plan4.hot_replications), "0")
+
+
+# ---------- 场景 3：失败降级重路由（test_resilient_all_to_all_reroutes_failed_worker） ----------
+def test_resilient():
+    c = controller.ECSController(devices=[0, 1])
+    c.touch(
+        controller.ExpertKey(1, "route", 3).stable_id,
+        tier=controller.Tier.L3,
+        device=1,
+        nbytes=16,
+    )
+    router = transport.ECSRouter(c, devices=[0, 1], replicate_hot=false)
+    plan = router.plan(1, {3: [1, 2]}, expert_bytes=16, src_device=0)
+    check("plan dst == 1", str(plan.packets[0].dst_device), "1")
+    check("plan cross == 1", str(plan.cross_device_packets), "1")
+    check_hex(
+        "encode(resilient packet) hex",
+        transport.encode_packet(plan.packets[0]),
+        "0000000001000000010000000300000000000000020000000000000001000000000000000200000000000000",
+    )
+
+    backend = transport.SimulatedAllToAll([0, 1], [1])
+    resilient = transport.ResilientAllToAll(backend, fallback_device=0)
+    inbox = resilient.exchange({0: plan.packets, 1: []})
+    check("failovers == 1", str(resilient.metric("failovers")), "1.0")
+    check("retries == 1", str(resilient.metric("retries")), "1.0")
+    check("failed_packets == 1", str(resilient.metric("failed_packets")), "1.0")
+    check("inbox[0] count", str(len(inbox[0])), "1")
+    check("inbox[0] all dst 0", str(inbox[0][0].dst_device == 0), "true")
+    check("inbox[1] empty", str(len(inbox[1])), "0")
+    # 重路由后的包保留原 expert 与 token，只改 dst。
+    check("rerouted tokens", str(inbox[0][0].token_ids), "[1, 2]")
+    check("rerouted expert", str(inbox[0][0].expert_id), "3")
+    check("rerouted src", str(inbox[0][0].src_device), "0")
+
+    # 目的设备就是 fallback 本身：无法重路由，应原样抛出。
+    backend2 = transport.SimulatedAllToAll([0, 1], [0])
+    r2 = transport.ResilientAllToAll(backend2, fallback_device=0)
+    p = transport.ExpertPacket(1, 0, 1, 3, [7], 0)
+    try:
+        r2.exchange({1: [p], 0: []})
+        check("fallback itself raises", "no raise", "WorkerFailure")
+    except transport.WorkerFailure as e:
+        check("fallback itself raises", f"WorkerFailure({e.device})", "WorkerFailure(0)")
+    check("no reroute metrics", str(r2.metric("failed_packets")), "0.0")
+    check("no failover metrics", str(r2.metric("failovers")), "0.0")
+    check("retries counted", str(r2.metric("retries")), "1.0")
+
+    # max_retries 上限：连续失败且无可重路由的包时，重试次数等于上限。
+    backend3 = transport.SimulatedAllToAll([0, 1], [0])
+    r3 = transport.ResilientAllToAll(backend3, fallback_device=0, max_retries=5)
+    try:
+        r3.exchange({1: [p], 0: []})
+    except transport.WorkerFailure:
+        pass
+    # 第一个包无法重路由 → 立刻 raise，不消耗剩余重试。
+    check("immediate raise on no reroute", str(r3.metric("retries")), "1.0")
+
+
+# ---------- 场景 4：负载打分器 ----------
+def test_load_balancer():
+    lb = transport.ECSLoadBalancer([0, 1])
+    check("idle choose", str(lb.choose(expert_bytes=100)), "0")
+    check("pref=1 choose", str(lb.choose(expert_bytes=100, preferred_device=1)), "1")
+    lb.set_kv_used_ratio(1, 0.05)
+    check("kv1=0.05 pref=1 b=100", str(lb.choose(expert_bytes=100, preferred_device=1)), "1")
+    check("kv1=0.05 pref=1 b=2MB", str(lb.choose(expert_bytes=2000000, preferred_device=1)), "1")
+    # 2MB 的偏好惩罚 = 2.0，压过 kv1 的 0.4：此时应回到 dev0（偏好命中，无惩罚）。
+    check("pref=0 b=2MB", str(lb.choose(expert_bytes=2000000, preferred_device=0)), "0")
+    lb.set_healthy(1, false)
+    check("dev1 unhealthy", str(lb.choose(expert_bytes=100)), "0")
+
+    lb2 = transport.ECSLoadBalancer([0, 1])
+    lb2.set_healthy(0, false)
+    lb2.set_healthy(1, false)
+    lb2.set_queue_depth(1, 99.0)
+    check("all unhealthy fallback", str(lb2.choose(expert_bytes=0)), "0")
+
+    lb3 = transport.ECSLoadBalancer([0, 1])
+    lb3.set_inflight_bytes(0, 4000000000)
+    lb3.set_queue_depth(1, 1.0)
+    check("dev0 4GB vs q1=1", str(lb3.choose(expert_bytes=0)), "1")
+    lb3.set_queue_depth(1, 5.0)
+    check("dev0 4GB vs q1=5", str(lb3.choose(expert_bytes=0)), "0")
+
+    snap = lb3.snapshot()
+    check("snapshot keys", str(sorted(snap.keys())), "[0, 1]")
+    check("snapshot[0] inflight", str(snap[0]["inflight_bytes"]), "4000000000")
+    check("snapshot[1] healthy", str(snap[1]["healthy"]), "true")
+
+
+# ---------- 场景 5：协议边界 ----------
+def test_packet_edges():
+    p = transport.ExpertPacket(0, 0, 0, 0, [], 0, [])
+    enc = transport.encode_packet(p)
+    check("empty tokens len == 28", str(len(enc)), "28")
+    check_hex(
+        "empty tokens hex",
+        enc,
+        "00000000000000000000000000000000000000000000000000000000",
+    )
+    check("empty decode count", str(len(transport.decode_packet(enc).token_ids)), "0")
+
+    # 负值 / 大值 / 带 payload 的往返。
+    payload: list[u8] = [0, 255, 16]
+    p2 = transport.ExpertPacket(-1, 3, -2, 1000000, [-1, -2, 0, 4611686018427387904], 7, payload)
+    enc2 = transport.encode_packet(p2)
+    check("neg/edge len == 63", str(len(enc2)), "63")
+    check_hex(
+        "neg/edge hex",
+        enc2,
+        "ffffffff03000000feffffff40420f00000000000400000000000000fffffffffffffffffeffffffffffffff0000000000000000000000000000004000ff10",
+    )
+    rt2 = transport.decode_packet(enc2, expert_bytes=7)
+    check("neg/edge tokens", str(rt2.token_ids), "[-1, -2, 0, 4611686018427387904]")
+    check("neg/edge expert_bytes", str(rt2.expert_bytes), "7")
+    check("neg/edge payload", str(rt2.payload), "[0, 255, 16]")
+    check("neg/edge transfer_bytes", str(rt2.transfer_bytes), "10")
+
+    # 少于 28 字节必须报错。
+    short: list[u8] = []
+    i = 0
+    while i < 27:
+        short.append(0)
+        i += 1
+    try:
+        transport.decode_packet(short)
+        check("short packet raises", "no raise", "ValueError")
+    except ValueError:
+        check("short packet raises", "ValueError", "ValueError")
+
+    # 空 assignments 的空计划。
+    c = controller.ECSController(devices=[0, 1])
+    r = transport.ECSRouter(c, devices=[0, 1])
+    empty: dict[int, list[int]] = {}
+    plan = r.plan(0, empty)
+    check("empty plan packets", str(len(plan.packets)), "0")
+    check("empty plan cross", str(plan.cross_device_packets), "0")
+    check("empty plan batches", str(len(plan.by_device)), "0")
+
+    # 令牌列表为空的分项应被跳过。
+    plan2 = r.plan(0, {1: [], 2: [5]})
+    check("skip empty tokens", str(len(plan2.packets)), "1")
+    check("skip keeps expert 2", str(plan2.assigned_experts[2] >= 0), "true")
+
+
+# ---------- main ----------
+test_router_and_roundtrip()
+test_hot_replication()
+test_resilient()
+test_load_balancer()
+test_packet_edges()
+
+print()
+print(f"---- pass={pass_count} fail={fail_count}")
+if fail_count > 0:
+    raise RuntimeError(f"transport 验收失败 {fail_count} 项")

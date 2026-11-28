@@ -1,0 +1,790 @@
+{
+  "cored": {
+    "events": [
+      {
+        "kind": "backend",
+        "value": "cpp"
+      },
+      {
+        "bytes": 60,
+        "heat": 10.0,
+        "key": 16335242997220481306,
+        "kind": "place",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "bytes": 60,
+        "heat": 1.0,
+        "key": 18040775664767480789,
+        "kind": "place",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "key": 16335242997220481306,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 18040775664767480789,
+        "kind": "lookup",
+        "value": {
+          "bytes": 60,
+          "device": 0,
+          "heat_bits": "000000000000f03f",
+          "last_tick": 3,
+          "tier": 0
+        }
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 1.0
+      },
+      {
+        "kind": "evicted",
+        "value": [
+          16335242997220481306
+        ]
+      },
+      {
+        "bytes": 80,
+        "heat": 5.0,
+        "key": 2987100781557307795,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 2.0,
+        "key": 9014798595756987064,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 9.0,
+        "key": 8805995705289387239,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 1.0,
+        "key": 15532021333113606484,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 3.0
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 9014798595756987064,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 8805995705289387239,
+        "kind": "lookup",
+        "value": {
+          "bytes": 80,
+          "device": 0,
+          "heat_bits": "0000000000002240",
+          "last_tick": 7,
+          "tier": 1
+        }
+      },
+      {
+        "key": 15532021333113606484,
+        "kind": "lookup",
+        "value": {
+          "bytes": 80,
+          "device": 0,
+          "heat_bits": "000000000000f03f",
+          "last_tick": 9,
+          "tier": 1
+        }
+      },
+      {
+        "bytes": 40,
+        "heat": 20.0,
+        "key": 2987100781557307795,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": {
+          "bytes": 40,
+          "device": 0,
+          "heat_bits": "0000000000003440",
+          "last_tick": 10,
+          "tier": 1
+        }
+      },
+      {
+        "kind": "tier_bytes",
+        "l1": 60,
+        "l2": 200
+      },
+      {
+        "device": -1,
+        "kind": "evict",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "device": 1,
+        "kind": "evict",
+        "result": false,
+        "tier": 1
+      },
+      {
+        "device": -1,
+        "kind": "evict",
+        "required": 1000,
+        "result": true,
+        "tier": 1
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 5.0
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": {
+          "bytes": 40,
+          "device": 0,
+          "heat_bits": "0000000000003440",
+          "last_tick": 10,
+          "tier": 1
+        }
+      },
+      {
+        "key": 9014798595756987064,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 8805995705289387239,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 15532021333113606484,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "device": 99,
+        "kind": "evict",
+        "result": false,
+        "tier": 1
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "normal",
+        "value": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "single_over",
+        "value": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "empty",
+        "value": []
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "one_each",
+        "value": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "zeros",
+        "value": [
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "negatives",
+        "value": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "exact_fit",
+        "value": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "kind": "metric",
+        "name": "chunk_plans",
+        "value": 7.0
+      },
+      {
+        "kind": "heat",
+        "value": [
+          10.0,
+          1.0,
+          5.0
+        ]
+      },
+      {
+        "kind": "cold",
+        "value": [
+          2,
+          3
+        ]
+      },
+      {
+        "kind": "choose_device",
+        "value": 0
+      },
+      {
+        "kind": "load_profile",
+        "result": true
+      },
+      {
+        "kind": "restored_heat",
+        "value": [
+          10.0,
+          1.0,
+          5.0
+        ]
+      },
+      {
+        "kind": "restored_snapshot_entries",
+        "value": 5
+      },
+      {
+        "kind": "restored_metric",
+        "name": "evictions",
+        "value": 5.0
+      },
+      {
+        "kind": "restored_evict",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "kind": "restored_metric2",
+        "name": "evictions",
+        "value": 6.0
+      },
+      {
+        "kind": "snapshot_entries",
+        "value": 5
+      },
+      {
+        "kind": "snapshot_tick",
+        "value": 17
+      }
+    ],
+    "use_cpp": true
+  },
+  "cored_lines": [
+    "backend|core",
+    "place|key=16335242997220481306|tier=0|bytes=60|heat=0000000000002440|result=true",
+    "place|key=18040775664767480789|tier=0|bytes=60|heat=000000000000f03f|result=true",
+    "lookup|key=16335242997220481306|null",
+    "lookup|key=18040775664767480789|tier=0|device=0|bytes=60|heat=000000000000f03f|last_tick=3",
+    "metric|evictions=1.0",
+    "evicted|16335242997220481306",
+    "place|key=2987100781557307795|tier=1|bytes=80|heat=0000000000001440|result=true",
+    "place|key=9014798595756987064|tier=1|bytes=80|heat=0000000000000040|result=true",
+    "place|key=8805995705289387239|tier=1|bytes=80|heat=0000000000002240|result=true",
+    "place|key=15532021333113606484|tier=1|bytes=80|heat=000000000000f03f|result=true",
+    "metric|evictions=3.0",
+    "lookup|key=2987100781557307795|null",
+    "lookup|key=9014798595756987064|null",
+    "lookup|key=8805995705289387239|tier=1|device=0|bytes=80|heat=0000000000002240|last_tick=7",
+    "lookup|key=15532021333113606484|tier=1|device=0|bytes=80|heat=000000000000f03f|last_tick=9",
+    "place|key=2987100781557307795|tier=1|bytes=40|heat=0000000000003440|result=true",
+    "lookup|key=2987100781557307795|tier=1|device=0|bytes=40|heat=0000000000003440|last_tick=10",
+    "tier_bytes|l1=60|l2=200",
+    "evict|tier=1|device=-1|required=0|result=true",
+    "evict|tier=1|device=1|required=0|result=false",
+    "evict|tier=1|device=-1|required=1000|result=true",
+    "metric|evictions=5.0",
+    "lookup|key=2987100781557307795|tier=1|device=0|bytes=40|heat=0000000000003440|last_tick=10",
+    "lookup|key=9014798595756987064|null",
+    "lookup|key=8805995705289387239|null",
+    "lookup|key=15532021333113606484|null",
+    "evict|tier=1|device=99|required=0|result=false",
+    "plan_chunks|normal|[(0, 2), (2, 1)]",
+    "plan_chunks|single_over|[(0, 1)]",
+    "plan_chunks|empty|[]",
+    "plan_chunks|one_each|[(0, 1), (1, 1), (2, 1), (3, 1)]",
+    "plan_chunks|zeros|[(0, 3)]",
+    "plan_chunks|negatives|[(0, 2)]",
+    "plan_chunks|exact_fit|[(0, 2)]",
+    "metric|chunk_plans=7.0",
+    "heat|0000000000002440,000000000000f03f,0000000000001440",
+    "cold|2,3",
+    "choose_device|0",
+    "load_profile|true",
+    "restored_heat|0000000000002440,000000000000f03f,0000000000001440",
+    "restored_snapshot_entries|5",
+    "restored_metric|evictions=5.0",
+    "restored_evict|tier=0|result=true",
+    "restored_metric2|evictions=6.0",
+    "snapshot_entries|5",
+    "snapshot_tick|17"
+  ],
+  "fallback": {
+    "events": [
+      {
+        "kind": "backend",
+        "value": "python"
+      },
+      {
+        "bytes": 60,
+        "heat": 10.0,
+        "key": 16335242997220481306,
+        "kind": "place",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "bytes": 60,
+        "heat": 1.0,
+        "key": 18040775664767480789,
+        "kind": "place",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "key": 16335242997220481306,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 18040775664767480789,
+        "kind": "lookup",
+        "value": {
+          "bytes": 60,
+          "device": 0,
+          "heat_bits": "000000000000f03f",
+          "last_tick": 2,
+          "tier": 0
+        }
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 1.0
+      },
+      {
+        "kind": "evicted",
+        "value": [
+          16335242997220481306
+        ]
+      },
+      {
+        "bytes": 80,
+        "heat": 5.0,
+        "key": 2987100781557307795,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 2.0,
+        "key": 9014798595756987064,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 9.0,
+        "key": 8805995705289387239,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "bytes": 80,
+        "heat": 1.0,
+        "key": 15532021333113606484,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 3.0
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 9014798595756987064,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 8805995705289387239,
+        "kind": "lookup",
+        "value": {
+          "bytes": 80,
+          "device": 0,
+          "heat_bits": "0000000000002240",
+          "last_tick": 5,
+          "tier": 1
+        }
+      },
+      {
+        "key": 15532021333113606484,
+        "kind": "lookup",
+        "value": {
+          "bytes": 80,
+          "device": 0,
+          "heat_bits": "000000000000f03f",
+          "last_tick": 6,
+          "tier": 1
+        }
+      },
+      {
+        "bytes": 40,
+        "heat": 20.0,
+        "key": 2987100781557307795,
+        "kind": "place",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": {
+          "bytes": 40,
+          "device": 0,
+          "heat_bits": "0000000000003440",
+          "last_tick": 7,
+          "tier": 1
+        }
+      },
+      {
+        "kind": "tier_bytes",
+        "l1": 60,
+        "l2": 200
+      },
+      {
+        "device": -1,
+        "kind": "evict",
+        "result": true,
+        "tier": 1
+      },
+      {
+        "device": 1,
+        "kind": "evict",
+        "result": false,
+        "tier": 1
+      },
+      {
+        "device": -1,
+        "kind": "evict",
+        "required": 1000,
+        "result": true,
+        "tier": 1
+      },
+      {
+        "kind": "metric",
+        "name": "evictions",
+        "value": 5.0
+      },
+      {
+        "key": 2987100781557307795,
+        "kind": "lookup",
+        "value": {
+          "bytes": 40,
+          "device": 0,
+          "heat_bits": "0000000000003440",
+          "last_tick": 7,
+          "tier": 1
+        }
+      },
+      {
+        "key": 9014798595756987064,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 8805995705289387239,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "key": 15532021333113606484,
+        "kind": "lookup",
+        "value": null
+      },
+      {
+        "device": 99,
+        "kind": "evict",
+        "result": false,
+        "tier": 1
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "normal",
+        "value": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "single_over",
+        "value": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "empty",
+        "value": []
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "one_each",
+        "value": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "zeros",
+        "value": [
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "negatives",
+        "value": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "kind": "plan_chunks",
+        "tag": "exact_fit",
+        "value": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "kind": "metric",
+        "name": "chunk_plans",
+        "value": 7.0
+      },
+      {
+        "kind": "heat",
+        "value": [
+          10.0,
+          1.0,
+          5.0
+        ]
+      },
+      {
+        "kind": "cold",
+        "value": [
+          2,
+          3
+        ]
+      },
+      {
+        "kind": "choose_device",
+        "value": 0
+      },
+      {
+        "kind": "load_profile",
+        "result": true
+      },
+      {
+        "kind": "restored_heat",
+        "value": [
+          10.0,
+          1.0,
+          5.0
+        ]
+      },
+      {
+        "kind": "restored_snapshot_entries",
+        "value": 5
+      },
+      {
+        "kind": "restored_metric",
+        "name": "evictions",
+        "value": 5.0
+      },
+      {
+        "kind": "restored_evict",
+        "result": true,
+        "tier": 0
+      },
+      {
+        "kind": "restored_metric2",
+        "name": "evictions",
+        "value": 6.0
+      },
+      {
+        "kind": "snapshot_entries",
+        "value": 5
+      },
+      {
+        "kind": "snapshot_tick",
+        "value": 10
+      }
+    ],
+    "use_cpp": false
+  },
+  "fallback_lines": [
+    "backend|inline",
+    "place|key=16335242997220481306|tier=0|bytes=60|heat=0000000000002440|result=true",
+    "place|key=18040775664767480789|tier=0|bytes=60|heat=000000000000f03f|result=true",
+    "lookup|key=16335242997220481306|null",
+    "lookup|key=18040775664767480789|tier=0|device=0|bytes=60|heat=000000000000f03f|last_tick=2",
+    "metric|evictions=1.0",
+    "evicted|16335242997220481306",
+    "place|key=2987100781557307795|tier=1|bytes=80|heat=0000000000001440|result=true",
+    "place|key=9014798595756987064|tier=1|bytes=80|heat=0000000000000040|result=true",
+    "place|key=8805995705289387239|tier=1|bytes=80|heat=0000000000002240|result=true",
+    "place|key=15532021333113606484|tier=1|bytes=80|heat=000000000000f03f|result=true",
+    "metric|evictions=3.0",
+    "lookup|key=2987100781557307795|null",
+    "lookup|key=9014798595756987064|null",
+    "lookup|key=8805995705289387239|tier=1|device=0|bytes=80|heat=0000000000002240|last_tick=5",
+    "lookup|key=15532021333113606484|tier=1|device=0|bytes=80|heat=000000000000f03f|last_tick=6",
+    "place|key=2987100781557307795|tier=1|bytes=40|heat=0000000000003440|result=true",
+    "lookup|key=2987100781557307795|tier=1|device=0|bytes=40|heat=0000000000003440|last_tick=7",
+    "tier_bytes|l1=60|l2=200",
+    "evict|tier=1|device=-1|required=0|result=true",
+    "evict|tier=1|device=1|required=0|result=false",
+    "evict|tier=1|device=-1|required=1000|result=true",
+    "metric|evictions=5.0",
+    "lookup|key=2987100781557307795|tier=1|device=0|bytes=40|heat=0000000000003440|last_tick=7",
+    "lookup|key=9014798595756987064|null",
+    "lookup|key=8805995705289387239|null",
+    "lookup|key=15532021333113606484|null",
+    "evict|tier=1|device=99|required=0|result=false",
+    "plan_chunks|normal|[(0, 2), (2, 1)]",
+    "plan_chunks|single_over|[(0, 1)]",
+    "plan_chunks|empty|[]",
+    "plan_chunks|one_each|[(0, 1), (1, 1), (2, 1), (3, 1)]",
+    "plan_chunks|zeros|[(0, 3)]",
+    "plan_chunks|negatives|[(0, 2)]",
+    "plan_chunks|exact_fit|[(0, 2)]",
+    "metric|chunk_plans=7.0",
+    "heat|0000000000002440,000000000000f03f,0000000000001440",
+    "cold|2,3",
+    "choose_device|0",
+    "load_profile|true",
+    "restored_heat|0000000000002440,000000000000f03f,0000000000001440",
+    "restored_snapshot_entries|5",
+    "restored_metric|evictions=5.0",
+    "restored_evict|tier=0|result=true",
+    "restored_metric2|evictions=6.0",
+    "snapshot_entries|5",
+    "snapshot_tick|10"
+  ]
+}

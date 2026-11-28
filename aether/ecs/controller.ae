@@ -1,0 +1,588 @@
+# ECS 控制面（Expert Coordination System control plane）的 Aether 移植。
+#
+# 与 deepinfer/ecs/controller.py 一一对应：controller 只拥有放置元数据与缓存账本，
+# 张量数据本身留在 GPU / CPU / GGUF 存储里。ECS 只决定某个专家该放在哪一层、
+# 该淘汰谁、以及一个 token 批次该怎么切块。
+#
+# 对齐说明：
+#   * ExpertKey.stable_id 用 blake2b(payload, digest_size=8) 的小端无符号解释，
+#     与 Python 的 int.from_bytes(..., "little") 逐位相同（u64 承载）。
+#   * heat 不做下限截断（Python 侧同样不 clamp；C++ 侧的 std::max 是另一份实现）。
+#   * evict 的候选排序键是 (heat, last_tick, key)，与 Python 回退路径完全一致。
+#
+# P0 接线（对应 controller.py 的 use_cpp / _core / backend）：
+#   Python 版把「策略核」放在一份运行时编译的 C++ 共享库里，`use_cpp=True` 时
+#   evict / plan_chunks / touch / remove / load_profile 五处会转调 `self._core`。
+#   本文件把那个核换成了同目录的 `ecs_core.ae`（纯 Aether，编译期就进了二进制），
+#   因此 `backend` 报 "aether" 而非 "cpp"；`use_core=False` 时退回纯 Python 语义的
+#   内联实现，`backend` 报 "python"。两条路径的选择结果必须逐条一致。
+
+import ecs_core
+import hashlib
+import json
+import os
+
+# 存储层级。L1 = GPU HBM，L2 = 主机内存 / pinned 暂存区，L3 = NVMe / GGUF 文件。
+enum Tier:
+    L1 = 0
+    L2 = 1
+    L3 = 2
+
+
+# 一个专家的身份。stable_id 是从 (layer, projection, expert_id) 派生的 64 位标识。
+class ExpertKey:
+    layer: int
+    projection: str
+    expert_id: int
+
+    def __init__(self, layer: int, projection: str, expert_id: int):
+        self.layer = layer
+        self.projection = projection
+        self.expert_id = expert_id
+
+    # 与 Python 的
+    #   int.from_bytes(hashlib.blake2b(payload, digest_size=8).digest(), "little")
+    # 逐位相同。
+    prop stable_id -> u64:
+        payload = f"{self.layer}:{self.projection}:{self.expert_id}"
+        return hashlib.blake2b_le_u64(payload, 8)
+
+    def __str__(self) -> str:
+        return f"ExpertKey({self.layer}, {self.projection}, {self.expert_id})"
+
+    def __eq__(self, other: ExpertKey) -> bool:
+        return (
+            self.layer == other.layer
+            and self.projection == other.projection
+            and self.expert_id == other.expert_id
+        )
+
+
+# 一条放置记录：某个 key 在某个 tier / device 上占多少字节、热度多少、最后被访问的 tick。
+class Placement:
+    key: u64
+    tier: Tier
+    device: int
+    nbytes: int
+    heat: float
+    last_tick: int
+
+    def __init__(
+        self,
+        key: u64,
+        tier: Tier,
+        device: int,
+        nbytes: int,
+        heat: float,
+        last_tick: int,
+    ):
+        self.key = key
+        self.tier = tier
+        self.device = device
+        self.nbytes = nbytes
+        self.heat = heat
+        self.last_tick = last_tick
+
+    def copy(self) -> Placement:
+        return Placement(self.key, self.tier, self.device, self.nbytes, self.heat, self.last_tick)
+
+    def __str__(self) -> str:
+        return (
+            f"Placement(key={self.key}, tier={self.tier.name}, device={self.device},"
+            f" bytes={self.nbytes}, heat={self.heat}, last_tick={self.last_tick})"
+        )
+
+
+# 淘汰回调：收到被淘汰的 key。
+# Aether 没有 Python 那种 Callable，这里用接口表达，任何带 on_evict(u64) 的类都能注册。
+interface Evictor:
+    def on_evict(self, key: u64)
+
+
+# ---------- JSON 值的严格归一化 ----------
+#
+# json.loads 返回的是 any，而 Aether 不能把 any 直接转换成 int / float。
+# profile 往返要保证与 Python 的 json 语义一致，因此这里逐类型判断：
+# 大整数会被解析成 u64（> MaxInt64 时），小整数是 int，浮点是 float。
+
+def _int_of(value: any, fallback: int) -> int:
+    if value is int:
+        return value
+    if value is u64:
+        # profile 里的 key 可能超过 MaxInt64，走字符串避免截断。
+        return int(value)
+    if value is float:
+        return int(value)
+    if value is str:
+        return int(value)
+    return fallback
+
+
+def _key_of(value: any) -> u64:
+    if value is u64:
+        return value
+    if value is int:
+        return u64(value)
+    if value is str:
+        return u64(value)
+    if value is float:
+        return u64(int(value))
+    return u64(0)
+
+
+def _float_of(value: any, fallback: float) -> float:
+    if value is float:
+        return value
+    if value is int:
+        return float(value)
+    if value is u64:
+        return float(value)
+    if value is str:
+        return float(value)
+    return fallback
+
+
+# 策略引擎：热度 / LRU / 分层放置 + 分块打包。
+class ECSController:
+    l1_capacity_bytes: int = 0
+    l2_capacity_bytes: int = 0
+    devices: list[int] = [0]
+
+    _entries: dict[u64, Placement] = {}
+    _tier_bytes: dict[int, int] = {}
+    _device_bytes: dict[int, int] = {}
+    _evictors: dict[int, list[Evictor]] = {}
+    _tick: int = 0
+    metrics: dict[str, float] = {}
+    # 策略核。null 表示走内联的 Python 语义路径（对应 controller.py 的
+    # use_cpp=False / 没有 C++ 编译器时的退化）。
+    _core: ecs_core.ECSCore?
+
+    def __init__(
+        self,
+        *,
+        l1_capacity_bytes: int = 0,
+        l2_capacity_bytes: int = 0,
+        devices: list[int] = [0],
+        use_core: bool = true,
+    ):
+        self.l1_capacity_bytes = max(0, l1_capacity_bytes)
+        self.l2_capacity_bytes = max(0, l2_capacity_bytes)
+        ds: list[int] = []
+        for d in devices:
+            ds.append(d)
+        if len(ds) == 0:
+            ds = [0]
+        self.devices = ds
+        self._entries = {}
+        self._tier_bytes = {0: 0, 1: 0, 2: 0}
+        self._device_bytes = {}
+        self._evictors = {0: [], 1: [], 2: []}
+        self._tick = 0
+        # 对应 Python 的 `self.use_cpp = bool(use_cpp and _core_available())`。
+        # Aether 版的策略核是编译期就链接进二进制的，恒可用。
+        self._core = null
+        if use_core:
+            core = ecs_core.ECSCore()
+            core.reset()
+            self._core = core
+        self.metrics = {
+            "l1_hits": 0.0,
+            "l2_hits": 0.0,
+            "l3_reads": 0.0,
+            "l1_promotions": 0.0,
+            "evictions": 0.0,
+            "chunk_plans": 0.0,
+            "cross_device_packets": 0.0,
+            "cross_device_bytes": 0.0,
+            "hot_replications": 0.0,
+        }
+
+    # ---------- 内部工具 ----------
+
+    # 对应 Python 的 `backend` property：有策略核走 "aether"，否则 "python"。
+    prop backend -> str:
+        if self._core != null:
+            return "aether"
+        return "python"
+
+    def register_evictor(self, tier: Tier, callback: Evictor):
+        """给某个 tier 注册真实的张量缓存淘汰回调。"""
+        self._evictors[tier.value].append(callback)
+
+    def _notify_evict(self, tier: Tier, key: u64):
+        for callback in self._evictors.get(tier.value, []):
+            try:
+                callback.on_evict(key)
+            except Exception:
+                continue
+
+    def _next_tick(self) -> int:
+        self._tick += 1
+        return self._tick
+
+    def _capacity(self, tier: Tier) -> int:
+        if tier == Tier.L1:
+            return self.l1_capacity_bytes
+        if tier == Tier.L2:
+            return self.l2_capacity_bytes
+        return 0
+
+    def _tier_used(self, tier: Tier) -> int:
+        return self._tier_bytes.get(tier.value, 0)
+
+    def _device_used(self, device: int) -> int:
+        return self._device_bytes.get(device, 0)
+
+    def _add_bytes(self, tier: Tier, device: int, n: int):
+        self._tier_bytes[tier.value] = self._tier_used(tier) + n
+        self._device_bytes[device] = self._device_used(device) + n
+
+    def _sub_bytes(self, tier: Tier, device: int, n: int):
+        self._tier_bytes[tier.value] = self._tier_used(tier) - n
+        self._device_bytes[device] = self._device_used(device) - n
+
+    def _remove_metadata(self, key: u64):
+        old = self._entries.get(key)
+        if old != null:
+            self._sub_bytes(old.tier, old.device, old.nbytes)
+            del self._entries[key]
+        # 对应 Python：无论条目在不在，都要把核里的那条删掉（核的 remove
+        # 未命中返回 -1，这里刻意忽略返回值）。
+        if self._core != null:
+            core = self._core!
+            core.remove(key)
+
+    # ---------- 查询与触摸 ----------
+
+    def lookup(self, key: u64) -> Placement?:
+        placement = self._entries.get(key)
+        if placement == null:
+            return null
+        return placement.copy()
+
+    def touch(
+        self,
+        key: u64,
+        *,
+        tier: Tier,
+        device: int = 0,
+        nbytes: int = 0,
+        heat_delta: float = 1.0,
+    ) -> Placement:
+        tick = self._next_tick()
+        old = self._entries.get(key)
+        heat: float = heat_delta
+        if old != null:
+            self._sub_bytes(old.tier, old.device, old.nbytes)
+            heat = old.heat + heat_delta
+        size = max(0, nbytes)
+        placement = Placement(key, tier, device, size, heat, tick)
+        self._entries[key] = placement
+        self._add_bytes(tier, device, size)
+        # 同步到策略核（对应 controller.py 的 self._core.touch(...)）。
+        if self._core != null:
+            core = self._core!
+            core.touch(
+                key, tier.value, device, u64(size), u64(tick), heat_delta
+            )
+        return placement
+
+    def record_tier_access(self, tier: Tier, nbytes: int = 0):
+        if tier == Tier.L1:
+            self.metrics["l1_hits"] = self.metrics["l1_hits"] + 1.0
+        elif tier == Tier.L2:
+            self.metrics["l2_hits"] = self.metrics["l2_hits"] + 1.0
+        else:
+            self.metrics["l3_reads"] = self.metrics["l3_reads"] + 1.0
+        # 与 Python 一致：这里刻意保留 +0.0，不做字节累加。
+        if nbytes != 0:
+            self.metrics["cross_device_bytes"] = self.metrics["cross_device_bytes"] + 0.0
+
+    # ---------- 淘汰与放置 ----------
+
+    def evict(self, *, tier: Tier, device: int = -1, required_bytes: int = 0) -> bool:
+        # 有策略核时先问核（对应 controller.py：`victim_key = self._core.choose_victim(...)`）。
+        # 注意 Python 侧只在核存在时才调 `self._next_tick()`——tick 的推进因此
+        # 是「有核 / 无核」两条路径的真实行为差异，这里如实复刻，不擅自统一。
+        victim_key: u64 = u64(0)
+        found = false
+        if self._core != null:
+            core = self._core!
+            got = core.choose_victim(tier.value, device, u64(required_bytes), u64(self._next_tick()))
+            if got != null:
+                victim_key = got
+                found = true
+        if not found:
+            # 核不可用（或核里没这号条目）→ 退回内联选择。
+            candidates: list[Placement] = []
+            for entry in self._entries.values():
+                if entry.tier == tier and (device < 0 or entry.device == device):
+                    candidates.append(entry)
+            if len(candidates) == 0:
+                return false
+            # 与 Python 完全相同的排序键：(heat, last_tick, key)，取最小者。
+            victim = min(candidates, key=e => (e.heat, e.last_tick, e.key))
+            victim_key = victim.key
+        self._remove_metadata(victim_key)
+        self._notify_evict(tier, victim_key)
+        self.metrics["evictions"] = self.metrics["evictions"] + 1.0
+        return true
+
+    def place(
+        self,
+        key: u64,
+        *,
+        tier: Tier,
+        device: int = 0,
+        nbytes: int = 0,
+        heat_delta: float = 0.0,
+    ) -> bool:
+        size = max(0, nbytes)
+        capacity = self._capacity(tier)
+        if capacity > 0:
+            current = self._tier_used(tier)
+            while current + size > capacity:
+                if not self.evict(tier=tier, device=device):
+                    return false
+                current = self._tier_used(tier)
+        self.touch(key, tier=tier, device=device, nbytes=size, heat_delta=heat_delta)
+        if tier == Tier.L1:
+            self.metrics["l1_promotions"] = self.metrics["l1_promotions"] + 1.0
+        return true
+
+    def promote(
+        self,
+        key: u64,
+        *,
+        tier: Tier,
+        device: int = 0,
+        nbytes: int = 0,
+        heat_delta: float = 1.0,
+    ) -> bool:
+        """把专家提升到某个 tier（带有真实淘汰回调）。"""
+        return self.place(key, tier=tier, device=device, nbytes=nbytes, heat_delta=heat_delta)
+
+    # ---------- 路由观测与热度 ----------
+
+    def observe_routes(self, layer: int, expert_ids: list[int], counts: list[int]):
+        if len(expert_ids) != len(counts):
+            raise ValueError("expert_ids 与 counts 的长度必须相同")
+        i = 0
+        while i < len(expert_ids):
+            self.touch(
+                ExpertKey(layer, "route", expert_ids[i]).stable_id,
+                tier=Tier.L3,
+                nbytes=0,
+                heat_delta=float(counts[i]),
+            )
+            i += 1
+
+    def heat(self, layer: int, expert_id: int) -> float:
+        key = ExpertKey(layer, "route", expert_id).stable_id
+        placement = self.lookup(key)
+        if placement == null:
+            return 0.0
+        return placement.heat
+
+    def choose_cold_experts(self, layer: int, expert_ids: list[int], *, count: int) -> set[int]:
+        out: set[int] = set()
+        if count <= 0:
+            return out
+        ranked = sorted(expert_ids, key=e => (self.heat(layer, e), e))
+        n = min(count, len(ranked))
+        i = 0
+        while i < n:
+            out.add(ranked[i])
+            i += 1
+        return out
+
+    def choose_device(self, key: u64, *, nbytes: int = 0) -> int:
+        current = self._entries.get(key)
+        if current != null:
+            return current.device
+        # 与 Python 相同：取设备字节数最小的那个（并列时取 devices 里靠前的）。
+        return min(self.devices, key=d => self._device_used(d))
+
+    # ---------- 分块打包 ----------
+
+    def plan_chunks(
+        self,
+        expert_ids: list[int],
+        counts: list[int],
+        *,
+        max_experts: int,
+        max_tokens: int,
+    ) -> list[(int, int)]:
+        if len(expert_ids) != len(counts):
+            raise ValueError("expert_ids 与 counts 的长度必须相同")
+        self.metrics["chunk_plans"] = self.metrics["chunk_plans"] + 1.0
+        if self._core != null:
+            # 对应 controller.py：有核时整段交给核（含 `max(1, ...)` 的下限夹取）。
+            core = self._core!
+            code, chunks_out = core.plan_chunks_code(
+                expert_ids, counts, max(1, max_experts), max(1, max_tokens)
+            )
+            if code < 0:
+                raise RuntimeError("ECS chunk planner failed")
+            return chunks_out
+        chunks: list[(int, int)] = []
+        start = 0
+        total = len(expert_ids)
+        while start < total:
+            end = start
+            tokens = 0
+            while end < total and end - start < max_experts:
+                next_tokens = max(0, counts[end])
+                # 第一个专家总要进块，即便它自己就超过了 max_tokens。
+                if end > start and tokens + next_tokens > max_tokens:
+                    break
+                tokens += next_tokens
+                end += 1
+            if end == start:
+                end += 1
+            chunks.append((start, end - start))
+            start = end
+        return chunks
+
+    # ---------- 持久化 ----------
+
+    def save_profile(self, path: str):
+        """持久化 heat/LRU 策略状态（不包含张量放置）。"""
+        parent = os.dirname(path)
+        if parent != "" and not os.exists(parent):
+            os.mkdir(parent)
+        entries: list[any] = []
+        for entry in self._entries.values():
+            # 必须显式标注 dict[str, any]，否则混合值字面量会被推断成
+            # dict[str, float]，整数会被序列化成 1.0 而不是 1。
+            item: dict[str, any] = {
+                "key": entry.key,
+                "tier": entry.tier.value,
+                "device": entry.device,
+                "bytes": entry.nbytes,
+                "heat": entry.heat,
+                "last_tick": entry.last_tick,
+            }
+            entries.append(item)
+        m: dict[str, any] = {}
+        for name in self.metrics.keys():
+            m[name] = self.metrics[name]
+        payload: dict[str, any] = {
+            "version": 1,
+            "tick": self._tick,
+            "entries": entries,
+            "metrics": m,
+        }
+        temporary = path + ".tmp"
+        os.write_file(temporary, json.dumps(payload, indent=2))
+        os.rename(temporary, path)
+
+    def load_profile(self, path: str, *, heat_only: bool = true) -> bool:
+        """载入 profile；默认只保留 heat 与 L3 元数据。
+
+        物理的 L1/L2 张量不会被序列化，若恢复它们的放置会留下悬空的缓存引用。
+        """
+        if not os.exists(path):
+            return false
+        payload = json.loads_dict(os.read_file(path))
+        self._entries = {}
+        self._tier_bytes = {0: 0, 1: 0, 2: 0}
+        self._device_bytes = {}
+        self._tick = _int_of(payload.get("tick", 0), 0)
+        # 对应 Python：清空元数据的同时把核也 reset，否则核里会残留旧条目，
+        # 之后 choose_victim 会挑出一个本地已经没有的 key。
+        if self._core != null:
+            core = self._core!
+            core.reset()
+        # 空容器默认值需要显式类型，否则无法推断元素类型。
+        empty_entries: list[any] = []
+        raw_entries: any = payload.get("entries", empty_entries)
+        if raw_entries is list[any]:
+            for item in raw_entries:
+                self._restore_entry(item, heat_only)
+        empty_metrics: dict[str, any] = {}
+        raw_metrics: any = payload.get("metrics", empty_metrics)
+        if raw_metrics is dict[str, any]:
+            for name in raw_metrics.keys():
+                if self.metrics.get(name) != null:
+                    self.metrics[name] = _float_of(raw_metrics[name], 0.0)
+        return true
+
+    def _restore_entry(self, item: any, heat_only: bool):
+        if item is not dict[str, any]:
+            return
+        key_id = _key_of(item["key"])
+        tier: Tier = Tier.L3
+        device = self.devices[0]
+        size = 0
+        if not heat_only:
+            tier = _int_of(item["tier"], 2) as Tier
+            device = _int_of(item.get("device", self.devices[0]), self.devices[0])
+            size = _int_of(item.get("bytes", 0), 0)
+        heat = _float_of(item.get("heat", 0.0), 0.0)
+        tick = _int_of(item.get("last_tick", 0), 0)
+        placement = Placement(key_id, tier, device, size, heat, tick)
+        self._entries[key_id] = placement
+        self._add_bytes(tier, device, size)
+        # 对应 Python：恢复时用 heat 作为 heat_delta 灌进核，核里首建即 heat。
+        if self._core != null:
+            core = self._core!
+            core.touch(
+                key_id, tier.value, device, u64(size), u64(tick), heat
+            )
+
+    # ---------- 指标 ----------
+
+    def metric(self, name: str) -> float:
+        """读取单个指标（Python 侧写 controller.metrics["evictions"]，Aether 用这个方法）。"""
+        return self.metrics.get(name, 0.0)
+
+    def add_metric(self, name: str, delta: float):
+        """累加单个指标。
+
+        Python 侧直接写 controller.metrics["x"] += n；这里收敛成一个方法，
+        保证「只累加已存在的指标」（与 Python 的 KeyError 语义一致）。
+        """
+        current = self.metrics.get(name)
+        if current == null:
+            raise KeyError(f"未定义的指标 {name}")
+        self.metrics[name] = current + delta
+
+    def render_prometheus(self, prefix: str = "deepinfer_ecs") -> str:
+        lines: list[str] = []
+        lines.append(f"# HELP {prefix}_entries ECS placement entries")
+        lines.append(f"# TYPE {prefix}_entries gauge")
+        lines.append(f"{prefix}_entries {len(self._entries)}")
+        tiers: list[Tier] = [Tier.L1, Tier.L2, Tier.L3]
+        for t in tiers:
+            name = t.name
+            used = self._tier_used(t)
+            lines.append(f"{prefix}_tier_bytes{{tier=\"{name}\"}} {used}")
+        for name in self.metrics.keys():
+            value = self.metrics[name]
+            lines.append(f"{prefix}_{name} {value}")
+        out = ""
+        for line in lines:
+            out = out + line + "\n"
+        return out
+
+    def snapshot(self) -> dict[str, any]:
+        tier_bytes: dict[str, any] = {}
+        for t in [Tier.L1, Tier.L2, Tier.L3]:
+            tier_bytes[t.name] = self._tier_used(t)
+        device_bytes: dict[str, any] = {}
+        keys = sorted(self._device_bytes.keys())
+        for d in keys:
+            device_bytes[str(d)] = self._device_bytes[d]
+        mm: dict[str, any] = {}
+        for name in self.metrics.keys():
+            mm[name] = self.metrics[name]
+        return {
+            "backend": self.backend,
+            "tier_bytes": tier_bytes,
+            "device_bytes": device_bytes,
+            "entries": len(self._entries),
+            "metrics": mm,
+            "tick": self._tick,
+        }

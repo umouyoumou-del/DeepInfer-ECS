@@ -1,0 +1,45 @@
+import json
+import os
+import model_spec
+
+doc = json.loads_dict(os.read_file("X:/DeepInfer-ECS/aether/expected_model_spec.json"))
+pi = doc["parse_inputs"] as dict[str, any]
+pe = doc["parse"] as dict[str, any]
+
+pass_n = 0
+fail_n = 0
+for tag in pi.keys():
+    cfg = pi[tag] as dict[str, any]
+    want = pe[tag] as dict[str, any]
+    ok_raw = want["ok"] as? bool
+    want_ok = false
+    if ok_raw != null:
+        want_ok = ok_raw
+    got_kind = ""
+    got_msg = ""
+    try:
+        sp = model_spec.get_adapter(cfg, "config.json").parse(cfg, "config.json")
+        got_kind = "ok"
+    except Exception as e:
+        got_kind = type_name(e)
+        got_msg = e.message
+    if want_ok:
+        if got_kind != "ok":
+            print("FAIL " + tag + " want ok, got " + got_kind + ": " + got_msg)
+            fail_n += 1
+        else:
+            pass_n += 1
+    else:
+        we = want["error"] as dict[str, any]
+        if got_kind != we["kind"]:
+            print("FAIL " + tag + " kind want " + str(we["kind"]) + " got " + got_kind)
+            fail_n += 1
+        elif got_msg != we["message"]:
+            print("FAIL " + tag)
+            print("  want: " + str(we["message"]))
+            print("  got : " + got_msg)
+            fail_n += 1
+        else:
+            pass_n += 1
+
+print("---- pass=" + str(pass_n) + " fail=" + str(fail_n))

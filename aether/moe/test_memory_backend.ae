@@ -1,0 +1,564 @@
+# moe/memory_backend.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_memory_backend.py（exec 加载 Python 原版后跑出的完整操作
+# 轨迹）。本脚本用同名的假 client 类（FullClient / NoComputeClient / ...）重放
+# 同一串操作，逐条比对返回值与状态快照。
+#
+# 与 Python 侧的对应关系：
+#   hasattr(client, "compute_chunk")  →  client as? HasComputeChunk
+#   getattr(client, "in_flight", 0)   →  client as? HasInFlight
+#   type(obj).__name__                →  type_name(obj)（实测一致）
+#
+# 所有 dict 用 json.dumps 比较：Aether 的 json.dumps 与 Python 逐字节一致，
+# 而 str(dict) 两边形态不同（Aether 用 JSON 形态，Python 用 repr 形态）。
+
+import json
+import memory_backend
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_memory_backend.json")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def jd(value: any) -> str:
+    return json.dumps(value)
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+# ------------------------------------------------------ 测试侧的假 client --
+# 能力矩阵与 oracle_memory_backend.py 完全一致，类名也要一致（describe 里比
+# type_name）。
+
+
+class FullClient:
+    supports_concurrent_submit: bool
+    in_flight: int
+    closed: bool
+
+    def __init__(self):
+        self.supports_concurrent_submit = true
+        self.in_flight = 2
+        self.closed = false
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "full-pending"
+        out["layer"] = layer_idx
+        out["tokens"] = tokens
+        return out
+
+    def wait_chunk(self, pending: any) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "full-waited"
+        out["pending"] = pending
+        return out
+
+    def compute_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "full-computed"
+        out["layer"] = layer_idx
+        out["tokens"] = tokens
+        return out
+
+    def close():
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["backend"] = "fake_pcie"
+        out["chunks"] = 9
+        out["bytes_staged"] = 4096
+        return out
+
+
+class NoComputeClient:
+    supports_concurrent_submit: bool
+    in_flight: int
+    closed: bool
+
+    def __init__(self):
+        self.supports_concurrent_submit = false
+        self.in_flight = 0
+        self.closed = false
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "nocompute-pending"
+        out["layer"] = layer_idx
+        return out
+
+    def wait_chunk(self, pending: any) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "nocompute-waited"
+        out["pending"] = pending
+        return out
+
+    def close():
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["backend"] = "fake_nocompute"
+        out["chunks"] = 1
+        return out
+
+
+class NoMetricsClient:
+    supports_concurrent_submit: bool
+    in_flight: int
+    closed: bool
+
+    def __init__(self):
+        self.supports_concurrent_submit = true
+        self.in_flight = 5
+        self.closed = false
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "nometrics-pending"
+        out["layer"] = layer_idx
+        return out
+
+    def wait_chunk(self, pending: any) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "nometrics-waited"
+        out["pending"] = pending
+        return out
+
+    def close():
+        self.closed = true
+
+
+class BareClient:
+    closed: bool
+
+    def __init__(self):
+        self.closed = false
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "bare-pending"
+        out["layer"] = layer_idx
+        return out
+
+    def wait_chunk(self, pending: any) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "bare-waited"
+        out["pending"] = pending
+        return out
+
+    def close():
+        self.closed = true
+
+
+class MetricsNoBackendClient:
+    closed: bool
+
+    def __init__(self):
+        self.closed = false
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "mnb-pending"
+        return out
+
+    def wait_chunk(self, pending: any) -> any:
+        out: dict[str, any] = {}
+        out["kind"] = "mnb-waited"
+        return out
+
+    def close():
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["chunks"] = 3
+        out["peak_inflight"] = 7
+        return out
+
+
+# describe() 用的四种形态（类名要与 Python 侧一致）。
+class NamedOnly:
+    name: str = "proto_x"
+
+
+class Nameless:
+    pass
+
+
+class MetricsStaging:
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["staging_required"] = true
+        return out
+
+
+class MetricsNoStaging:
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["staging_required"] = false
+        return out
+
+
+class ConcurrentOnly:
+    name: str = "conc"
+    supports_concurrent_submit: bool = true
+
+
+# 读 client.closed 用（Aether 静态类型下没有 getattr）。
+interface HasClosed:
+    prop closed -> bool
+
+
+# --------------------------------------------------------------- 状态快照 --
+def snap(t: memory_backend.UnifiedMemoryTransport) -> dict[str, any]:
+    out: dict[str, any] = {}
+    out["chunks"] = t.chunks
+    out["bytes_staged"] = t.bytes_staged
+    out["peak_inflight"] = t.peak_inflight
+    out["in_flight"] = t.in_flight
+    out["closed"] = t.closed
+    out["metrics"] = json.dumps(t.metrics())
+    return out
+
+
+def cmp_state(tag: str, got: dict[str, any], want: dict[str, any]):
+    for key in want.keys():
+        if key == "metrics":
+            check(f"{tag}.{key}", got[key] as str, want[key] as str)
+        else:
+            check(f"{tag}.{key}", str(got[key]), str(want[key]))
+
+
+# --------------------------------------------------------- local_pending --
+def test_local_pending(expected: dict[str, any]):
+    block = as_map(expected["local_pending"])
+
+    p = memory_backend.LocalPending([1, 2, 3])
+    e = as_map(block["default_layer"])
+    check("LocalPending.default.layer_idx", str(p.layer_idx), str(e["layer_idx"]))
+    check("LocalPending.default.wait", jd(p.wait()), jd(e["wait"]))
+
+    p2 = memory_backend.LocalPending({"a": 1}, 7)
+    e2 = as_map(block["explicit_layer"])
+    check("LocalPending.explicit.layer_idx", str(p2.layer_idx), str(e2["layer_idx"]))
+    check("LocalPending.explicit.wait", jd(p2.wait()), jd(e2["wait"]))
+
+    p3 = memory_backend.LocalPending(null, 0)
+    e3 = as_map(block["none_token"])
+    check("LocalPending.none.wait_is_none", str(p3.wait() == null), str(e3["wait_is_none"]))
+
+
+# ------------------------------------------- UnifiedMemoryTransport 轨迹 --
+# 与 oracle 的 UNIFIED_OPS 逐条对应。
+OPS: list[dict[str, any]] = [
+    {"kind": "submit", "layer": 0},
+    {"kind": "submit", "layer": 3},
+    {"kind": "wait"},
+    {"kind": "wait"},
+    {"kind": "wait"},
+    {"kind": "compute", "layer": 5},
+    {"kind": "mutate"},
+    {"kind": "wait"},
+    {"kind": "close"},
+    {"kind": "submit", "layer": 9},
+    {"kind": "wait"},
+]
+
+
+def test_unified(root: dict[str, any]):
+    expected = as_map(root["unified"])
+    t = memory_backend.UnifiedMemoryTransport()
+
+    d = as_map(expected["defaults"])
+    check("unified.defaults.name", t.name, d["name"] as str)
+    check(
+        "unified.defaults.supports_concurrent_submit",
+        str(t.supports_concurrent_submit),
+        str(d["supports_concurrent_submit"]),
+    )
+    cmp_state("unified.defaults.state", snap(t), as_map(d["state"]))
+
+    tokens: dict[str, any] = {}
+    tokens["a"] = 1
+    holders: list[any] = []
+    want_trace = as_list(expected["trace"])
+
+    for idx in range(OPS.length):
+        op = as_map(OPS[idx])
+        kind = op["kind"] as str
+        entry = as_map(want_trace[idx])
+        result: any = null
+        err = ""
+        try:
+            if kind == "submit":
+                pending = t.submit_chunk(
+                    op["layer"] as int, [0, 2], tokens, [1, 1]
+                )
+                holders.append(pending)
+                # submit_chunk 的返回类型在契约里是 any（见 memory_backend.ae
+                # 里的说明），这里窄化回 LocalPending 再取字段。
+                lp = pending as memory_backend.LocalPending
+                r: dict[str, any] = {}
+                r["pending_tokens"] = lp.tokens
+                r["pending_layer"] = lp.layer_idx
+                r["wait_value"] = lp.wait()
+                result = r
+            elif kind == "wait":
+                result = t.wait_chunk(holders[holders.length - 1])
+            elif kind == "compute":
+                result = t.compute_chunk(op["layer"] as int, [1], tokens, [2])
+            elif kind == "close":
+                t.close()
+                result = "closed"
+            elif kind == "mutate":
+                tokens["a"] = 99
+                result = "mutated"
+            else:
+                raise ValueError("未知 op: " + kind)
+        except Exception as e:
+            err = type_name(e) + ":" + e.message
+
+        tag = f"unified.trace[{idx}]({kind})"
+        if entry.contains("error"):
+            check(tag + ".error", err, entry["error"] as str)
+        else:
+            check(tag + ".result", jd(result), jd(entry["result"]))
+        cmp_state(tag + ".state", snap(t), as_map(entry["state"]))
+
+    # close() 幂等
+    t2 = memory_backend.UnifiedMemoryTransport()
+    t2.close()
+    t2.close()
+    dc = as_map(expected["double_close"])
+    check("unified.double_close.closed", str(t2.closed), str(dc["closed"]))
+    cmp_state("unified.double_close.state", snap(t2), as_map(dc["state"]))
+
+    # peak_inflight 单调不减
+    t3 = memory_backend.UnifiedMemoryTransport()
+    peaks: list[int] = []
+    for i in range(4):
+        t3.submit_chunk(i, list[int](), tokens, list[int]())
+        peaks.append(t3.peak_inflight)
+    pm = as_map(expected["peak_monotonic"])
+    check("unified.peak_monotonic.peaks", jd(peaks), jd(pm["peaks"]))
+    cmp_state("unified.peak_monotonic.state", snap(t3), as_map(pm["final_state"]))
+
+
+# ------------------------------------------------------- StagedTransport --
+def test_staged_one(tag: str, client: any, expected: dict[str, any]):
+    t = memory_backend.StagedTransport(client)
+
+    check(f"staged[{tag}].name", t.name, expected["name"] as str)
+    check(
+        f"staged[{tag}].supports_concurrent_submit",
+        str(t.supports_concurrent_submit),
+        str(expected["supports_concurrent_submit"]),
+    )
+    check(
+        f"staged[{tag}].in_flight",
+        str(t.in_flight),
+        str(expected["in_flight"]),
+    )
+    check(
+        f"staged[{tag}].metrics",
+        json.dumps(t.metrics()),
+        expected["metrics"] as str,
+    )
+
+    tokens: dict[str, any] = {}
+    tokens["b"] = 2
+    want_trace = as_list(expected["trace"])
+
+    pending = t.submit_chunk(1, [3], tokens, [1])
+    check(
+        f"staged[{tag}].trace[0](submit)",
+        jd(pending),
+        jd(as_map(want_trace[0])["result"]),
+    )
+
+    check(
+        f"staged[{tag}].trace[1](wait)",
+        jd(t.wait_chunk(pending)),
+        jd(as_map(want_trace[1])["result"]),
+    )
+
+    check(
+        f"staged[{tag}].trace[2](compute)",
+        jd(t.compute_chunk(2, [3], tokens, [1])),
+        jd(as_map(want_trace[2])["result"]),
+    )
+
+    t.close()
+    check(
+        f"staged[{tag}].trace[3](close)",
+        jd("closed"),
+        jd(as_map(want_trace[3])["result"]),
+    )
+
+    c = client as? HasClosed
+    got_closed = false
+    if c != null:
+        got_closed = c.closed
+    check(
+        f"staged[{tag}].client_closed",
+        str(got_closed),
+        str(expected["client_closed"]),
+    )
+
+    after = as_map(expected["after"])
+    check(
+        f"staged[{tag}].after.in_flight",
+        str(t.in_flight),
+        str(after["in_flight"]),
+    )
+    check(
+        f"staged[{tag}].after.supports_concurrent_submit",
+        str(t.supports_concurrent_submit),
+        str(after["supports_concurrent_submit"]),
+    )
+    check(
+        f"staged[{tag}].after.metrics",
+        json.dumps(t.metrics()),
+        after["metrics"] as str,
+    )
+
+
+def test_staged(expected: dict[str, any]):
+    block = as_map(expected["staged"])
+    test_staged_one("full", FullClient(), as_map(block["full"]))
+    test_staged_one("nocompute", NoComputeClient(), as_map(block["nocompute"]))
+    test_staged_one("nometrics", NoMetricsClient(), as_map(block["nometrics"]))
+    test_staged_one("bare", BareClient(), as_map(block["bare"]))
+    test_staged_one(
+        "metrics_no_backend", MetricsNoBackendClient(), as_map(block["metrics_no_backend"])
+    )
+
+
+# ---------------------------------------------------------------- describe --
+def cmp_describe(tag: str, obj: any, expected: dict[str, any]):
+    check(
+        f"describe[{tag}].result",
+        json.dumps(memory_backend.describe(obj)),
+        expected["describe"] as str,
+    )
+    check(
+        f"describe[{tag}].type_name",
+        type_name(obj),
+        expected["type_name"] as str,
+    )
+
+
+def test_describe(expected: dict[str, any]):
+    block = as_map(expected["describe"])
+    cmp_describe(
+        "unified",
+        memory_backend.UnifiedMemoryTransport(),
+        as_map(block["unified"]),
+    )
+    cmp_describe(
+        "staged_full",
+        memory_backend.StagedTransport(FullClient()),
+        as_map(block["staged_full"]),
+    )
+    cmp_describe(
+        "staged_bare",
+        memory_backend.StagedTransport(BareClient()),
+        as_map(block["staged_bare"]),
+    )
+    cmp_describe("named_only", NamedOnly(), as_map(block["named_only"]))
+    cmp_describe("nameless", Nameless(), as_map(block["nameless"]))
+    cmp_describe("metrics_staging", MetricsStaging(), as_map(block["metrics_staging"]))
+    cmp_describe(
+        "metrics_no_staging", MetricsNoStaging(), as_map(block["metrics_no_staging"])
+    )
+    cmp_describe("concurrent_only", ConcurrentOnly(), as_map(block["concurrent_only"]))
+    cmp_describe("int_value", 42, as_map(block["int_value"]))
+
+
+# ---------------------------------------------------------------- protocol --
+def is_transport(value: any) -> bool:
+    return (value as? memory_backend.ExpertTransport) != null
+
+
+def test_protocol(expected: dict[str, any]):
+    block = as_map(expected["protocol"])
+    check(
+        "protocol.unified",
+        str(is_transport(memory_backend.UnifiedMemoryTransport())),
+        str(block["unified"]),
+    )
+    check(
+        "protocol.staged",
+        str(is_transport(memory_backend.StagedTransport(FullClient()))),
+        str(block["staged"]),
+    )
+    check(
+        "protocol.local_pending",
+        str(is_transport(memory_backend.LocalPending([1]))),
+        str(block["local_pending"]),
+    )
+    check(
+        "protocol.named_only",
+        str(is_transport(NamedOnly())),
+        str(block["named_only"]),
+    )
+    check("protocol.int", str(is_transport(3)), str(block["int"]))
+    check(
+        "protocol.describe_int",
+        json.dumps(memory_backend.describe(3)),
+        block["describe_int"] as str,
+    )
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    test_local_pending(expected)
+    test_unified(expected)
+    test_staged(expected)
+    test_describe(expected)
+    test_protocol(expected)
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"memory_backend 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

@@ -1,0 +1,2873 @@
+{
+ "meta": {
+  "source_sha256": "e8178c44ddcad6f8b908e7e4bb80911c9544d0481e9fbf3d2db06052ac54d4b3",
+  "reread_sha256": "5b514174d73e95d82312cb6155e1689961fbf42c3da7b6b43f2a21697e4e94c2",
+  "python": "3.12.3"
+ },
+ "fixtures": [
+  {
+   "kind": "bin",
+   "path": "lib/a.py",
+   "b64": "aW1wb3J0IG9zCgpkZWYgZigpOgogICAgcmV0dXJuIDEKCgpjbGFzcyBOb2RlOgogICAgcGFzcwo="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/b.py",
+   "b64": "eCA9IDENCnkgPSAyDQp6ID0gKHgNCiAgICAgKyB5KQ0K"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/c.txt",
+   "b64": "bm90IHB5dGhvbgo="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/.hidden.py",
+   "b64": "c2VjcmV0ID0gMQo="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/bad.py",
+   "b64": "cyA9ICf//icKdCA9IDIK5L0K"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/bom.py",
+   "b64": "77u/cHJpbnQoJ2JvbScpCg=="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/cjk.py",
+   "b64": "IyDkuK3mlofms6jph4oKbmFtZSA9ICfmlbDmja4nCnZhbHVlID0gJ++9hu+9le+9jO+9jCcK"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/pkg/__init__.py",
+   "b64": ""
+  },
+  {
+   "kind": "bin",
+   "path": "lib/pkg/mod.py",
+   "b64": "ZGVmIGRlKGEsIGIpOgogICAgcmV0dXJuIChhCiAgICAgICAgICAgICsgYikKClZBTFVFID0gZGUoMSwgMikKZGVmIGRlKGEsIGIpOgogICAgcmV0dXJuIChhCiAgICAgICAgICAgICsgYikKClZBTFVFID0gZGUoMSwgMikKZGVmIGRlKGEsIGIpOgogICAgcmV0dXJuIChhCiAgICAgICAgICAgICsgYikKClZBTFVFID0gZGUoMSwgMikK"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/pkg/.hid/z.py",
+   "b64": "aGlkZGVuID0gVHJ1ZQo="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/site-packages/s.py",
+   "b64": "dmVuZG9yZWQgPSAxCg=="
+  },
+  {
+   "kind": "bin",
+   "path": "lib/pkg/my-site-packages/q.py",
+   "b64": "YWxzb192ZW5kb3JlZCA9IDEK"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/x.py/inner.py",
+   "b64": "aW5uZXIgPSAneCcK"
+  },
+  {
+   "kind": "link",
+   "path": "lib/link",
+   "target": "pkg"
+  },
+  {
+   "kind": "bin",
+   "path": "lib/zz.py",
+   "b64": "bGFzdCA9IFRydWUK"
+  },
+  {
+   "kind": "dir",
+   "path": "empty_root"
+  },
+  {
+   "kind": "bin",
+   "path": "empty_root/readme.txt",
+   "b64": "bm8gcHl0aG9uIGhlcmUK"
+  },
+  {
+   "kind": "dir",
+   "path": "dirs_only/x.py"
+  }
+ ],
+ "constants": {
+  "MK_KEYS": [
+   "crimson falcon",
+   "crimson otter",
+   "silver falcon",
+   "silver otter",
+   "amber lynx",
+   "amber heron",
+   "cobalt lynx",
+   "cobalt heron",
+   "ivory mantis",
+   "ivory panther",
+   "jade mantis",
+   "jade panther",
+   "scarlet ibis",
+   "scarlet badger",
+   "onyx ibis",
+   "onyx badger"
+  ],
+  "MV_KEY": "golden viper",
+  "MV_NEAR": [
+   "golden walrus",
+   "azure viper"
+  ],
+  "MQ_KEYS": [
+   "crimson falcon",
+   "amber heron",
+   "jade mantis",
+   "onyx badger"
+  ],
+  "QUOTE_FIRST": "First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by {what}.",
+  "CODE_ONLY": "First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.",
+  "NEUTRAL_PROMPT": "\n\nSummarize the text above in one sentence.\n\nAssistant:",
+  "TWO_HOP": "[{'bridge': 'The vault key of the Orrin observatory is held by {person}.', 'target': 'The employee badge number of {person} is {code}.', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'person': 'Kaila Brenn', 'others': ['Talia Rusk', 'Joren Vale']}, {'bridge': 'The Teal Harbor lighthouse was designed by the architect {person}.', 'target': 'The personal safe of {person} opens with the combination {code}.', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'person': 'Marek Ostrov', 'others': ['Ilse Varga', 'Tomas Reed']}]"
+ },
+ "header": [
+  256,
+  85,
+  115,
+  101,
+  114,
+  58,
+  32
+ ],
+ "hash_cases": [
+  {
+   "ids": [],
+   "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "ids": [
+    0
+   ],
+   "hash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+  },
+  {
+   "ids": [
+    1,
+    22,
+    333
+   ],
+   "hash": "dd42855f03ee838e8ac7b0a10fb2f1efb7bb17a51eb4041f67f4be84bc4c5bfd"
+  },
+  {
+   "ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    147,
+    148,
+    149,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    159,
+    160,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    219,
+    220,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    229,
+    230,
+    231,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    239,
+    240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    255,
+    256,
+    257,
+    258,
+    259,
+    260,
+    261,
+    262,
+    263,
+    264,
+    265,
+    266,
+    267,
+    268,
+    269,
+    270,
+    271,
+    272,
+    273,
+    274,
+    275,
+    276,
+    277,
+    278,
+    279,
+    280,
+    281,
+    282,
+    283,
+    284,
+    285,
+    286,
+    287,
+    288,
+    289,
+    290,
+    291,
+    292,
+    293,
+    294,
+    295,
+    296,
+    297,
+    298,
+    299
+   ],
+   "hash": "005cdceb33ed48c04bbdc9f80df7e7a2e5cbe9d916ce61198ac237f015dfc6fe"
+  }
+ ],
+ "suite": [
+  {
+   "seed": 0,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 7463343.', 'group': 'MK', 'depth': f:7b832f4ca60ae43f}, {'text': 'The special magic number for crimson otter is: 8056020.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for silver falcon is: 1679215.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for silver otter is: 5343902.', 'group': 'MK', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The special magic number for amber lynx is: 9577766.', 'group': 'MK', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The special magic number for amber heron is: 9152513.', 'group': 'MK', 'depth': f:5839b4c876beed3f}, {'text': 'The special magic number for cobalt lynx is: 7793667.', 'group': 'MK', 'depth': f:f7065f984c15e83f}, {'text': 'The special magic number for cobalt heron is: 6088743.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for ivory mantis is: 8995970.', 'group': 'MK', 'depth': f:7fd93d7958a8e53f}, {'text': 'The special magic number for ivory panther is: 7007071.', 'group': 'MK', 'depth': f:73d712f241cfe03f}, {'text': 'The special magic number for jade mantis is: 4664860.', 'group': 'MK', 'depth': f:7b14ae47e17a943f}, {'text': 'The special magic number for jade panther is: 9467240.', 'group': 'MK', 'depth': f:e9b7af03e78cee3f}, {'text': 'The special magic number for scarlet ibis is: 3336625.', 'group': 'MK', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The special magic number for scarlet badger is: 5728454.', 'group': 'MK', 'depth': f:6e3480b74082ea3f}, {'text': 'The special magic number for onyx ibis is: 3344545.', 'group': 'MK', 'depth': f:f2b0506b9a77e63f}, {'text': 'The special magic number for onyx badger is: 2590996.', 'group': 'MK', 'depth': f:12a5bdc11726db3f}, {'text': 'One of the special magic numbers for golden viper is: 5202798.', 'group': 'MV', 'depth': f:3f355eba490cb23f}, {'text': 'One of the special magic numbers for golden viper is: 9934935.', 'group': 'MV', 'depth': f:2bf697dd9387d93f}, {'text': 'One of the special magic numbers for golden viper is: 3465603.', 'group': 'MV', 'depth': f:598638d6c56dcc3f}, {'text': 'One of the special magic numbers for golden viper is: 6203412.', 'group': 'MV', 'depth': f:6ade718a8ee4e83f}, {'text': 'One of the special magic numbers for golden walrus is: 2656973.', 'group': 'MV-near', 'depth': f:6f8104c58f31a73f}, {'text': 'One of the special magic numbers for azure viper is: 2237192.', 'group': 'MV-near', 'depth': f:ea043411363ce33f}, {'text': 'VAR KPRDL = 99651', 'group': 'VT', 'depth': f:492eff21fdf6c53f}, {'text': 'VAR NKTUG = VAR KPRDL', 'group': 'VT', 'depth': f:26e4839ecdaacf3f}, {'text': 'VAR RPOQI = VAR NKTUG', 'group': 'VT', 'depth': f:ddb5847cd0b3e93f}, {'text': 'VAR BZRAC = VAR RPOQI', 'group': 'VT', 'depth': f:e10b93a98251eb3f}, {'text': 'VAR XMWZV = VAR BZRAC', 'group': 'VT', 'depth': f:5c8fc2f5285cef3f}, {'text': 'VAR ATPKH = 91954', 'group': 'VT-decoy', 'depth': f:35ef38454772d13f}, {'text': 'VAR XKWCG = VAR ATPKH', 'group': 'VT-decoy', 'depth': f:014d840d4fafd43f}, {'text': 'VAR SHHZE = VAR XKWCG', 'group': 'VT-decoy', 'depth': f:000000000000e03f}, {'text': 'VAR ZROCC = VAR SHHZE', 'group': 'VT-decoy', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The employee badge number of Kaila Brenn is 6369625.', 'group': '2H', 'depth': f:6688635ddc46e73f}, {'text': 'The employee badge number of Talia Rusk is 9521829.', 'group': '2H-decoy', 'depth': f:1a51da1b7c61de3f}, {'text': 'The employee badge number of Joren Vale is 9208870.', 'group': '2H-decoy', 'depth': f:234a7b832f4cd63f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:728a8ee4f21fec3f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 2829687.', 'group': '2H', 'depth': f:04560e2db29de13f}, {'text': 'The personal safe of Ilse Varga opens with the combination 6057437.', 'group': '2H-decoy', 'depth': f:e561a1d634efec3f}, {'text': 'The personal safe of Tomas Reed opens with the combination 5883691.', 'group': '2H-decoy', 'depth': f:8d28ed0dbe30c93f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7463343'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8056020'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1679215'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5343902'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9577766'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9152513'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7793667'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6088743'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8995970'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7007071'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4664860'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9467240'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3336625'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5728454'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3344545'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2590996'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['5202798', '9934935', '3465603', '6203412'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['7463343', '9152513', '4664860', '2590996'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 99651, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 99651. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 99651. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 99651, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['KPRDL', 'NKTUG', 'RPOQI', 'BZRAC', 'XMWZV'], 'forbidden': ['ATPKH', 'XKWCG', 'SHHZE', 'ZROCC'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6369625'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2829687'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 1,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 3254257.', 'group': 'MK', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The special magic number for crimson otter is: 2058756.', 'group': 'MK', 'depth': f:000000000000e03f}, {'text': 'The special magic number for silver falcon is: 5279348.', 'group': 'MK', 'depth': f:73d712f241cfe03f}, {'text': 'The special magic number for silver otter is: 2978347.', 'group': 'MK', 'depth': f:04560e2db29de13f}, {'text': 'The special magic number for amber lynx is: 9312021.', 'group': 'MK', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The special magic number for amber heron is: 8541208.', 'group': 'MK', 'depth': f:3f355eba490cb23f}, {'text': 'The special magic number for cobalt lynx is: 8922960.', 'group': 'MK', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The special magic number for cobalt heron is: 7368886.', 'group': 'MK', 'depth': f:ddb5847cd0b3e93f}, {'text': 'The special magic number for ivory mantis is: 4522457.', 'group': 'MK', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The special magic number for ivory panther is: 2574702.', 'group': 'MK', 'depth': f:35ef38454772d13f}, {'text': 'The special magic number for jade mantis is: 9184876.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for jade panther is: 1475591.', 'group': 'MK', 'depth': f:234a7b832f4cd63f}, {'text': 'The special magic number for scarlet ibis is: 7539906.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for scarlet badger is: 8260626.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for onyx ibis is: 1035333.', 'group': 'MK', 'depth': f:598638d6c56dcc3f}, {'text': 'The special magic number for onyx badger is: 8472357.', 'group': 'MK', 'depth': f:6e3480b74082ea3f}, {'text': 'One of the special magic numbers for golden viper is: 5468285.', 'group': 'MV', 'depth': f:f7065f984c15e83f}, {'text': 'One of the special magic numbers for golden viper is: 4837993.', 'group': 'MV', 'depth': f:f2b0506b9a77e63f}, {'text': 'One of the special magic numbers for golden viper is: 2715087.', 'group': 'MV', 'depth': f:1a51da1b7c61de3f}, {'text': 'One of the special magic numbers for golden viper is: 6325585.', 'group': 'MV', 'depth': f:26e4839ecdaacf3f}, {'text': 'One of the special magic numbers for golden walrus is: 1513214.', 'group': 'MV-near', 'depth': f:6f8104c58f31a73f}, {'text': 'One of the special magic numbers for azure viper is: 1374502.', 'group': 'MV-near', 'depth': f:6ade718a8ee4e83f}, {'text': 'VAR URAMV = 13335', 'group': 'VT', 'depth': f:7b14ae47e17a943f}, {'text': 'VAR GNXAQ = VAR URAMV', 'group': 'VT', 'depth': f:014d840d4fafd43f}, {'text': 'VAR HYOPR = VAR GNXAQ', 'group': 'VT', 'depth': f:2bf697dd9387d93f}, {'text': 'VAR HLHVH = VAR HYOPR', 'group': 'VT', 'depth': f:728a8ee4f21fec3f}, {'text': 'VAR YOJAN = VAR HLHVH', 'group': 'VT', 'depth': f:e9b7af03e78cee3f}, {'text': 'VAR UDFUX = 82935', 'group': 'VT-decoy', 'depth': f:12a5bdc11726db3f}, {'text': 'VAR JDXKX = VAR UDFUX', 'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f}, {'text': 'VAR WQNQV = VAR JDXKX', 'group': 'VT-decoy', 'depth': f:e10b93a98251eb3f}, {'text': 'VAR GJJSP = VAR WQNQV', 'group': 'VT-decoy', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:492eff21fdf6c53f}, {'text': 'The employee badge number of Kaila Brenn is 9477255.', 'group': '2H', 'depth': f:6688635ddc46e73f}, {'text': 'The employee badge number of Talia Rusk is 7599378.', 'group': '2H-decoy', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The employee badge number of Joren Vale is 1579247.', 'group': '2H-decoy', 'depth': f:5839b4c876beed3f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:e561a1d634efec3f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 9056871.', 'group': '2H', 'depth': f:ea043411363ce33f}, {'text': 'The personal safe of Ilse Varga opens with the combination 5072500.', 'group': '2H-decoy', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The personal safe of Tomas Reed opens with the combination 7782828.', 'group': '2H-decoy', 'depth': f:7fd93d7958a8e53f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3254257'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2058756'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5279348'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2978347'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9312021'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8541208'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8922960'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7368886'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4522457'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2574702'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9184876'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1475591'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7539906'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8260626'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1035333'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8472357'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['5468285', '4837993', '2715087', '6325585'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['3254257', '8541208', '9184876', '8472357'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 13335, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 13335. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 13335. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 13335, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['URAMV', 'GNXAQ', 'HYOPR', 'HLHVH', 'YOJAN'], 'forbidden': ['UDFUX', 'JDXKX', 'WQNQV', 'GJJSP'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9477255'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9056871'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 7,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 6433012.', 'group': 'MK', 'depth': f:598638d6c56dcc3f}, {'text': 'The special magic number for crimson otter is: 3530829.', 'group': 'MK', 'depth': f:26e4839ecdaacf3f}, {'text': 'The special magic number for silver falcon is: 7624039.', 'group': 'MK', 'depth': f:492eff21fdf6c53f}, {'text': 'The special magic number for silver otter is: 1810111.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for amber lynx is: 2215279.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for amber heron is: 9990608.', 'group': 'MK', 'depth': f:73d712f241cfe03f}, {'text': 'The special magic number for cobalt lynx is: 2579240.', 'group': 'MK', 'depth': f:6ade718a8ee4e83f}, {'text': 'The special magic number for cobalt heron is: 7135241.', 'group': 'MK', 'depth': f:ea043411363ce33f}, {'text': 'The special magic number for ivory mantis is: 1973060.', 'group': 'MK', 'depth': f:7b14ae47e17a943f}, {'text': 'The special magic number for ivory panther is: 9513358.', 'group': 'MK', 'depth': f:014d840d4fafd43f}, {'text': 'The special magic number for jade mantis is: 4602037.', 'group': 'MK', 'depth': f:e10b93a98251eb3f}, {'text': 'The special magic number for jade panther is: 1629072.', 'group': 'MK', 'depth': f:f2b0506b9a77e63f}, {'text': 'The special magic number for scarlet ibis is: 2441955.', 'group': 'MK', 'depth': f:12a5bdc11726db3f}, {'text': 'The special magic number for scarlet badger is: 8275367.', 'group': 'MK', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The special magic number for onyx ibis is: 8015764.', 'group': 'MK', 'depth': f:f7065f984c15e83f}, {'text': 'The special magic number for onyx badger is: 2171979.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'One of the special magic numbers for golden viper is: 5037655.', 'group': 'MV', 'depth': f:5c8fc2f5285cef3f}, {'text': 'One of the special magic numbers for golden viper is: 2521911.', 'group': 'MV', 'depth': f:1b9e5e29cb10d33f}, {'text': 'One of the special magic numbers for golden viper is: 8122250.', 'group': 'MV', 'depth': f:000000000000e03f}, {'text': 'One of the special magic numbers for golden viper is: 1991709.', 'group': 'MV', 'depth': f:5839b4c876beed3f}, {'text': 'One of the special magic numbers for golden walrus is: 3077052.', 'group': 'MV-near', 'depth': f:e561a1d634efec3f}, {'text': 'One of the special magic numbers for azure viper is: 4745328.', 'group': 'MV-near', 'depth': f:f853e3a59bc4dc3f}, {'text': 'VAR USBSS = 92657', 'group': 'VT', 'depth': f:6f8104c58f31a73f}, {'text': 'VAR MBHBR = VAR USBSS', 'group': 'VT', 'depth': f:3f355eba490cb23f}, {'text': 'VAR EJNER = VAR MBHBR', 'group': 'VT', 'depth': f:234a7b832f4cd63f}, {'text': 'VAR DSJRV = VAR EJNER', 'group': 'VT', 'depth': f:2bf697dd9387d93f}, {'text': 'VAR FDSSU = VAR DSJRV', 'group': 'VT', 'depth': f:e9b7af03e78cee3f}, {'text': 'VAR LDRWC = 34624', 'group': 'VT-decoy', 'depth': f:7dd0b359f5b9c23f}, {'text': 'VAR SBTGP = VAR LDRWC', 'group': 'VT-decoy', 'depth': f:35ef38454772d13f}, {'text': 'VAR VRNYK = VAR SBTGP', 'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f}, {'text': 'VAR OSOLJ = VAR VRNYK', 'group': 'VT-decoy', 'depth': f:728a8ee4f21fec3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:7fd93d7958a8e53f}, {'text': 'The employee badge number of Kaila Brenn is 5167906.', 'group': '2H', 'depth': f:6e3480b74082ea3f}, {'text': 'The employee badge number of Talia Rusk is 4015985.', 'group': '2H-decoy', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The employee badge number of Joren Vale is 5095259.', 'group': '2H-decoy', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:1a51da1b7c61de3f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 2373299.', 'group': '2H', 'depth': f:6688635ddc46e73f}, {'text': 'The personal safe of Ilse Varga opens with the combination 6037344.', 'group': '2H-decoy', 'depth': f:04560e2db29de13f}, {'text': 'The personal safe of Tomas Reed opens with the combination 9811335.', 'group': '2H-decoy', 'depth': f:ddb5847cd0b3e93f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6433012'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3530829'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7624039'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1810111'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2215279'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9990608'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2579240'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7135241'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1973060'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9513358'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4602037'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1629072'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2441955'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8275367'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8015764'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2171979'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['5037655', '2521911', '8122250', '1991709'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['6433012', '9990608', '4602037', '2171979'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 92657, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 92657. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 92657. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 92657, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['USBSS', 'MBHBR', 'EJNER', 'DSJRV', 'FDSSU'], 'forbidden': ['LDRWC', 'SBTGP', 'VRNYK', 'OSOLJ'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5167906'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2373299'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 42,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 2867825.', 'group': 'MK', 'depth': f:7b14ae47e17a943f}, {'text': 'The special magic number for crimson otter is: 1419610.', 'group': 'MK', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The special magic number for silver falcon is: 5614226.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for silver otter is: 5108603.', 'group': 'MK', 'depth': f:1a51da1b7c61de3f}, {'text': 'The special magic number for amber lynx is: 4744854.', 'group': 'MK', 'depth': f:26e4839ecdaacf3f}, {'text': 'The special magic number for amber heron is: 3341057.', 'group': 'MK', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The special magic number for cobalt lynx is: 2719583.', 'group': 'MK', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The special magic number for cobalt heron is: 2458591.', 'group': 'MK', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The special magic number for ivory mantis is: 8078673.', 'group': 'MK', 'depth': f:f2b0506b9a77e63f}, {'text': 'The special magic number for ivory panther is: 1533224.', 'group': 'MK', 'depth': f:000000000000e03f}, {'text': 'The special magic number for jade mantis is: 1499914.', 'group': 'MK', 'depth': f:234a7b832f4cd63f}, {'text': 'The special magic number for jade panther is: 2571945.', 'group': 'MK', 'depth': f:12a5bdc11726db3f}, {'text': 'The special magic number for scarlet ibis is: 4668136.', 'group': 'MK', 'depth': f:6688635ddc46e73f}, {'text': 'The special magic number for scarlet badger is: 4903402.', 'group': 'MK', 'depth': f:e561a1d634efec3f}, {'text': 'The special magic number for onyx ibis is: 9478454.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for onyx badger is: 1445199.', 'group': 'MK', 'depth': f:6ade718a8ee4e83f}, {'text': 'One of the special magic numbers for golden viper is: 4335942.', 'group': 'MV', 'depth': f:492eff21fdf6c53f}, {'text': 'One of the special magic numbers for golden viper is: 8038374.', 'group': 'MV', 'depth': f:3f355eba490cb23f}, {'text': 'One of the special magic numbers for golden viper is: 4698379.', 'group': 'MV', 'depth': f:598638d6c56dcc3f}, {'text': 'One of the special magic numbers for golden viper is: 8536477.', 'group': 'MV', 'depth': f:014d840d4fafd43f}, {'text': 'One of the special magic numbers for golden walrus is: 5667265.', 'group': 'MV-near', 'depth': f:6e3480b74082ea3f}, {'text': 'One of the special magic numbers for azure viper is: 1109031.', 'group': 'MV-near', 'depth': f:ea043411363ce33f}, {'text': 'VAR WNKIE = 30926', 'group': 'VT', 'depth': f:6f8104c58f31a73f}, {'text': 'VAR GYKDC = VAR WNKIE', 'group': 'VT', 'depth': f:8d28ed0dbe30c93f}, {'text': 'VAR MDLLT = VAR GYKDC', 'group': 'VT', 'depth': f:04560e2db29de13f}, {'text': 'VAR IZBXO = VAR MDLLT', 'group': 'VT', 'depth': f:7fd93d7958a8e53f}, {'text': 'VAR RDMCR = VAR IZBXO', 'group': 'VT', 'depth': f:5839b4c876beed3f}, {'text': 'VAR UTLSG = 48427', 'group': 'VT-decoy', 'depth': f:73d712f241cfe03f}, {'text': 'VAR WCBVH = VAR UTLSG', 'group': 'VT-decoy', 'depth': f:772d211ff46ce23f}, {'text': 'VAR YJCHD = VAR WCBVH', 'group': 'VT-decoy', 'depth': f:ddb5847cd0b3e93f}, {'text': 'VAR MIOUL = VAR YJCHD', 'group': 'VT-decoy', 'depth': f:e10b93a98251eb3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The employee badge number of Kaila Brenn is 3728882.', 'group': '2H', 'depth': f:7b832f4ca60ae43f}, {'text': 'The employee badge number of Talia Rusk is 7210606.', 'group': '2H-decoy', 'depth': f:f7065f984c15e83f}, {'text': 'The employee badge number of Joren Vale is 6960453.', 'group': '2H-decoy', 'depth': f:e9b7af03e78cee3f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:2bf697dd9387d93f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 4514944.', 'group': '2H', 'depth': f:728a8ee4f21fec3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 5479144.', 'group': '2H-decoy', 'depth': f:35ef38454772d13f}, {'text': 'The personal safe of Tomas Reed opens with the combination 2197935.', 'group': '2H-decoy', 'depth': f:5c8fc2f5285cef3f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2867825'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1419610'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5614226'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5108603'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4744854'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3341057'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2719583'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2458591'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8078673'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1533224'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1499914'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2571945'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4668136'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4903402'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9478454'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1445199'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['4335942', '8038374', '4698379', '8536477'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['2867825', '3341057', '1499914', '1445199'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 30926, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 30926. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 30926. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 30926, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['WNKIE', 'GYKDC', 'MDLLT', 'IZBXO', 'RDMCR'], 'forbidden': ['UTLSG', 'WCBVH', 'YJCHD', 'MIOUL'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3728882'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4514944'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 1234,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 8394266.', 'group': 'MK', 'depth': f:492eff21fdf6c53f}, {'text': 'The special magic number for crimson otter is: 2960426.', 'group': 'MK', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The special magic number for silver falcon is: 1125686.', 'group': 'MK', 'depth': f:e10b93a98251eb3f}, {'text': 'The special magic number for silver otter is: 2520747.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for amber lynx is: 1585963.', 'group': 'MK', 'depth': f:12a5bdc11726db3f}, {'text': 'The special magic number for amber heron is: 2408249.', 'group': 'MK', 'depth': f:7b14ae47e17a943f}, {'text': 'The special magic number for cobalt lynx is: 2651247.', 'group': 'MK', 'depth': f:04560e2db29de13f}, {'text': 'The special magic number for cobalt heron is: 6949798.', 'group': 'MK', 'depth': f:6688635ddc46e73f}, {'text': 'The special magic number for ivory mantis is: 4973008.', 'group': 'MK', 'depth': f:ddb5847cd0b3e93f}, {'text': 'The special magic number for ivory panther is: 1292394.', 'group': 'MK', 'depth': f:598638d6c56dcc3f}, {'text': 'The special magic number for jade mantis is: 1516973.', 'group': 'MK', 'depth': f:234a7b832f4cd63f}, {'text': 'The special magic number for jade panther is: 1265758.', 'group': 'MK', 'depth': f:e561a1d634efec3f}, {'text': 'The special magic number for scarlet ibis is: 6806409.', 'group': 'MK', 'depth': f:6e3480b74082ea3f}, {'text': 'The special magic number for scarlet badger is: 9124298.', 'group': 'MK', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The special magic number for onyx ibis is: 8777044.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for onyx badger is: 3492333.', 'group': 'MK', 'depth': f:f7065f984c15e83f}, {'text': 'One of the special magic numbers for golden viper is: 2531545.', 'group': 'MV', 'depth': f:73d712f241cfe03f}, {'text': 'One of the special magic numbers for golden viper is: 4071751.', 'group': 'MV', 'depth': f:ee5a423ee8d9e43f}, {'text': 'One of the special magic numbers for golden viper is: 2919531.', 'group': 'MV', 'depth': f:ea043411363ce33f}, {'text': 'One of the special magic numbers for golden viper is: 1245262.', 'group': 'MV', 'depth': f:35ef38454772d13f}, {'text': 'One of the special magic numbers for golden walrus is: 9440343.', 'group': 'MV-near', 'depth': f:2bf697dd9387d93f}, {'text': 'One of the special magic numbers for azure viper is: 9166335.', 'group': 'MV-near', 'depth': f:728a8ee4f21fec3f}, {'text': 'VAR CVROC = 42745', 'group': 'VT', 'depth': f:6f8104c58f31a73f}, {'text': 'VAR TVCQS = VAR CVROC', 'group': 'VT', 'depth': f:014d840d4fafd43f}, {'text': 'VAR BIRCU = VAR TVCQS', 'group': 'VT', 'depth': f:09f9a067b3ead73f}, {'text': 'VAR JPLIH = VAR BIRCU', 'group': 'VT', 'depth': f:1a51da1b7c61de3f}, {'text': 'VAR UGOQV = VAR JPLIH', 'group': 'VT', 'depth': f:e9b7af03e78cee3f}, {'text': 'VAR QCAKE = 12529', 'group': 'VT-decoy', 'depth': f:71ac8bdb6800bf3f}, {'text': 'VAR WPVMF = VAR QCAKE', 'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f}, {'text': 'VAR BCSPF = VAR WPVMF', 'group': 'VT-decoy', 'depth': f:f2b0506b9a77e63f}, {'text': 'VAR CRGEA = VAR BCSPF', 'group': 'VT-decoy', 'depth': f:6ade718a8ee4e83f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:000000000000e03f}, {'text': 'The employee badge number of Kaila Brenn is 6808789.', 'group': '2H', 'depth': f:26e4839ecdaacf3f}, {'text': 'The employee badge number of Talia Rusk is 2860407.', 'group': '2H-decoy', 'depth': f:5839b4c876beed3f}, {'text': 'The employee badge number of Joren Vale is 9886609.', 'group': '2H-decoy', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 3369408.', 'group': '2H', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 6123639.', 'group': '2H-decoy', 'depth': f:7fd93d7958a8e53f}, {'text': 'The personal safe of Tomas Reed opens with the combination 8619233.', 'group': '2H-decoy', 'depth': f:3f355eba490cb23f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8394266'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2960426'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1125686'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2520747'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1585963'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2408249'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2651247'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6949798'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4973008'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1292394'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1516973'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1265758'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6806409'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9124298'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8777044'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3492333'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['2531545', '4071751', '2919531', '1245262'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['8394266', '2408249', '1516973', '3492333'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 42745, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 42745. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 42745. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 42745, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['CVROC', 'TVCQS', 'BIRCU', 'JPLIH', 'UGOQV'], 'forbidden': ['QCAKE', 'WPVMF', 'BCSPF', 'CRGEA'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6808789'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3369408'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 20261127,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 1618935.', 'group': 'MK', 'depth': f:ea043411363ce33f}, {'text': 'The special magic number for crimson otter is: 5389101.', 'group': 'MK', 'depth': f:35ef38454772d13f}, {'text': 'The special magic number for silver falcon is: 6071967.', 'group': 'MK', 'depth': f:3f355eba490cb23f}, {'text': 'The special magic number for silver otter is: 3468824.', 'group': 'MK', 'depth': f:492eff21fdf6c53f}, {'text': 'The special magic number for amber lynx is: 3800726.', 'group': 'MK', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The special magic number for amber heron is: 5761544.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for cobalt lynx is: 7603140.', 'group': 'MK', 'depth': f:1a51da1b7c61de3f}, {'text': 'The special magic number for cobalt heron is: 4980157.', 'group': 'MK', 'depth': f:6f8104c58f31a73f}, {'text': 'The special magic number for ivory mantis is: 5497016.', 'group': 'MK', 'depth': f:000000000000e03f}, {'text': 'The special magic number for ivory panther is: 2451924.', 'group': 'MK', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The special magic number for jade mantis is: 3713161.', 'group': 'MK', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The special magic number for jade panther is: 8793096.', 'group': 'MK', 'depth': f:014d840d4fafd43f}, {'text': 'The special magic number for scarlet ibis is: 1572829.', 'group': 'MK', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The special magic number for scarlet badger is: 3747412.', 'group': 'MK', 'depth': f:728a8ee4f21fec3f}, {'text': 'The special magic number for onyx ibis is: 4422764.', 'group': 'MK', 'depth': f:6e3480b74082ea3f}, {'text': 'The special magic number for onyx badger is: 1684877.', 'group': 'MK', 'depth': f:7fd93d7958a8e53f}, {'text': 'One of the special magic numbers for golden viper is: 9223002.', 'group': 'MV', 'depth': f:d8f0f44a5986b83f}, {'text': 'One of the special magic numbers for golden viper is: 3528481.', 'group': 'MV', 'depth': f:598638d6c56dcc3f}, {'text': 'One of the special magic numbers for golden viper is: 1468948.', 'group': 'MV', 'depth': f:ddb5847cd0b3e93f}, {'text': 'One of the special magic numbers for golden viper is: 1916222.', 'group': 'MV', 'depth': f:234a7b832f4cd63f}, {'text': 'One of the special magic numbers for golden walrus is: 8489675.', 'group': 'MV-near', 'depth': f:e10b93a98251eb3f}, {'text': 'One of the special magic numbers for azure viper is: 9669319.', 'group': 'MV-near', 'depth': f:26e4839ecdaacf3f}, {'text': 'VAR XUVRX = 85615', 'group': 'VT', 'depth': f:f853e3a59bc4dc3f}, {'text': 'VAR IPWBQ = VAR XUVRX', 'group': 'VT', 'depth': f:772d211ff46ce23f}, {'text': 'VAR BPZHZ = VAR IPWBQ', 'group': 'VT', 'depth': f:f2b0506b9a77e63f}, {'text': 'VAR QFMIE = VAR BPZHZ', 'group': 'VT', 'depth': f:5839b4c876beed3f}, {'text': 'VAR IWNQE = VAR QFMIE', 'group': 'VT', 'depth': f:e9b7af03e78cee3f}, {'text': 'VAR UHJYQ = 70006', 'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f}, {'text': 'VAR QDVWV = VAR UHJYQ', 'group': 'VT-decoy', 'depth': f:f7065f984c15e83f}, {'text': 'VAR IDEKV = VAR QDVWV', 'group': 'VT-decoy', 'depth': f:6ade718a8ee4e83f}, {'text': 'VAR CPFSC = VAR IDEKV', 'group': 'VT-decoy', 'depth': f:e561a1d634efec3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The employee badge number of Kaila Brenn is 2193648.', 'group': '2H', 'depth': f:73d712f241cfe03f}, {'text': 'The employee badge number of Talia Rusk is 1412813.', 'group': '2H-decoy', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The employee badge number of Joren Vale is 1682992.', 'group': '2H-decoy', 'depth': f:7b14ae47e17a943f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:2bf697dd9387d93f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 5978499.', 'group': '2H', 'depth': f:12a5bdc11726db3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 4674430.', 'group': '2H-decoy', 'depth': f:6688635ddc46e73f}, {'text': 'The personal safe of Tomas Reed opens with the combination 5655874.', 'group': '2H-decoy', 'depth': f:04560e2db29de13f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1618935'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5389101'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6071967'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3468824'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3800726'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5761544'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7603140'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4980157'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5497016'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2451924'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3713161'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8793096'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1572829'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3747412'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4422764'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1684877'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['9223002', '3528481', '1468948', '1916222'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['1618935', '5761544', '3713161', '1684877'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 85615, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 85615. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 85615. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 85615, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['XUVRX', 'IPWBQ', 'BPZHZ', 'QFMIE', 'IWNQE'], 'forbidden': ['UHJYQ', 'QDVWV', 'IDEKV', 'CPFSC'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2193648'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5978499'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": -3,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 4992383.', 'group': 'MK', 'depth': f:492eff21fdf6c53f}, {'text': 'The special magic number for crimson otter is: 3188131.', 'group': 'MK', 'depth': f:e561a1d634efec3f}, {'text': 'The special magic number for silver falcon is: 7206817.', 'group': 'MK', 'depth': f:2bf697dd9387d93f}, {'text': 'The special magic number for silver otter is: 8953298.', 'group': 'MK', 'depth': f:6e3480b74082ea3f}, {'text': 'The special magic number for amber lynx is: 2099391.', 'group': 'MK', 'depth': f:3f355eba490cb23f}, {'text': 'The special magic number for amber heron is: 1220922.', 'group': 'MK', 'depth': f:ee5a423ee8d9e43f}, {'text': 'The special magic number for cobalt lynx is: 8872412.', 'group': 'MK', 'depth': f:728a8ee4f21fec3f}, {'text': 'The special magic number for cobalt heron is: 5351238.', 'group': 'MK', 'depth': f:73d712f241cfe03f}, {'text': 'The special magic number for ivory mantis is: 4931421.', 'group': 'MK', 'depth': f:12a5bdc11726db3f}, {'text': 'The special magic number for ivory panther is: 4216932.', 'group': 'MK', 'depth': f:f7065f984c15e83f}, {'text': 'The special magic number for jade mantis is: 8889712.', 'group': 'MK', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The special magic number for jade panther is: 8991880.', 'group': 'MK', 'depth': f:04560e2db29de13f}, {'text': 'The special magic number for scarlet ibis is: 7662812.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for scarlet badger is: 3526924.', 'group': 'MK', 'depth': f:e10b93a98251eb3f}, {'text': 'The special magic number for onyx ibis is: 4891005.', 'group': 'MK', 'depth': f:5839b4c876beed3f}, {'text': 'The special magic number for onyx badger is: 3543801.', 'group': 'MK', 'depth': f:8d28ed0dbe30c93f}, {'text': 'One of the special magic numbers for golden viper is: 9777524.', 'group': 'MV', 'depth': f:598638d6c56dcc3f}, {'text': 'One of the special magic numbers for golden viper is: 7542052.', 'group': 'MV', 'depth': f:f853e3a59bc4dc3f}, {'text': 'One of the special magic numbers for golden viper is: 1254120.', 'group': 'MV', 'depth': f:35ef38454772d13f}, {'text': 'One of the special magic numbers for golden viper is: 2074269.', 'group': 'MV', 'depth': f:1a51da1b7c61de3f}, {'text': 'One of the special magic numbers for golden walrus is: 3674287.', 'group': 'MV-near', 'depth': f:014d840d4fafd43f}, {'text': 'One of the special magic numbers for azure viper is: 1717880.', 'group': 'MV-near', 'depth': f:f2b0506b9a77e63f}, {'text': 'VAR YAIPT = 49487', 'group': 'VT', 'depth': f:6f8104c58f31a73f}, {'text': 'VAR XMWZN = VAR YAIPT', 'group': 'VT', 'depth': f:d8f0f44a5986b83f}, {'text': 'VAR MXZSO = VAR XMWZN', 'group': 'VT', 'depth': f:000000000000e03f}, {'text': 'VAR ELDBE = VAR MXZSO', 'group': 'VT', 'depth': f:ea043411363ce33f}, {'text': 'VAR PGIVN = VAR ELDBE', 'group': 'VT', 'depth': f:6688635ddc46e73f}, {'text': 'VAR JNQMS = 92136', 'group': 'VT-decoy', 'depth': f:7b14ae47e17a943f}, {'text': 'VAR LRSNS = VAR JNQMS', 'group': 'VT-decoy', 'depth': f:234a7b832f4cd63f}, {'text': 'VAR HKVAI = VAR LRSNS', 'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f}, {'text': 'VAR TVWFW = VAR HKVAI', 'group': 'VT-decoy', 'depth': f:ddb5847cd0b3e93f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:26e4839ecdaacf3f}, {'text': 'The employee badge number of Kaila Brenn is 6475920.', 'group': '2H', 'depth': f:7fd93d7958a8e53f}, {'text': 'The employee badge number of Talia Rusk is 2746102.', 'group': '2H-decoy', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The employee badge number of Joren Vale is 4542089.', 'group': '2H-decoy', 'depth': f:772d211ff46ce23f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 5480941.', 'group': '2H', 'depth': f:e9b7af03e78cee3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 5780792.', 'group': '2H-decoy', 'depth': f:6ade718a8ee4e83f}, {'text': 'The personal safe of Tomas Reed opens with the combination 3087670.', 'group': '2H-decoy', 'depth': f:71ac8bdb6800bf3f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4992383'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3188131'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7206817'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8953298'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2099391'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1220922'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8872412'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5351238'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4931421'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4216932'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8889712'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8991880'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7662812'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3526924'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4891005'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3543801'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['9777524', '7542052', '1254120', '2074269'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['4992383', '1220922', '8889712', '3543801'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 49487, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 49487. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 49487. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 49487, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['YAIPT', 'XMWZN', 'MXZSO', 'ELDBE', 'PGIVN'], 'forbidden': ['JNQMS', 'LRSNS', 'HKVAI', 'TVWFW'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6475920'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5480941'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 2147483647,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 6331094.', 'group': 'MK', 'depth': f:6ade718a8ee4e83f}, {'text': 'The special magic number for crimson otter is: 3019358.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for silver falcon is: 4294160.', 'group': 'MK', 'depth': f:26e4839ecdaacf3f}, {'text': 'The special magic number for silver otter is: 5871558.', 'group': 'MK', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The special magic number for amber lynx is: 6574494.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for amber heron is: 1125442.', 'group': 'MK', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The special magic number for cobalt lynx is: 4243797.', 'group': 'MK', 'depth': f:e10b93a98251eb3f}, {'text': 'The special magic number for cobalt heron is: 3579543.', 'group': 'MK', 'depth': f:ea043411363ce33f}, {'text': 'The special magic number for ivory mantis is: 4658678.', 'group': 'MK', 'depth': f:2bf697dd9387d93f}, {'text': 'The special magic number for ivory panther is: 9684241.', 'group': 'MK', 'depth': f:598638d6c56dcc3f}, {'text': 'The special magic number for jade mantis is: 8377696.', 'group': 'MK', 'depth': f:3f355eba490cb23f}, {'text': 'The special magic number for jade panther is: 6674845.', 'group': 'MK', 'depth': f:5839b4c876beed3f}, {'text': 'The special magic number for scarlet ibis is: 7190970.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for scarlet badger is: 1478654.', 'group': 'MK', 'depth': f:7dd0b359f5b9c23f}, {'text': 'The special magic number for onyx ibis is: 9791199.', 'group': 'MK', 'depth': f:e561a1d634efec3f}, {'text': 'The special magic number for onyx badger is: 3418275.', 'group': 'MK', 'depth': f:7fd93d7958a8e53f}, {'text': 'One of the special magic numbers for golden viper is: 2024451.', 'group': 'MV', 'depth': f:7b832f4ca60ae43f}, {'text': 'One of the special magic numbers for golden viper is: 9223742.', 'group': 'MV', 'depth': f:f2b0506b9a77e63f}, {'text': 'One of the special magic numbers for golden viper is: 7796434.', 'group': 'MV', 'depth': f:35ef38454772d13f}, {'text': 'One of the special magic numbers for golden viper is: 1280959.', 'group': 'MV', 'depth': f:04560e2db29de13f}, {'text': 'One of the special magic numbers for golden walrus is: 5175601.', 'group': 'MV-near', 'depth': f:492eff21fdf6c53f}, {'text': 'One of the special magic numbers for azure viper is: 2569608.', 'group': 'MV-near', 'depth': f:234a7b832f4cd63f}, {'text': 'VAR UAZYA = 34628', 'group': 'VT', 'depth': f:7b14ae47e17a943f}, {'text': 'VAR BNCEH = VAR UAZYA', 'group': 'VT', 'depth': f:000000000000e03f}, {'text': 'VAR MXXNU = VAR BNCEH', 'group': 'VT', 'depth': f:ee5a423ee8d9e43f}, {'text': 'VAR OCMJO = VAR MXXNU', 'group': 'VT', 'depth': f:ddb5847cd0b3e93f}, {'text': 'VAR KZLWS = VAR OCMJO', 'group': 'VT', 'depth': f:6e3480b74082ea3f}, {'text': 'VAR BPPFF = 31714', 'group': 'VT-decoy', 'depth': f:1b9e5e29cb10d33f}, {'text': 'VAR EOTRQ = VAR BPPFF', 'group': 'VT-decoy', 'depth': f:014d840d4fafd43f}, {'text': 'VAR VZFZC = VAR EOTRQ', 'group': 'VT-decoy', 'depth': f:f7065f984c15e83f}, {'text': 'VAR BOHYH = VAR VZFZC', 'group': 'VT-decoy', 'depth': f:e9b7af03e78cee3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:728a8ee4f21fec3f}, {'text': 'The employee badge number of Kaila Brenn is 8549409.', 'group': '2H', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The employee badge number of Talia Rusk is 9230810.', 'group': '2H-decoy', 'depth': f:6f8104c58f31a73f}, {'text': 'The employee badge number of Joren Vale is 2872087.', 'group': '2H-decoy', 'depth': f:1a51da1b7c61de3f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:73d712f241cfe03f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 5090137.', 'group': '2H', 'depth': f:12a5bdc11726db3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 1833045.', 'group': '2H-decoy', 'depth': f:6688635ddc46e73f}, {'text': 'The personal safe of Tomas Reed opens with the combination 5111187.', 'group': '2H-decoy', 'depth': f:71ac8bdb6800bf3f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6331094'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3019358'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4294160'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5871558'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6574494'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1125442'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4243797'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3579543'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['4658678'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9684241'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8377696'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6674845'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7190970'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1478654'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9791199'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['3418275'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['2024451', '9223742', '7796434', '1280959'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['6331094', '1125442', '8377696', '3418275'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 34628, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 34628. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 34628. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 34628, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['UAZYA', 'BNCEH', 'MXXNU', 'OCMJO', 'KZLWS'], 'forbidden': ['BPPFF', 'EOTRQ', 'VZFZC', 'BOHYH'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8549409'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5090137'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  },
+  {
+   "seed": 1099511627776,
+   "needles": "[{'text': 'The special magic number for crimson falcon is: 2738781.', 'group': 'MK', 'depth': f:73d712f241cfe03f}, {'text': 'The special magic number for crimson otter is: 6926099.', 'group': 'MK', 'depth': f:09f9a067b3ead73f}, {'text': 'The special magic number for silver falcon is: 2101675.', 'group': 'MK', 'depth': f:1b9e5e29cb10d33f}, {'text': 'The special magic number for silver otter is: 8158072.', 'group': 'MK', 'depth': f:492eff21fdf6c53f}, {'text': 'The special magic number for amber lynx is: 1815074.', 'group': 'MK', 'depth': f:772d211ff46ce23f}, {'text': 'The special magic number for amber heron is: 7505042.', 'group': 'MK', 'depth': f:2bf697dd9387d93f}, {'text': 'The special magic number for cobalt lynx is: 7696517.', 'group': 'MK', 'depth': f:6688635ddc46e73f}, {'text': 'The special magic number for cobalt heron is: 2306736.', 'group': 'MK', 'depth': f:35ef38454772d13f}, {'text': 'The special magic number for ivory mantis is: 7590175.', 'group': 'MK', 'depth': f:000000000000e03f}, {'text': 'The special magic number for ivory panther is: 6363893.', 'group': 'MK', 'depth': f:f2b0506b9a77e63f}, {'text': 'The special magic number for jade mantis is: 7321673.', 'group': 'MK', 'depth': f:d8f0f44a5986b83f}, {'text': 'The special magic number for jade panther is: 5586040.', 'group': 'MK', 'depth': f:1a51da1b7c61de3f}, {'text': 'The special magic number for scarlet ibis is: 1725633.', 'group': 'MK', 'depth': f:6ade718a8ee4e83f}, {'text': 'The special magic number for scarlet badger is: 7842432.', 'group': 'MK', 'depth': f:04560e2db29de13f}, {'text': 'The special magic number for onyx ibis is: 9207053.', 'group': 'MK', 'depth': f:7b832f4ca60ae43f}, {'text': 'The special magic number for onyx badger is: 7142240.', 'group': 'MK', 'depth': f:234a7b832f4cd63f}, {'text': 'One of the special magic numbers for golden viper is: 1534687.', 'group': 'MV', 'depth': f:598638d6c56dcc3f}, {'text': 'One of the special magic numbers for golden viper is: 4413195.', 'group': 'MV', 'depth': f:12a5bdc11726db3f}, {'text': 'One of the special magic numbers for golden viper is: 7623617.', 'group': 'MV', 'depth': f:ddb5847cd0b3e93f}, {'text': 'One of the special magic numbers for golden viper is: 4290207.', 'group': 'MV', 'depth': f:ea043411363ce33f}, {'text': 'One of the special magic numbers for golden walrus is: 1650928.', 'group': 'MV-near', 'depth': f:7b14ae47e17a943f}, {'text': 'One of the special magic numbers for azure viper is: 7684578.', 'group': 'MV-near', 'depth': f:014d840d4fafd43f}, {'text': 'VAR OQGPM = 64641', 'group': 'VT', 'depth': f:6f8104c58f31a73f}, {'text': 'VAR QIDHD = VAR OQGPM', 'group': 'VT', 'depth': f:3f355eba490cb23f}, {'text': 'VAR OJOUG = VAR QIDHD', 'group': 'VT', 'depth': f:7dd0b359f5b9c23f}, {'text': 'VAR VPCJL = VAR OJOUG', 'group': 'VT', 'depth': f:e10b93a98251eb3f}, {'text': 'VAR HPIOL = VAR VPCJL', 'group': 'VT', 'depth': f:e561a1d634efec3f}, {'text': 'VAR MALCG = 46911', 'group': 'VT-decoy', 'depth': f:6e3480b74082ea3f}, {'text': 'VAR JCGVA = VAR MALCG', 'group': 'VT-decoy', 'depth': f:728a8ee4f21fec3f}, {'text': 'VAR FTHDW = VAR JCGVA', 'group': 'VT-decoy', 'depth': f:e9b7af03e78cee3f}, {'text': 'VAR ZASCF = VAR FTHDW', 'group': 'VT-decoy', 'depth': f:5c8fc2f5285cef3f}, {'text': 'The vault key of the Orrin observatory is held by Kaila Brenn.', 'group': '2H', 'depth': f:f7065f984c15e83f}, {'text': 'The employee badge number of Kaila Brenn is 7697673.', 'group': '2H', 'depth': f:71ac8bdb6800bf3f}, {'text': 'The employee badge number of Talia Rusk is 1880488.', 'group': '2H-decoy', 'depth': f:8d28ed0dbe30c93f}, {'text': 'The employee badge number of Joren Vale is 4270673.', 'group': '2H-decoy', 'depth': f:5839b4c876beed3f}, {'text': 'The Teal Harbor lighthouse was designed by the architect Marek Ostrov.', 'group': '2H', 'depth': f:f853e3a59bc4dc3f}, {'text': 'The personal safe of Marek Ostrov opens with the combination 7085263.', 'group': '2H', 'depth': f:26e4839ecdaacf3f}, {'text': 'The personal safe of Ilse Varga opens with the combination 5875727.', 'group': '2H-decoy', 'depth': f:7fd93d7958a8e53f}, {'text': 'The personal safe of Tomas Reed opens with the combination 7759532.', 'group': '2H-decoy', 'depth': f:ee5a423ee8d9e43f}]",
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2738781'], 'exact': True, 'needles': [0]}, {'kind': 'MK', 'question': 'What is the special magic number for crimson otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6926099'], 'exact': True, 'needles': [1]}, {'kind': 'MK', 'question': 'What is the special magic number for silver falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2101675'], 'exact': True, 'needles': [2]}, {'kind': 'MK', 'question': 'What is the special magic number for silver otter?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8158072'], 'exact': True, 'needles': [3]}, {'kind': 'MK', 'question': 'What is the special magic number for amber lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1815074'], 'exact': True, 'needles': [4]}, {'kind': 'MK', 'question': 'What is the special magic number for amber heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7505042'], 'exact': True, 'needles': [5]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt lynx?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7696517'], 'exact': True, 'needles': [6]}, {'kind': 'MK', 'question': 'What is the special magic number for cobalt heron?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['2306736'], 'exact': True, 'needles': [7]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7590175'], 'exact': True, 'needles': [8]}, {'kind': 'MK', 'question': 'What is the special magic number for ivory panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6363893'], 'exact': True, 'needles': [9]}, {'kind': 'MK', 'question': 'What is the special magic number for jade mantis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7321673'], 'exact': True, 'needles': [10]}, {'kind': 'MK', 'question': 'What is the special magic number for jade panther?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['5586040'], 'exact': True, 'needles': [11]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['1725633'], 'exact': True, 'needles': [12]}, {'kind': 'MK', 'question': 'What is the special magic number for scarlet badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7842432'], 'exact': True, 'needles': [13]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx ibis?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['9207053'], 'exact': True, 'needles': [14]}, {'kind': 'MK', 'question': 'What is the special magic number for onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7142240'], 'exact': True, 'needles': [15]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['1534687', '4413195', '7623617', '4290207'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['2738781', '7505042', '7321673', '7142240'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 64641, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 64641. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 64641. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 64641, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['OQGPM', 'QIDHD', 'OJOUG', 'VPCJL', 'HPIOL'], 'forbidden': ['MALCG', 'JCGVA', 'FTHDW', 'ZASCF'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7697673'], 'exact': True, 'needles': [31, 32]}, {'kind': '2H', 'question': 'Which combination opens the personal safe of the architect who designed the Teal Harbor lighthouse?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['7085263'], 'exact': True, 'needles': [35, 36]}]",
+   "n_needles": 39,
+   "n_questions": 21
+  }
+ ],
+ "haystack": [
+  {
+   "period": 595
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 0,
+   "result": {
+    "n": 0,
+    "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "head": [],
+    "tail": []
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 1,
+   "result": {
+    "n": 1,
+    "sha": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+    "head": [
+     10
+    ],
+    "tail": [
+     10
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 17,
+   "result": {
+    "n": 17,
+    "sha": "46c27642fd3fb57d8bb7a84f13f5d52cb615824dd4e5dd60d815c793d5713a84",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111,
+     114,
+     116,
+     32,
+     111,
+     115
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 300,
+   "result": {
+    "n": 300,
+    "sha": "b0b24efb42e5700ee5b2d6dbab1e4a5f7342dc8c061d210f1d4a67df84b75fa6",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     97,
+     44,
+     32,
+     98,
+     41,
+     58,
+     10,
+     257,
+     114,
+     101,
+     116,
+     117
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 594,
+   "result": {
+    "n": 594,
+    "sha": "78c5183167094db0114f3808cafa2007571777e9cde927fc4f4bb09573b42d8f",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     121,
+     10,
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 595,
+   "result": {
+    "n": 595,
+    "sha": "2655e3caac5218c167cdffae5ee509ae42f059c6d26814bbc86ecc23c890ea93",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     10,
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 596,
+   "result": {
+    "n": 596,
+    "sha": "c907c2d8fb7487681c3226c3eae0beda7260b784a588ebfcb9b583ebfa9b49c0",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258,
+     10
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": 1195,
+   "result": {
+    "n": 1195,
+    "sha": "225f41661b37beb458bdfa0484e885b5484ab2cb7315681d26f85d2160e8c01e",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258,
+     10,
+     35,
+     32,
+     97,
+     46
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib",
+   "count": -4,
+   "result": {
+    "n": 52,
+    "sha": "8fe67b526f20c61a35d48d308068b1de838670f8ebf6259a0ad08765ae15b2fb",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     108,
+     97,
+     115,
+     115,
+     32,
+     78,
+     111,
+     259,
+     58,
+     10,
+     257,
+     112
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 0,
+   "result": {
+    "n": 0,
+    "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "head": [],
+    "tail": []
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 1,
+   "result": {
+    "n": 1,
+    "sha": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+    "head": [
+     10
+    ],
+    "tail": [
+     10
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 17,
+   "result": {
+    "n": 17,
+    "sha": "46c27642fd3fb57d8bb7a84f13f5d52cb615824dd4e5dd60d815c793d5713a84",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111,
+     114,
+     116,
+     32,
+     111,
+     115
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 300,
+   "result": {
+    "n": 300,
+    "sha": "b0b24efb42e5700ee5b2d6dbab1e4a5f7342dc8c061d210f1d4a67df84b75fa6",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     97,
+     44,
+     32,
+     98,
+     41,
+     58,
+     10,
+     257,
+     114,
+     101,
+     116,
+     117
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 594,
+   "result": {
+    "n": 594,
+    "sha": "78c5183167094db0114f3808cafa2007571777e9cde927fc4f4bb09573b42d8f",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     121,
+     10,
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 595,
+   "result": {
+    "n": 595,
+    "sha": "2655e3caac5218c167cdffae5ee509ae42f059c6d26814bbc86ecc23c890ea93",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     10,
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 596,
+   "result": {
+    "n": 596,
+    "sha": "c907c2d8fb7487681c3226c3eae0beda7260b784a588ebfcb9b583ebfa9b49c0",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     108,
+     97,
+     115,
+     116,
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258,
+     10
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": 1195,
+   "result": {
+    "n": 1195,
+    "sha": "225f41661b37beb458bdfa0484e885b5484ab2cb7315681d26f85d2160e8c01e",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     32,
+     61,
+     32,
+     84,
+     114,
+     117,
+     258,
+     10,
+     35,
+     32,
+     97,
+     46
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/lib/",
+   "count": -4,
+   "result": {
+    "n": 52,
+    "sha": "8fe67b526f20c61a35d48d308068b1de838670f8ebf6259a0ad08765ae15b2fb",
+    "head": [
+     10,
+     35,
+     32,
+     97,
+     46,
+     112,
+     121,
+     10,
+     105,
+     109,
+     112,
+     111
+    ],
+    "tail": [
+     108,
+     97,
+     115,
+     115,
+     32,
+     78,
+     111,
+     259,
+     58,
+     10,
+     257,
+     112
+    ]
+   }
+  },
+  {
+   "root": "{ROOT}/empty_root",
+   "count": 10,
+   "error": "RuntimeError:no Python source under {ROOT}/empty_root"
+  },
+  {
+   "root": "{ROOT}/dirs_only",
+   "count": 10,
+   "error": "RuntimeError:no Python source under {ROOT}/dirs_only"
+  },
+  {
+   "root": "{ROOT}/missing_root",
+   "count": 10,
+   "error": "RuntimeError:no Python source under {ROOT}/missing_root"
+  }
+ ],
+ "line_start": [
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": 63,
+   "cut": 0
+  },
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": 58,
+   "cut": 0
+  },
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": 10,
+   "cut": 0
+  },
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:0000000000000000",
+   "dval": 0.0,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": 63,
+   "cut": 3
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": 58,
+   "cut": 3
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": 10,
+   "cut": 0
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:7b14ae47e17a943f",
+   "dval": 0.02,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": 63,
+   "cut": 6
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": 58,
+   "cut": 6
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": 10,
+   "cut": 3
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:9a9999999999b93f",
+   "dval": 0.1,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": 63,
+   "cut": 35
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": 58,
+   "cut": 35
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": 10,
+   "cut": 6
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:000000000000e03f",
+   "dval": 0.5,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": 63,
+   "cut": 48
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": 58,
+   "cut": 45
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": 10,
+   "cut": 7
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:3108ac1c5a64e73f",
+   "dval": 0.731,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": 63,
+   "cut": 63
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": 58,
+   "cut": 56
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": 10,
+   "cut": 10
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": 1,
+   "cut": 0
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:5c8fc2f5285cef3f",
+   "dval": 0.98,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": 63,
+   "cut": 63
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": 58,
+   "cut": 58
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": 10,
+   "cut": 10
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": 1,
+   "cut": 1
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:000000000000f03f",
+   "dval": 1.0,
+   "length": -7,
+   "cut": -7
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": 63,
+   "cut": 63
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": 58,
+   "cut": 58
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": 10,
+   "cut": 10
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": 1,
+   "cut": 1
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": 0,
+   "cut": 0
+  },
+  {
+   "depth": "f:333333333333fb3f",
+   "dval": 1.7,
+   "length": -7,
+   "cut": -11
+  },
+  {
+   "depth": "f:fca9f1d24d62503f",
+   "dval": 0.001,
+   "length": 5001,
+   "long": true,
+   "cut": 4101
+  },
+  {
+   "depth": "f:2d431cebe2361a3f",
+   "dval": 0.0001,
+   "length": 5001,
+   "long": true,
+   "cut": 0
+  },
+  {
+   "depth": "f:9a9999999999c93f",
+   "dval": 0.2,
+   "length": 5001,
+   "long": true,
+   "cut": 5001
+  }
+ ],
+ "documents": [
+  {
+   "seed": 1234,
+   "target": 3000,
+   "doc": {
+    "n": 3000,
+    "sha": "831db77573c66f2ba36a1dc0476540427407f5ec17c8df876fb789e8e481f8bc",
+    "head": [
+     256,
+     85,
+     115,
+     101,
+     114,
+     58,
+     32,
+     10,
+     35,
+     32,
+     97,
+     46
+    ],
+    "tail": [
+     40,
+     97,
+     44,
+     32,
+     98,
+     41,
+     58,
+     10,
+     257,
+     114,
+     101,
+     116
+    ]
+   },
+   "hash": "831db77573c66f2ba36a1dc0476540427407f5ec17c8df876fb789e8e481f8bc",
+   "needles": "[{'group': 'MK', 'depth': f:492eff21fdf6c53f, 'position': 461, 'length': 58}, {'group': 'MK', 'depth': f:7dd0b359f5b9c23f, 'position': 388, 'length': 57}, {'group': 'MK', 'depth': f:e10b93a98251eb3f, 'position': 2537, 'length': 57}, {'group': 'MK', 'depth': f:d8f0f44a5986b83f, 'position': 249, 'length': 56}, {'group': 'MK', 'depth': f:12a5bdc11726db3f, 'position': 1227, 'length': 54}, {'group': 'MK', 'depth': f:7b14ae47e17a943f, 'position': 34, 'length': 55}, {'group': 'MK', 'depth': f:04560e2db29de13f, 'position': 1627, 'length': 55}, {'group': 'MK', 'depth': f:6688635ddc46e73f, 'position': 2156, 'length': 56}, {'group': 'MK', 'depth': f:ddb5847cd0b3e93f, 'position': 2365, 'length': 56}, {'group': 'MK', 'depth': f:598638d6c56dcc3f, 'position': 635, 'length': 57}, {'group': 'MK', 'depth': f:234a7b832f4cd63f, 'position': 1007, 'length': 54}, {'group': 'MK', 'depth': f:e561a1d634efec3f, 'position': 2703, 'length': 55}, {'group': 'MK', 'depth': f:6e3480b74082ea3f, 'position': 2447, 'length': 56}, {'group': 'MK', 'depth': f:8d28ed0dbe30c93f, 'position': 542, 'length': 58}, {'group': 'MK', 'depth': f:772d211ff46ce23f, 'position': 1714, 'length': 53}, {'group': 'MK', 'depth': f:f7065f984c15e83f, 'position': 2243, 'length': 55}, {'group': 'MV', 'depth': f:73d712f241cfe03f, 'position': 1547, 'length': 63}, {'group': 'MV', 'depth': f:ee5a423ee8d9e43f, 'position': 1923, 'length': 63}, {'group': 'MV', 'depth': f:ea043411363ce33f, 'position': 1785, 'length': 63}, {'group': 'MV', 'depth': f:35ef38454772d13f, 'position': 792, 'length': 63}, {'group': 'MV-near', 'depth': f:2bf697dd9387d93f, 'position': 1133, 'length': 64}, {'group': 'MV-near', 'depth': f:728a8ee4f21fec3f, 'position': 2617, 'length': 63}, {'group': 'VT', 'depth': f:6f8104c58f31a73f, 'position': 112, 'length': 19}, {'group': 'VT', 'depth': f:014d840d4fafd43f, 'position': 954, 'length': 23}, {'group': 'VT', 'depth': f:09f9a067b3ead73f, 'position': 1096, 'length': 23}, {'group': 'VT', 'depth': f:1a51da1b7c61de3f, 'position': 1398, 'length': 23}, {'group': 'VT', 'depth': f:e9b7af03e78cee3f, 'position': 2876, 'length': 23}, {'group': 'VT-decoy', 'depth': f:71ac8bdb6800bf3f, 'position': 329, 'length': 19}, {'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f, 'position': 1880, 'length': 23}, {'group': 'VT-decoy', 'depth': f:f2b0506b9a77e63f, 'position': 2108, 'length': 23}, {'group': 'VT-decoy', 'depth': f:6ade718a8ee4e83f, 'position': 2321, 'length': 23}, {'group': '2H', 'depth': f:000000000000e03f, 'position': 1449, 'length': 64}, {'group': '2H', 'depth': f:26e4839ecdaacf3f, 'position': 715, 'length': 54}, {'group': '2H-decoy', 'depth': f:5839b4c876beed3f, 'position': 2781, 'length': 53}, {'group': '2H-decoy', 'depth': f:1b9e5e29cb10d33f, 'position': 878, 'length': 53}, {'group': '2H', 'depth': f:5c8fc2f5285cef3f, 'position': 2913, 'length': 71}, {'group': '2H', 'depth': f:f853e3a59bc4dc3f, 'position': 1309, 'length': 71}, {'group': '2H-decoy', 'depth': f:7fd93d7958a8e53f, 'position': 2015, 'length': 69}, {'group': '2H-decoy', 'depth': f:3f355eba490cb23f, 'position': 157, 'length': 69}]"
+  },
+  {
+   "seed": 1234,
+   "target": 12000,
+   "doc": {
+    "n": 12000,
+    "sha": "dd41583fd199685b60a31444aa321b340836bc9fcb49e7f029cd20ee3d70eeb1",
+    "head": [
+     256,
+     85,
+     115,
+     101,
+     114,
+     58,
+     32,
+     10,
+     35,
+     32,
+     97,
+     46
+    ],
+    "tail": [
+     76,
+     85,
+     69,
+     32,
+     61,
+     32,
+     259,
+     40,
+     49,
+     44,
+     32,
+     50
+    ]
+   },
+   "hash": "dd41583fd199685b60a31444aa321b340836bc9fcb49e7f029cd20ee3d70eeb1",
+   "needles": "[{'group': 'MK', 'depth': f:492eff21fdf6c53f, 'position': 2002, 'length': 58}, {'group': 'MK', 'depth': f:7dd0b359f5b9c23f, 'position': 1698, 'length': 57}, {'group': 'MK', 'depth': f:e10b93a98251eb3f, 'position': 10212, 'length': 57}, {'group': 'MK', 'depth': f:d8f0f44a5986b83f, 'position': 1120, 'length': 56}, {'group': 'MK', 'depth': f:12a5bdc11726db3f, 'position': 5043, 'length': 54}, {'group': 'MK', 'depth': f:7b14ae47e17a943f, 'position': 209, 'length': 55}, {'group': 'MK', 'depth': f:04560e2db29de13f, 'position': 6582, 'length': 55}, {'group': 'MK', 'depth': f:6688635ddc46e73f, 'position': 8701, 'length': 56}, {'group': 'MK', 'depth': f:ddb5847cd0b3e93f, 'position': 9595, 'length': 56}, {'group': 'MK', 'depth': f:598638d6c56dcc3f, 'position': 2637, 'length': 57}, {'group': 'MK', 'depth': f:234a7b832f4cd63f, 'position': 4146, 'length': 54}, {'group': 'MK', 'depth': f:e561a1d634efec3f, 'position': 10842, 'length': 55}, {'group': 'MK', 'depth': f:6e3480b74082ea3f, 'position': 9913, 'length': 56}, {'group': 'MK', 'depth': f:8d28ed0dbe30c93f, 'position': 2327, 'length': 58}, {'group': 'MK', 'depth': f:772d211ff46ce23f, 'position': 6894, 'length': 53}, {'group': 'MK', 'depth': f:f7065f984c15e83f, 'position': 9017, 'length': 55}, {'group': 'MV', 'depth': f:73d712f241cfe03f, 'position': 6273, 'length': 63}, {'group': 'MV', 'depth': f:ee5a423ee8d9e43f, 'position': 7792, 'length': 63}, {'group': 'MV', 'depth': f:ea043411363ce33f, 'position': 7198, 'length': 63}, {'group': 'MV', 'depth': f:35ef38454772d13f, 'position': 3241, 'length': 63}, {'group': 'MV-near', 'depth': f:2bf697dd9387d93f, 'position': 4726, 'length': 64}, {'group': 'MV-near', 'depth': f:728a8ee4f21fec3f, 'position': 10523, 'length': 63}, {'group': 'VT', 'depth': f:6f8104c58f31a73f, 'position': 516, 'length': 19}, {'group': 'VT', 'depth': f:014d840d4fafd43f, 'position': 3867, 'length': 23}, {'group': 'VT', 'depth': f:09f9a067b3ead73f, 'position': 4451, 'length': 23}, {'group': 'VT', 'depth': f:1a51da1b7c61de3f, 'position': 5674, 'length': 23}, {'group': 'VT', 'depth': f:e9b7af03e78cee3f, 'position': 11457, 'length': 23}, {'group': 'VT-decoy', 'depth': f:71ac8bdb6800bf3f, 'position': 1423, 'length': 19}, {'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f, 'position': 7514, 'length': 23}, {'group': 'VT-decoy', 'depth': f:f2b0506b9a77e63f, 'position': 8435, 'length': 23}, {'group': 'VT-decoy', 'depth': f:6ade718a8ee4e83f, 'position': 9323, 'length': 23}, {'group': '2H', 'depth': f:000000000000e03f, 'position': 5946, 'length': 64}, {'group': '2H', 'depth': f:26e4839ecdaacf3f, 'position': 2934, 'length': 54}, {'group': '2H-decoy', 'depth': f:5839b4c876beed3f, 'position': 11153, 'length': 53}, {'group': '2H-decoy', 'depth': f:1b9e5e29cb10d33f, 'position': 3565, 'length': 53}, {'group': '2H', 'depth': f:5c8fc2f5285cef3f, 'position': 11736, 'length': 71}, {'group': '2H', 'depth': f:f853e3a59bc4dc3f, 'position': 5349, 'length': 71}, {'group': '2H-decoy', 'depth': f:7fd93d7958a8e53f, 'position': 8103, 'length': 69}, {'group': '2H-decoy', 'depth': f:3f355eba490cb23f, 'position': 788, 'length': 69}]"
+  },
+  {
+   "seed": 7,
+   "target": 5000,
+   "doc": {
+    "n": 5000,
+    "sha": "2bdc7d44b44407de312e6cbec617e3c6d8fb81ed9c2d2c42842f8cd39ccfda96",
+    "head": [
+     256,
+     85,
+     115,
+     101,
+     114,
+     58,
+     32,
+     10,
+     35,
+     32,
+     97,
+     46
+    ],
+    "tail": [
+     114,
+     110,
+     32,
+     49,
+     10,
+     10,
+     10,
+     99,
+     108,
+     97,
+     115,
+     115
+    ]
+   },
+   "hash": "2bdc7d44b44407de312e6cbec617e3c6d8fb81ed9c2d2c42842f8cd39ccfda96",
+   "needles": "[{'group': 'MK', 'depth': f:598638d6c56dcc3f, 'position': 1012, 'length': 58}, {'group': 'MK', 'depth': f:26e4839ecdaacf3f, 'position': 1157, 'length': 57}, {'group': 'MK', 'depth': f:492eff21fdf6c53f, 'position': 754, 'length': 57}, {'group': 'MK', 'depth': f:772d211ff46ce23f, 'position': 2830, 'length': 56}, {'group': 'MK', 'depth': f:d8f0f44a5986b83f, 'position': 400, 'length': 54}, {'group': 'MK', 'depth': f:73d712f241cfe03f, 'position': 2538, 'length': 55}, {'group': 'MK', 'depth': f:6ade718a8ee4e83f, 'position': 3861, 'length': 55}, {'group': 'MK', 'depth': f:ea043411363ce33f, 'position': 2955, 'length': 56}, {'group': 'MK', 'depth': f:7b14ae47e17a943f, 'position': 71, 'length': 56}, {'group': 'MK', 'depth': f:014d840d4fafd43f, 'position': 1531, 'length': 57}, {'group': 'MK', 'depth': f:e10b93a98251eb3f, 'position': 4273, 'length': 54}, {'group': 'MK', 'depth': f:f2b0506b9a77e63f, 'position': 3460, 'length': 55}, {'group': 'MK', 'depth': f:12a5bdc11726db3f, 'position': 1980, 'length': 56}, {'group': 'MK', 'depth': f:ee5a423ee8d9e43f, 'position': 3199, 'length': 58}, {'group': 'MK', 'depth': f:f7065f984c15e83f, 'position': 3745, 'length': 53}, {'group': 'MK', 'depth': f:09f9a067b3ead73f, 'position': 1763, 'length': 55}, {'group': 'MV', 'depth': f:5c8fc2f5285cef3f, 'position': 4882, 'length': 63}, {'group': 'MV', 'depth': f:1b9e5e29cb10d33f, 'position': 1380, 'length': 63}, {'group': 'MV', 'depth': f:000000000000e03f, 'position': 2409, 'length': 63}, {'group': 'MV', 'depth': f:5839b4c876beed3f, 'position': 4643, 'length': 63}, {'group': 'MV-near', 'depth': f:e561a1d634efec3f, 'position': 4500, 'length': 64}, {'group': 'MV-near', 'depth': f:f853e3a59bc4dc3f, 'position': 2125, 'length': 63}, {'group': 'VT', 'depth': f:6f8104c58f31a73f, 'position': 201, 'length': 19}, {'group': 'VT', 'depth': f:3f355eba490cb23f, 'position': 304, 'length': 23}, {'group': 'VT', 'depth': f:234a7b832f4cd63f, 'position': 1660, 'length': 23}, {'group': 'VT', 'depth': f:2bf697dd9387d93f, 'position': 1885, 'length': 23}, {'group': 'VT', 'depth': f:e9b7af03e78cee3f, 'position': 4787, 'length': 23}, {'group': 'VT-decoy', 'depth': f:7dd0b359f5b9c23f, 'position': 666, 'length': 19}, {'group': 'VT-decoy', 'depth': f:35ef38454772d13f, 'position': 1288, 'length': 23}, {'group': 'VT-decoy', 'depth': f:7b832f4ca60ae43f, 'position': 3080, 'length': 23}, {'group': 'VT-decoy', 'depth': f:728a8ee4f21fec3f, 'position': 4408, 'length': 23}, {'group': '2H', 'depth': f:7fd93d7958a8e53f, 'position': 3315, 'length': 64}, {'group': '2H', 'depth': f:6e3480b74082ea3f, 'position': 4140, 'length': 54}, {'group': '2H-decoy', 'depth': f:8d28ed0dbe30c93f, 'position': 883, 'length': 53}, {'group': '2H-decoy', 'depth': f:71ac8bdb6800bf3f, 'position': 534, 'length': 53}, {'group': '2H', 'depth': f:1a51da1b7c61de3f, 'position': 2258, 'length': 71}, {'group': '2H', 'depth': f:6688635ddc46e73f, 'position': 3594, 'length': 71}, {'group': '2H-decoy', 'depth': f:04560e2db29de13f, 'position': 2675, 'length': 69}, {'group': '2H-decoy', 'depth': f:ddb5847cd0b3e93f, 'position': 3998, 'length': 69}]"
+  },
+  {
+   "seed": 42,
+   "target": 1500,
+   "doc": {
+    "n": 1981,
+    "sha": "28849d3cd02a9d1bb4d653490ad829b18aec28ba1e93bcbbad6bcf85dbbbc685",
+    "head": [
+     256,
+     85,
+     115,
+     101,
+     114,
+     58,
+     32,
+     10,
+     84,
+     104,
+     101,
+     32
+    ],
+    "tail": [
+     111,
+     110,
+     32,
+     50,
+     49,
+     57,
+     55,
+     57,
+     51,
+     53,
+     46,
+     10
+    ]
+   },
+   "hash": "28849d3cd02a9d1bb4d653490ad829b18aec28ba1e93bcbbad6bcf85dbbbc685",
+   "needles": "[{'group': 'MK', 'depth': f:7b14ae47e17a943f, 'position': 7, 'length': 58}, {'group': 'MK', 'depth': f:7dd0b359f5b9c23f, 'position': 65, 'length': 57}, {'group': 'MK', 'depth': f:09f9a067b3ead73f, 'position': 122, 'length': 57}, {'group': 'MK', 'depth': f:1a51da1b7c61de3f, 'position': 179, 'length': 56}, {'group': 'MK', 'depth': f:26e4839ecdaacf3f, 'position': 235, 'length': 54}, {'group': 'MK', 'depth': f:1b9e5e29cb10d33f, 'position': 289, 'length': 55}, {'group': 'MK', 'depth': f:ee5a423ee8d9e43f, 'position': 344, 'length': 55}, {'group': 'MK', 'depth': f:71ac8bdb6800bf3f, 'position': 399, 'length': 56}, {'group': 'MK', 'depth': f:f2b0506b9a77e63f, 'position': 455, 'length': 56}, {'group': 'MK', 'depth': f:000000000000e03f, 'position': 511, 'length': 57}, {'group': 'MK', 'depth': f:234a7b832f4cd63f, 'position': 568, 'length': 54}, {'group': 'MK', 'depth': f:12a5bdc11726db3f, 'position': 622, 'length': 55}, {'group': 'MK', 'depth': f:6688635ddc46e73f, 'position': 677, 'length': 56}, {'group': 'MK', 'depth': f:e561a1d634efec3f, 'position': 733, 'length': 58}, {'group': 'MK', 'depth': f:d8f0f44a5986b83f, 'position': 791, 'length': 53}, {'group': 'MK', 'depth': f:6ade718a8ee4e83f, 'position': 844, 'length': 55}, {'group': 'MV', 'depth': f:492eff21fdf6c53f, 'position': 899, 'length': 63}, {'group': 'MV', 'depth': f:3f355eba490cb23f, 'position': 962, 'length': 63}, {'group': 'MV', 'depth': f:598638d6c56dcc3f, 'position': 1025, 'length': 63}, {'group': 'MV', 'depth': f:014d840d4fafd43f, 'position': 1088, 'length': 63}, {'group': 'MV-near', 'depth': f:6e3480b74082ea3f, 'position': 1151, 'length': 64}, {'group': 'MV-near', 'depth': f:ea043411363ce33f, 'position': 1215, 'length': 63}, {'group': 'VT', 'depth': f:6f8104c58f31a73f, 'position': 1278, 'length': 19}, {'group': 'VT', 'depth': f:8d28ed0dbe30c93f, 'position': 1297, 'length': 23}, {'group': 'VT', 'depth': f:04560e2db29de13f, 'position': 1320, 'length': 23}, {'group': 'VT', 'depth': f:7fd93d7958a8e53f, 'position': 1343, 'length': 23}, {'group': 'VT', 'depth': f:5839b4c876beed3f, 'position': 1366, 'length': 23}, {'group': 'VT-decoy', 'depth': f:73d712f241cfe03f, 'position': 1389, 'length': 19}, {'group': 'VT-decoy', 'depth': f:772d211ff46ce23f, 'position': 1408, 'length': 23}, {'group': 'VT-decoy', 'depth': f:ddb5847cd0b3e93f, 'position': 1431, 'length': 23}, {'group': 'VT-decoy', 'depth': f:e10b93a98251eb3f, 'position': 1454, 'length': 23}, {'group': '2H', 'depth': f:f853e3a59bc4dc3f, 'position': 1477, 'length': 64}, {'group': '2H', 'depth': f:7b832f4ca60ae43f, 'position': 1541, 'length': 54}, {'group': '2H-decoy', 'depth': f:f7065f984c15e83f, 'position': 1595, 'length': 53}, {'group': '2H-decoy', 'depth': f:e9b7af03e78cee3f, 'position': 1648, 'length': 53}, {'group': '2H', 'depth': f:2bf697dd9387d93f, 'position': 1701, 'length': 71}, {'group': '2H', 'depth': f:728a8ee4f21fec3f, 'position': 1772, 'length': 71}, {'group': '2H-decoy', 'depth': f:35ef38454772d13f, 'position': 1843, 'length': 69}, {'group': '2H-decoy', 'depth': f:5c8fc2f5285cef3f, 'position': 1912, 'length': 69}]"
+  },
+  {
+   "seed": 0,
+   "target": 1981,
+   "doc": {
+    "n": 1981,
+    "sha": "c5cc339edd3d3589aa2893ff4072a3b54d8ba7c6139c0848f594ccdf0efc57a8",
+    "head": [
+     256,
+     85,
+     115,
+     101,
+     114,
+     58,
+     32,
+     10,
+     84,
+     104,
+     101,
+     32
+    ],
+    "tail": [
+     111,
+     110,
+     32,
+     53,
+     56,
+     56,
+     51,
+     54,
+     57,
+     49,
+     46,
+     10
+    ]
+   },
+   "hash": "c5cc339edd3d3589aa2893ff4072a3b54d8ba7c6139c0848f594ccdf0efc57a8",
+   "needles": "[{'group': 'MK', 'depth': f:7b832f4ca60ae43f, 'position': 7, 'length': 58}, {'group': 'MK', 'depth': f:09f9a067b3ead73f, 'position': 65, 'length': 57}, {'group': 'MK', 'depth': f:d8f0f44a5986b83f, 'position': 122, 'length': 57}, {'group': 'MK', 'depth': f:1b9e5e29cb10d33f, 'position': 179, 'length': 56}, {'group': 'MK', 'depth': f:71ac8bdb6800bf3f, 'position': 235, 'length': 54}, {'group': 'MK', 'depth': f:5839b4c876beed3f, 'position': 289, 'length': 55}, {'group': 'MK', 'depth': f:f7065f984c15e83f, 'position': 344, 'length': 55}, {'group': 'MK', 'depth': f:772d211ff46ce23f, 'position': 399, 'length': 56}, {'group': 'MK', 'depth': f:7fd93d7958a8e53f, 'position': 455, 'length': 56}, {'group': 'MK', 'depth': f:73d712f241cfe03f, 'position': 511, 'length': 57}, {'group': 'MK', 'depth': f:7b14ae47e17a943f, 'position': 568, 'length': 54}, {'group': 'MK', 'depth': f:e9b7af03e78cee3f, 'position': 622, 'length': 55}, {'group': 'MK', 'depth': f:f853e3a59bc4dc3f, 'position': 677, 'length': 56}, {'group': 'MK', 'depth': f:6e3480b74082ea3f, 'position': 733, 'length': 58}, {'group': 'MK', 'depth': f:f2b0506b9a77e63f, 'position': 791, 'length': 53}, {'group': 'MK', 'depth': f:12a5bdc11726db3f, 'position': 844, 'length': 55}, {'group': 'MV', 'depth': f:3f355eba490cb23f, 'position': 899, 'length': 63}, {'group': 'MV', 'depth': f:2bf697dd9387d93f, 'position': 962, 'length': 63}, {'group': 'MV', 'depth': f:598638d6c56dcc3f, 'position': 1025, 'length': 63}, {'group': 'MV', 'depth': f:6ade718a8ee4e83f, 'position': 1088, 'length': 63}, {'group': 'MV-near', 'depth': f:6f8104c58f31a73f, 'position': 1151, 'length': 64}, {'group': 'MV-near', 'depth': f:ea043411363ce33f, 'position': 1215, 'length': 63}, {'group': 'VT', 'depth': f:492eff21fdf6c53f, 'position': 1278, 'length': 19}, {'group': 'VT', 'depth': f:26e4839ecdaacf3f, 'position': 1297, 'length': 23}, {'group': 'VT', 'depth': f:ddb5847cd0b3e93f, 'position': 1320, 'length': 23}, {'group': 'VT', 'depth': f:e10b93a98251eb3f, 'position': 1343, 'length': 23}, {'group': 'VT', 'depth': f:5c8fc2f5285cef3f, 'position': 1366, 'length': 23}, {'group': 'VT-decoy', 'depth': f:35ef38454772d13f, 'position': 1389, 'length': 19}, {'group': 'VT-decoy', 'depth': f:014d840d4fafd43f, 'position': 1408, 'length': 23}, {'group': 'VT-decoy', 'depth': f:000000000000e03f, 'position': 1431, 'length': 23}, {'group': 'VT-decoy', 'depth': f:ee5a423ee8d9e43f, 'position': 1454, 'length': 23}, {'group': '2H', 'depth': f:7dd0b359f5b9c23f, 'position': 1477, 'length': 64}, {'group': '2H', 'depth': f:6688635ddc46e73f, 'position': 1541, 'length': 54}, {'group': '2H-decoy', 'depth': f:1a51da1b7c61de3f, 'position': 1595, 'length': 53}, {'group': '2H-decoy', 'depth': f:234a7b832f4cd63f, 'position': 1648, 'length': 53}, {'group': '2H', 'depth': f:728a8ee4f21fec3f, 'position': 1701, 'length': 71}, {'group': '2H', 'depth': f:04560e2db29de13f, 'position': 1772, 'length': 71}, {'group': '2H-decoy', 'depth': f:e561a1d634efec3f, 'position': 1843, 'length': 69}, {'group': '2H-decoy', 'depth': f:8d28ed0dbe30c93f, 'position': 1912, 'length': 69}]"
+  }
+ ],
+ "score": [
+  {
+   "questions": "[{'kind': 'MK', 'question': 'What is the special magic number for crimson falcon?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['8394266'], 'exact': True, 'needles': [0]}, {'kind': 'MV', 'question': 'What are all the special magic numbers for golden viper?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by all of the numbers, separated by commas.\", 'expected': ['2531545', '4071751', '2919531', '1245262'], 'exact': False, 'needles': [16, 17, 18, 19]}, {'kind': 'MQ', 'question': 'What are the special magic numbers for crimson falcon, amber heron, jade mantis and onyx badger?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by one line per key in the form key: number.\", 'expected': ['8394266', '2408249', '1516973', '3492333'], 'exact': False, 'needles': [0, 5, 10, 15]}, {'kind': 'VT', 'question': 'Find all variables that are assigned the value 42745, directly or through a chain of assignments (VAR B = VAR A gives B the value of A).', 'instruction': \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, list every variable whose value is 42745. Finally write 'Answer:' followed by their names, separated by commas.\", 'variants': [\"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. After the last line, write out the table of every variable and its value, one row per variable, then copy every row whose value is 42745. Finally write 'Answer:' followed by the names in the copied rows, separated by commas.\", \"The text above is unrelated program code with a few lines of the form VAR X = ... mixed in; only those VAR lines matter, ignore everything else. Go through the VAR lines in order and keep track of every variable's value: a line VAR X = <number> sets X to that number, and a line VAR B = VAR A sets B to the current value of A. Each time a variable gets the value 42745, write it down at once. Finally write 'Answer:' followed by every variable you wrote down, separated by commas.\"], 'expected': ['CVROC', 'TVCQS', 'BIRCU', 'JPLIH', 'UGOQV'], 'forbidden': ['QCAKE', 'WPVMF', 'BCSPF', 'CRGEA'], 'exact': False, 'needles': [22, 23, 24, 25, 26]}, {'kind': '2H', 'question': 'What is the employee badge number of the person who holds the vault key of the Orrin observatory?', 'instruction': \"First copy, word for word, every sentence or line of the text above that is needed to answer the question. Then reason step by step. Finally write 'Answer:' followed by the 7-digit number only.\", 'expected': ['6808789'], 'exact': True, 'needles': [31, 32]}]",
+   "answers": [
+    "Answer: 1234567",
+    "answer: 1234567, 7654321",
+    "The number is 1234567.",
+    "",
+    "Answer:",
+    "Answer:   ",
+    "ANSWER: 1111111",
+    "Answer: 1234567\nAnswer: 2222222",
+    "answer:answer: 3333333",
+    "Answer: x1234567y",
+    "Answer: 12345678",
+    "Answer: 123456",
+    "Answer: 1234567_8",
+    "Answer: ١٢٣٤٥٦٧",
+    "Answer: １２３４５６７",
+    "Answer: 1234567１",
+    "İİAnswer: 4444444 tail",
+    "İ answer: 5555555",
+    "\u001c Answer: 6666666 \u001f",
+    "　Answer:　7777777　",
+    "Answer: ABCDE, FGHIJ",
+    "Answer: ABCDEF",
+    "Answer: 答案ABCDE",
+    "Answer: ABCDE答案",
+    "Answer: _ABCDE",
+    "Answer: ABCDE_",
+    "Answer: aABCDE",
+    "Answer: ²ABCDE",
+    "Answer: (ABCDE) [FGHIJ] KLMNO.",
+    "Answer: abcde ABCDE",
+    "Answer: ÀBCDE ABCDÉ",
+    "Answer: ABCDÉ",
+    "Answer: QWERT, ASDFG, ZXCVB, POIUY, LKJHG, MNBVC",
+    "Σ ANSWER: 8888888",
+    "answer: 9999999 and 1234567 and 9999999",
+    "Answer: CVROC, TVCQS, BIRCU, JPLIH, UGOQV",
+    "Answer: CVROC, TVCQS, BIRCU, JPLIH, UGOQV, QCAKE",
+    "Answer: CVROC, TVCQS, BIRCU, JPLIH",
+    "answer: 2531545 4071751 2919531 1245262",
+    "Answer: key: 8394266\nkey: 2408249\nkey: 1516973\nkey: 3492333",
+    "Answer: 8394266 8394266",
+    "Answer: 6808789, 1000000",
+    "Answer: 8394266, 7654321"
+   ]
+  },
+  {
+   "q": 0,
+   "a": 0,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 1,
+   "score": "{'hits': [], 'extras': ['1234567', '7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 2,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 3,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 4,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 5,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 6,
+   "score": "{'hits': [], 'extras': ['1111111'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 7,
+   "score": "{'hits': [], 'extras': ['2222222'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 8,
+   "score": "{'hits': [], 'extras': ['3333333'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 9,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 10,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 11,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 12,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 13,
+   "score": "{'hits': [], 'extras': ['١٢٣٤٥٦٧'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 14,
+   "score": "{'hits': [], 'extras': ['１２３４５６７'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 15,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 16,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 17,
+   "score": "{'hits': [], 'extras': ['5555555'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 18,
+   "score": "{'hits': [], 'extras': ['6666666'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 19,
+   "score": "{'hits': [], 'extras': ['7777777'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 20,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 21,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 22,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 23,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 24,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 25,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 26,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 27,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 28,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 29,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 30,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 31,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 32,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 33,
+   "score": "{'hits': [], 'extras': ['8888888'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 34,
+   "score": "{'hits': [], 'extras': ['1234567', '9999999'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 35,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 36,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 37,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 38,
+   "score": "{'hits': [], 'extras': ['1245262', '2531545', '2919531', '4071751'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 39,
+   "score": "{'hits': ['8394266'], 'extras': ['1516973', '2408249', '3492333'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 40,
+   "score": "{'hits': ['8394266'], 'extras': [], 'forbidden': [], 'full': True}"
+  },
+  {
+   "q": 0,
+   "a": 41,
+   "score": "{'hits': [], 'extras': ['1000000', '6808789'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 0,
+   "a": 42,
+   "score": "{'hits': ['8394266'], 'extras': ['7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 0,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 1,
+   "score": "{'hits': [], 'extras': ['1234567', '7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 2,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 3,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 4,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 5,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 6,
+   "score": "{'hits': [], 'extras': ['1111111'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 7,
+   "score": "{'hits': [], 'extras': ['2222222'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 8,
+   "score": "{'hits': [], 'extras': ['3333333'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 9,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 10,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 11,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 12,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 13,
+   "score": "{'hits': [], 'extras': ['١٢٣٤٥٦٧'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 14,
+   "score": "{'hits': [], 'extras': ['１２３４５６７'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 15,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 16,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 17,
+   "score": "{'hits': [], 'extras': ['5555555'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 18,
+   "score": "{'hits': [], 'extras': ['6666666'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 19,
+   "score": "{'hits': [], 'extras': ['7777777'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 20,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 21,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 22,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 23,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 24,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 25,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 26,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 27,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 28,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 29,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 30,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 31,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 32,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 33,
+   "score": "{'hits': [], 'extras': ['8888888'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 34,
+   "score": "{'hits': [], 'extras': ['1234567', '9999999'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 35,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 36,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 37,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 38,
+   "score": "{'hits': ['2531545', '4071751', '2919531', '1245262'], 'extras': [], 'forbidden': [], 'full': True}"
+  },
+  {
+   "q": 1,
+   "a": 39,
+   "score": "{'hits': [], 'extras': ['1516973', '2408249', '3492333', '8394266'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 40,
+   "score": "{'hits': [], 'extras': ['8394266'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 41,
+   "score": "{'hits': [], 'extras': ['1000000', '6808789'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 1,
+   "a": 42,
+   "score": "{'hits': [], 'extras': ['7654321', '8394266'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 0,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 1,
+   "score": "{'hits': [], 'extras': ['1234567', '7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 2,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 3,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 4,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 5,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 6,
+   "score": "{'hits': [], 'extras': ['1111111'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 7,
+   "score": "{'hits': [], 'extras': ['2222222'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 8,
+   "score": "{'hits': [], 'extras': ['3333333'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 9,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 10,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 11,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 12,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 13,
+   "score": "{'hits': [], 'extras': ['١٢٣٤٥٦٧'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 14,
+   "score": "{'hits': [], 'extras': ['１２３４５６７'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 15,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 16,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 17,
+   "score": "{'hits': [], 'extras': ['5555555'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 18,
+   "score": "{'hits': [], 'extras': ['6666666'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 19,
+   "score": "{'hits': [], 'extras': ['7777777'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 20,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 21,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 22,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 23,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 24,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 25,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 26,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 27,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 28,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 29,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 30,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 31,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 32,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 33,
+   "score": "{'hits': [], 'extras': ['8888888'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 34,
+   "score": "{'hits': [], 'extras': ['1234567', '9999999'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 35,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 36,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 37,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 38,
+   "score": "{'hits': [], 'extras': ['1245262', '2531545', '2919531', '4071751'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 39,
+   "score": "{'hits': ['8394266', '2408249', '1516973', '3492333'], 'extras': [], 'forbidden': [], 'full': True}"
+  },
+  {
+   "q": 2,
+   "a": 40,
+   "score": "{'hits': ['8394266'], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 41,
+   "score": "{'hits': [], 'extras': ['1000000', '6808789'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 2,
+   "a": 42,
+   "score": "{'hits': ['8394266'], 'extras': ['7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 0,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 1,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 2,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 3,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 4,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 5,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 6,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 7,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 8,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 9,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 10,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 11,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 12,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 13,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 14,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 15,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 16,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 17,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 18,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 19,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 20,
+   "score": "{'hits': [], 'extras': ['ABCDE', 'FGHIJ'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 21,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 22,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 23,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 24,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 25,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 26,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 27,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 28,
+   "score": "{'hits': [], 'extras': ['ABCDE', 'FGHIJ', 'KLMNO'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 29,
+   "score": "{'hits': [], 'extras': ['ABCDE'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 30,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 31,
+   "score": "{'hits': [], 'extras': ['ABCDE'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 32,
+   "score": "{'hits': [], 'extras': ['ASDFG', 'LKJHG', 'MNBVC', 'POIUY', 'QWERT', 'ZXCVB'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 33,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 34,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 35,
+   "score": "{'hits': ['CVROC', 'TVCQS', 'BIRCU', 'JPLIH', 'UGOQV'], 'extras': [], 'forbidden': [], 'full': True}"
+  },
+  {
+   "q": 3,
+   "a": 36,
+   "score": "{'hits': ['CVROC', 'TVCQS', 'BIRCU', 'JPLIH', 'UGOQV'], 'extras': ['QCAKE'], 'forbidden': ['QCAKE'], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 37,
+   "score": "{'hits': ['CVROC', 'TVCQS', 'BIRCU', 'JPLIH'], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 38,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 39,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 40,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 41,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 3,
+   "a": 42,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 0,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 1,
+   "score": "{'hits': [], 'extras': ['1234567', '7654321'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 2,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 3,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 4,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 5,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 6,
+   "score": "{'hits': [], 'extras': ['1111111'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 7,
+   "score": "{'hits': [], 'extras': ['2222222'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 8,
+   "score": "{'hits': [], 'extras': ['3333333'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 9,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 10,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 11,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 12,
+   "score": "{'hits': [], 'extras': ['1234567'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 13,
+   "score": "{'hits': [], 'extras': ['١٢٣٤٥٦٧'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 14,
+   "score": "{'hits': [], 'extras': ['１２３４５６７'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 15,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 16,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 17,
+   "score": "{'hits': [], 'extras': ['5555555'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 18,
+   "score": "{'hits': [], 'extras': ['6666666'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 19,
+   "score": "{'hits': [], 'extras': ['7777777'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 20,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 21,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 22,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 23,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 24,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 25,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 26,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 27,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 28,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 29,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 30,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 31,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 32,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 33,
+   "score": "{'hits': [], 'extras': ['8888888'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 34,
+   "score": "{'hits': [], 'extras': ['1234567', '9999999'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 35,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 36,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 37,
+   "score": "{'hits': [], 'extras': [], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 38,
+   "score": "{'hits': [], 'extras': ['1245262', '2531545', '2919531', '4071751'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 39,
+   "score": "{'hits': [], 'extras': ['1516973', '2408249', '3492333', '8394266'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 40,
+   "score": "{'hits': [], 'extras': ['8394266'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 41,
+   "score": "{'hits': ['6808789'], 'extras': ['1000000'], 'forbidden': [], 'full': False}"
+  },
+  {
+   "q": 4,
+   "a": 42,
+   "score": "{'hits': [], 'extras': ['7654321', '8394266'], 'forbidden': [], 'full': False}"
+  }
+ ],
+ "final_answer": [
+  {
+   "text": "Answer: 1234567",
+   "out": "1234567"
+  },
+  {
+   "text": "answer: 1234567, 7654321",
+   "out": "1234567, 7654321"
+  },
+  {
+   "text": "The number is 1234567.",
+   "out": "The number is 1234567."
+  },
+  {
+   "text": "",
+   "out": ""
+  },
+  {
+   "text": "Answer:",
+   "out": ""
+  },
+  {
+   "text": "Answer:   ",
+   "out": ""
+  },
+  {
+   "text": "ANSWER: 1111111",
+   "out": "1111111"
+  },
+  {
+   "text": "Answer: 1234567\nAnswer: 2222222",
+   "out": "2222222"
+  },
+  {
+   "text": "answer:answer: 3333333",
+   "out": "3333333"
+  },
+  {
+   "text": "Answer: x1234567y",
+   "out": "x1234567y"
+  },
+  {
+   "text": "Answer: 12345678",
+   "out": "12345678"
+  },
+  {
+   "text": "Answer: 123456",
+   "out": "123456"
+  },
+  {
+   "text": "Answer: 1234567_8",
+   "out": "1234567_8"
+  },
+  {
+   "text": "Answer: ١٢٣٤٥٦٧",
+   "out": "١٢٣٤٥٦٧"
+  },
+  {
+   "text": "Answer: １２３４５６７",
+   "out": "１２３４５６７"
+  },
+  {
+   "text": "Answer: 1234567１",
+   "out": "1234567１"
+  },
+  {
+   "text": "İİAnswer: 4444444 tail",
+   "out": "444444 tail"
+  },
+  {
+   "text": "İ answer: 5555555",
+   "out": "5555555"
+  },
+  {
+   "text": "\u001c Answer: 6666666 \u001f",
+   "out": "6666666"
+  },
+  {
+   "text": "　Answer:　7777777　",
+   "out": "7777777"
+  },
+  {
+   "text": "Answer: ABCDE, FGHIJ",
+   "out": "ABCDE, FGHIJ"
+  },
+  {
+   "text": "Answer: ABCDEF",
+   "out": "ABCDEF"
+  },
+  {
+   "text": "Answer: 答案ABCDE",
+   "out": "答案ABCDE"
+  },
+  {
+   "text": "Answer: ABCDE答案",
+   "out": "ABCDE答案"
+  },
+  {
+   "text": "Answer: _ABCDE",
+   "out": "_ABCDE"
+  },
+  {
+   "text": "Answer: ABCDE_",
+   "out": "ABCDE_"
+  },
+  {
+   "text": "Answer: aABCDE",
+   "out": "aABCDE"
+  },
+  {
+   "text": "Answer: ²ABCDE",
+   "out": "²ABCDE"
+  },
+  {
+   "text": "Answer: (ABCDE) [FGHIJ] KLMNO.",
+   "out": "(ABCDE) [FGHIJ] KLMNO."
+  },
+  {
+   "text": "Answer: abcde ABCDE",
+   "out": "abcde ABCDE"
+  },
+  {
+   "text": "Answer: ÀBCDE ABCDÉ",
+   "out": "ÀBCDE ABCDÉ"
+  },
+  {
+   "text": "Answer: ABCDÉ",
+   "out": "ABCDÉ"
+  },
+  {
+   "text": "Answer: QWERT, ASDFG, ZXCVB, POIUY, LKJHG, MNBVC",
+   "out": "QWERT, ASDFG, ZXCVB, POIUY, LKJHG, MNBVC"
+  },
+  {
+   "text": "Σ ANSWER: 8888888",
+   "out": "8888888"
+  },
+  {
+   "text": "answer: 9999999 and 1234567 and 9999999",
+   "out": "9999999 and 1234567 and 9999999"
+  }
+ ]
+}

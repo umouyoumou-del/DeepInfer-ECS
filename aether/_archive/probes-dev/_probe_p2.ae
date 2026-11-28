@@ -1,0 +1,38 @@
+import json
+
+def run_p2():
+    # 1) dict 重赋已有键后遍历位置
+    d: dict[str, int] = {}
+    d["a"] = 1
+    d["b"] = 2
+    d["c"] = 3
+    d["b"] = 20
+    print("keys_after_reassign: " + str(d.keys()))
+    print("values: " + str(d.values()))
+
+    # 2) json 两种 dump 的键序
+    g: dict[str, any] = {}
+    g["x"] = "1"
+    g["y"] = "2"
+    g["x"] = "99"
+    print("json_ins: " + json.dumps(g, 0, false))
+    print("json_canon: " + json.dumps(g, 0, true))
+
+    # 3) list 的 length
+    la: list[any] = [1, 2, 3]
+    print("list_len_attr: " + str(la.length))
+    print("list_len_fn: " + str(len(la)))
+
+    # 4) float 数学：** 0.5 / 取整
+    print("sqrt: " + str(64.0 ** 0.5))
+    print("pow_int: " + str(2 ** 10))
+
+    # 5) int() 从 float 截断
+    print("int_float: " + str(int(2.9)))
+    print("int_str: " + str(int("42")))
+
+    # 6) 负数取整除法语义
+    print("floordiv_neg: " + str(-7 // 2))
+    print("mod_neg: " + str(-7 % 2))
+
+run_p2()

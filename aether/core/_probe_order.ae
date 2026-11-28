@@ -1,0 +1,14 @@
+import json
+
+d: dict[str, any] = {}
+d["b"] = 1
+d["a"] = 2
+d["c"] = {"z": 1, "y": [1, 2]}
+print("keys =", str(d.keys()))
+print("items =", str(d.items()))
+print("len =", str(d.length))
+print("---dumps indent 4---")
+print(json.dumps(d, 4))
+print("---single---")
+print(json.dumps(d))
+print("---end---")

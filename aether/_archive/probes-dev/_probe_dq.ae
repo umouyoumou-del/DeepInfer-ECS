@@ -1,0 +1,46 @@
+import os
+import sys
+import binpack
+import gguf_index
+import gguf_table as gt
+
+def hex_le(v: float) -> str:
+    u = gt.u32_of(v)
+    return "".join([f"{(u >> 0) & 255:02x}", f"{(u >> 8) & 255:02x}",
+                    f"{(u >> 16) & 255:02x}", f"{(u >> 24) & 255:02x}"])
+
+def enc_list(vals: list[float]) -> str:
+    parts: list[str] = []
+    for v in vals:
+        parts.append(hex_le(v))
+    return "[" + parts.join(", ") + "]"
+
+def run_one(fix: str, name: str):
+    p = os.join(fix, "dq_" + name + ".gguf")
+    idx = gguf_index.GGUFIndex(p, false)
+    info = idx.tensor("w")
+    print("===", name, "qtype", info.qtype, "isq", info.is_quantized, "nbytes", info.nbytes)
+    try:
+        t = idx.read_tensor("w")
+        print("read_tensor ok shape", str(t.shape), "dtype", t.dtype, "len", t.data.length)
+        print("  head", enc_list([t.data[0]]))
+    except Exception as e:
+        print("read_tensor ERR", type_name(e), "|", e.message)
+    # direct
+    raw = idx.read_raw(info, null, 0, false)
+    ints: list[int] = []
+    for b in raw:
+        ints.append(int(b))
+    direct = gt.dequantize(ints, info.qtype)
+    print("direct len", direct.length, "head", enc_list([direct[0]]))
+    idx.close()
+
+def run_all():
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    fix = os.join(here, "_fixtures_gguf_index")
+    run_one(fix, "Q4_0_17")
+    run_one(fix, "F16_17")
+    run_one(fix, "BF16_17")
+    run_one(fix, "F32_17")
+
+run_all()

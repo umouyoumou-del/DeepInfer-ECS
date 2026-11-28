@@ -1,0 +1,26 @@
+class Base:
+    prop family -> str:
+        return ""
+
+    prop types -> list[str]:
+        return []
+
+    def describe() -> str:
+        return self.family + "/" + str(self.types)
+
+class Sub(Base):
+    prop family -> str:
+        return "qwen2"
+
+    prop types -> list[str]:
+        out: list[str] = []
+        out.append("qwen2")
+        return out
+
+def run_it():
+    b = Base()
+    s = Sub()
+    print(b.describe())
+    print(s.describe())
+    print(s.family)
+run_it()

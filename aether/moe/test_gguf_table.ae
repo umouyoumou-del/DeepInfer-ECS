@@ -1,0 +1,353 @@
+# moe/gguf_table.ae 的验收脚本。
+#
+# 基准是三份纯文本、行式、`|` 分隔的文件（见 HANDOFF_P3.md §4.1–4.3）：
+#
+#   expected_gguf_table.txt          42 行 = S 34 + G 7 + K 1
+#   expected_gguf_table_float.txt   558 行 = f16 17 + bf16 10 + e8m0 256 + ue4m3 256 + f32 19
+#   expected_gguf_table_dequant.txt 104 行 = 26 种 qtype × 4 组种子
+#
+# 合计 704 条断言。**这 704 条不在 §5 的 pass=10754 基线里**（那份基线是 17 个
+# 脚本的合计），本脚本是叠加项。
+#
+# 三段的口径要点：
+#
+# 1. `S` 行的 dequantizable 列是「该类型有没有 dequantize_blocks 实现」——
+#    24 个 1、10 个 0，F32/F16 是 **0**。这与 gguf_index 侧的
+#    `gt.DEQUANTIZABLE.contains` 同口径，**不是** `gt.is_dequantizable`
+#    （后者为 gguf.dequantize 直调用而设，把 F32/F16 算进来给 26 个）。
+# 2. `f32` 行的第 1 字段是**文本**不是数值（`1e300` / `-0.0` 这类要它来显式化
+#    运行时舍入与负零符号），故走 `float(parts[1])` 再 `gt.f32()`。
+#    实测 `float("-0.0")` 在运行时保得住符号位（换成 `-0.0` 字面量会被常量
+#    折叠成 `0.0`，符号位丢失）。
+# 3. `G` 行的 hex 串是**摊平的 float32 小端**，逐位比；`K` 行是 128 字节符号表。
+#    两者不做数值比较，避免把「值相等但位不同」的偏差漏掉。
+
+import json
+import os
+import sys
+
+import binpack
+import gguf_table as gt
+
+pass_count = 0
+fail_count = 0
+
+# 照抄 test_gguf_split.ae：sys.argv[0] 是 __file__ 的等价物，abspath + dirname
+# 之后不依赖 cwd。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+PATH_TABLE = os.join(HERE, "expected_gguf_table.txt")
+PATH_FLOAT = os.join(HERE, "expected_gguf_table_float.txt")
+PATH_DEQUANT = os.join(HERE, "expected_gguf_table_dequant.txt")
+PATH_INDEX = os.join(HERE, "expected_gguf_index.json")
+
+
+# ------------------------------------------------------------ JSON 窄化 --
+# 泛型不协变：json 解析结果全是 any 视图，不能直接当 dict[str,any] 用，
+# 必须 `as` 一次（失败会抛 TypeError，正好暴露基准形状变化）。
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        # 长 hex 串（G 段最长 131072 字符）不能整条打出来，否则日志会被刷爆。
+        # 只给长度 + 首个不同位置，定位足够。
+        if got.length > 200 or want.length > 200:
+            print(f"     got  len={got.length}")
+            print(f"     want len={want.length}")
+            at = first_diff(got, want)
+            print(f"     first diff at {at}")
+        else:
+            print(f"     got ={got}")
+            print(f"     want={want}")
+
+
+def fail(tag: str, detail: str):
+    global fail_count
+    fail_count += 1
+    print(f"FAIL {tag}")
+    print(f"     {detail}")
+
+
+def first_diff(a: str, b: str) -> str:
+    """两条长串首个不同的字符下标，用于把 FAIL 定位到具体位置。"""
+    n = a.length
+    if b.length < n:
+        n = b.length
+    i = 0
+    while i < n:
+        if a[i] != b[i]:
+            return "index " + str(i)
+        i += 1
+    return "prefix identical, length differs"
+
+
+# ------------------------------------------------------------- hex 工具 --
+def hex_le_u32(bits: int) -> str:
+    return binpack.hex_of(binpack.pack_ints("<I", [bits & 0xFFFFFFFF]))
+
+
+def hex_of_f32(value: float) -> str:
+    """float → float32 小端位模式 hex。"""
+    return hex_le_u32(gt.u32_of(value))
+
+
+def hex_of_ints(values: list[int]) -> str:
+    """u8 列表 → hex 串（每字节 2 字符）。"""
+    n = values.length
+    if n == 0:
+        return ""
+    payload: list[int] = []
+    for item in values:
+        payload.append(item & 255)
+    return binpack.hex_of(binpack.pack_ints("<" + str(n) + "B", payload))
+
+
+def hex_of_floats(values: list[float]) -> str:
+    """float32 列表 → 整段 hex；G 段最长会有 16384 个数。"""
+    parts: list[str] = []
+    for item in values:
+        parts.append(hex_le_u32(gt.u32_of(item)))
+    return "".join(parts)
+
+
+def hex_chars_to_u8s(text: str) -> list[int]:
+    """hex 串 → u8 列表（每 2 字符 1 字节）。
+
+    binpack 只提供 hex_of（字节→hex），没有反向的 unhex，所以这里逐对切。
+    binpack.unpack_ints 吃的是打包好的字节串、不是 hex 文本，帮不上忙。
+    返回 list[int] 而非 list[u8]：dequantize 要的是 list[int]（泛型不协变）。
+    """
+    out: list[int] = []
+    i = 0
+    while i + 1 < text.length:
+        out.append(int(text[i : i + 2], 16))
+        i += 2
+    return out
+
+
+# ------------------------------------------------------------------ 读数 --
+# os.read_lines 给的是 list[str]，末尾可能带空行，统一在这里滤掉。
+def read_clean(path: str, tag: str) -> list[str]:
+    raw = os.read_lines(path)
+    out: list[str] = []
+    for line in raw:
+        if line.strip() != "":
+            out.append(line.strip())
+    return out
+
+
+# ------------------------------------------------------------------ S 段 --
+# S|<qtype>|<name>|<block_size>|<type_size>|<dequantizable 0|1>
+def test_sizes(lines: list[str]):
+    for line in lines:
+        parts = line.split("|")
+        if parts.length != 6:
+            fail("S[" + line + "]", "expected 6 fields, got " + str(parts.length))
+            continue
+        qtype = int(parts[1])
+        tag = "S[" + str(qtype) + "]"
+        check(tag + ".name", gt.qtype_name(qtype), parts[2])
+        check(tag + ".block_size", str(gt.block_size_of(qtype)), parts[3])
+        check(tag + ".type_size", str(gt.type_size_of(qtype)), parts[4])
+        # 口径见文件头第 1 条：用 DEQUANTIZABLE（24 项），不用 is_dequantizable。
+        check(
+            tag + ".dequantizable",
+            "1" if gt.DEQUANTIZABLE.contains(qtype) else "0",
+            parts[5],
+        )
+
+
+# ------------------------------------------------------------------ G 段 --
+# G|<qtype>|<count>|<cols>|<完整网格 float32 小端 hex 串>
+def test_grids(lines: list[str]):
+    for line in lines:
+        parts = line.split("|")
+        if parts.length != 5:
+            fail("G[" + line + "]", "expected 5 fields, got " + str(parts.length))
+            continue
+        qtype = int(parts[1])
+        tag = "G[" + str(qtype) + "]"
+        want_count = int(parts[2])
+        want_cols = int(parts[3])
+
+        grid = gt.grid_of(qtype)
+        check(tag + ".count", str(grid.length), str(want_count))
+        check(tag + ".cols", str(gt.GRID_SHAPE[qtype][1]), str(want_cols))
+        # 逐位：整段 hex 一次比完。长度不符时 hex_of_floats 的串也会长度不符，
+        # 由 check 的 len 分支报出来。
+        check(tag + ".hex", hex_of_floats(grid), parts[4])
+
+
+# ------------------------------------------------------------------ K 段 --
+# K|128|<ksigns 的 256 个 hex 字符>
+def test_ksigns(lines: list[str]):
+    for line in lines:
+        parts = line.split("|")
+        if parts.length != 3:
+            fail("K[" + line + "]", "expected 3 fields, got " + str(parts.length))
+            continue
+        signs = gt.ksigns()
+        check("K.count", str(signs.length), parts[1])
+        check("K.hex", hex_of_ints(signs), parts[2])
+
+
+# -------------------------------------------------------------- 浮点解码 --
+# f16|<lo>|<hi>|<float32 hex>   17 条
+# bf16|<lo>|<hi>|<float32 hex>  10 条
+# e8m0|<e>|0|<float32 hex>      256 条
+# ue4m3|<x>|0|<float32 hex>     256 条
+# f32|<浮点字面量文本>|0|<float32 hex>  19 条
+def test_float(lines: list[str]):
+    for line in lines:
+        parts = line.split("|")
+        if parts.length != 4:
+            fail("F[" + line + "]", "expected 4 fields, got " + str(parts.length))
+            continue
+        kind = parts[0]
+        want = parts[3]
+
+        if kind == "f16":
+            lo = int(parts[1])
+            hi = int(parts[2])
+            tag = "f16[" + str(lo) + "," + str(hi) + "]"
+            check(tag, hex_of_f32(gt.f16_to_f32(lo, hi)), want)
+        elif kind == "bf16":
+            lo = int(parts[1])
+            hi = int(parts[2])
+            tag = "bf16[" + str(lo) + "," + str(hi) + "]"
+            check(tag, hex_of_f32(gt.bf16_to_f32(lo, hi)), want)
+        elif kind == "e8m0":
+            e = int(parts[1])
+            tag = "e8m0[" + str(e) + "]"
+            check(tag, hex_of_f32(gt.e8m0_to_fp32(e)), want)
+        elif kind == "ue4m3":
+            x = int(parts[1])
+            tag = "ue4m3[" + str(x) + "]"
+            check(tag, hex_of_f32(gt.ue4m3_to_fp32(x)), want)
+        elif kind == "f32":
+            # 第 1 字段是文本，运行时才舍入到 float32——见文件头第 2 条。
+            literal = parts[1]
+            tag = "f32[" + literal + "]"
+            check(tag, hex_of_f32(gt.f32(float(literal))), want)
+        else:
+            fail("F[" + kind + "]", "unknown float section")
+
+
+# ---------------------------------------------------------------- 反量化 --
+# <name>|<seed>|<qtype_value>|<raw_u8 hex>|<期望 float32 小端 hex 串>
+# 共 26 种 × 4 组种子（17 / 23 / 91 / 131）= 104 条，逐位基准。
+def test_dequant(lines: list[str]):
+    for line in lines:
+        parts = line.split("|")
+        if parts.length != 5:
+            fail("DQ[" + line + "]", "expected 5 fields, got " + str(parts.length))
+            continue
+        name = parts[0]
+        seed = parts[1]
+        qtype = int(parts[2])
+        tag = "DQ[" + name + "/" + seed + "]"
+
+        raw = hex_chars_to_u8s(parts[3])
+        # 宽度自检：raw 是**多块**拼接（不变量是 type_size 的整数倍，不是等于），
+        # 对应基准的 byte_shape=[nbytes] / numpy_shape=[block_size 的整数倍]。
+        # 例如 Q4_0：type_size=18、block_size=32，基准 2 块 → raw 36 字节、输出 64 个数。
+        # 这条校验防的是「hex 解析少切一个字节」这类错误——那种情况下列表长度
+        # 会短一截，后面的位比较会在错位的偏移上做，变成假绿。
+        block = gt.block_size_of(qtype)
+        unit = gt.type_size_of(qtype)
+        if unit <= 0 or raw.length % unit != 0:
+            fail(
+                tag + ".raw_width",
+                "raw has " + str(raw.length) + " bytes, not a multiple of type_size " + str(unit),
+            )
+            continue
+        want_count = raw.length // unit * block
+        out = gt.dequantize(raw, qtype)
+        check(tag + ".count", str(out.length), str(want_count))
+        check(tag + ".hex", hex_of_floats(out), parts[4])
+
+
+# ------------------------------------------------------------ grid_delta --
+# G 段只给了「有网格的 7 个 qtype」的摊平数值，没给 delta；而实现侧的
+# `grid_delta` 对无增量的格式返回 **0.0**，基准 JSON 里对应位置是 **null**。
+# 两侧编码不同，所以要显式覆盖，否则这条路径完全没人验。
+#
+# 基准形状：expected_gguf_index.json → sizes.table.<qtype>.grid_delta
+#   None   → 无增量
+#   0.125  → IQ1_S(19) / IQ1_M(29) 这两个
+# 期望值用 JSON 的**原始文本**重建（None → "null"、数字 → str），不经过数值
+# 中间态，避免 0.125 这类值在浮点格式化上引入噪声。
+def test_grid_delta():
+    with open(PATH_INDEX, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    expected: dict[str, any] = as_map(root)
+    sizes: dict[str, any] = as_map(expected["sizes"])
+    table: dict[str, any] = as_map(sizes["table"])
+
+    for key in table.keys():
+        name = as_str(key)
+        qtype = int(name)
+        row: dict[str, any] = as_map(table[key])
+
+        # 基准侧：null 表示「无增量」，数字表示有增量。
+        want_raw: any = row["grid_delta"]
+        want = "null"
+        if want_raw != null:
+            f = want_raw as? float
+            if f == null:
+                fail("grid_delta[" + name + "]", "baseline value is neither null nor float")
+                continue
+            want = str(f)
+
+        got = gt.grid_delta(qtype)
+        # 实现给 0.0 就是「无增量」，对应基准的 null。**必须真的比**——
+        # 早前写成 check(tag,"null","null") 是恒真的假绿。
+        if got == 0.0:
+            check("grid_delta[" + name + "]", "null", want)
+        else:
+            check("grid_delta[" + name + "]", str(got), want)
+
+
+# ----------------------------------------------------------------- 入口 --
+def run_all():
+    table = read_clean(PATH_TABLE, "table")
+    floats = read_clean(PATH_FLOAT, "float")
+    dequant = read_clean(PATH_DEQUANT, "dequant")
+
+    s_lines: list[str] = []
+    g_lines: list[str] = []
+    k_lines: list[str] = []
+    for line in table:
+        if line.startswith("S|"):
+            s_lines.append(line)
+        elif line.startswith("G|"):
+            g_lines.append(line)
+        elif line.startswith("K|"):
+            k_lines.append(line)
+        else:
+            fail("table[" + line + "]", "unknown table section")
+
+    test_sizes(s_lines)
+    test_grids(g_lines)
+    test_ksigns(k_lines)
+    test_float(floats)
+    test_dequant(dequant)
+    test_grid_delta()
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

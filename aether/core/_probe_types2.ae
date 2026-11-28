@@ -1,0 +1,28 @@
+def c1(value: any) -> str:
+    if value is dict:
+        return "dict"
+    return "no"
+
+
+def c2(value: any) -> str:
+    if value is dict[any, any]:
+        return "dict[any,any]"
+    return "no"
+
+
+def c3(value: any) -> str:
+    if value is list:
+        return "list"
+    return "no"
+
+
+def run_all():
+    a: dict[str, any] = {"k": 1}
+    print("plain dict  ->", c1(a))
+    print("dict[any]   ->", c2(a))
+    print("list        ->", c3([1]))
+    b: dict[str, int] = {"x": 1}
+    print("dict[str,int]->", c1(b))
+
+
+run_all()

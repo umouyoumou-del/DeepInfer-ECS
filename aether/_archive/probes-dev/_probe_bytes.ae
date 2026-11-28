@@ -1,0 +1,107 @@
+# 位操作与 float32 舍入探针（移植 gguf_table 前实测确认）。
+#
+# gguf_table.ae 全靠位运算拼 float32，所以先把这些原语的语义钉死：
+#   1. list[u8] 的元素能不能直接移位 / 做算术
+#   2. binpack.pack("<f") 在 float64 超出 float32 范围时的行为
+#   3. binpack.unpack_from("<f"/"<I") 的返回类型
+#   4. 32 位掩码在 int64 平台上是否安全
+#   5. int 与 float 混用、u64 边界
+
+import binpack
+import math
+
+
+def u32_of(x: float) -> int:
+    """把 float 按 float32 位模式取出成整数（等价 struct.unpack("<I", struct.pack("<f", x))）。"""
+    packed = binpack.pack("<f", [x])
+    return binpack.unpack_ints("<I", packed, 0)[0]
+
+
+def f_of_u32(bits: int) -> float:
+    """把 32 位模式还原成 float（等价 struct.unpack("<f", struct.pack("<I", bits))）。"""
+    packed = binpack.pack_ints("<I", [bits])
+    got = binpack.unpack_from("<f", packed, 0)
+    value = got[0] as? float
+    if value == null:
+        raise TypeError("unpack <f did not yield float")
+    return value
+
+
+def f32(x: float) -> float:
+    """numpy astype(np.float32) 的模拟：过一遍 <f 打包解包。"""
+    return f_of_u32(u32_of(x))
+
+
+def run_all():
+    # ---- 1. list[u8] 元素的操作
+    data = binpack.pack_ints("<BBBB", [0x12, 0xF0, 0x7F, 0x01])
+    print("data.length        =", str(data.length))
+    print("type_name(data[0]) =", type_name(data[0]))
+    v = data[1]
+    print("u8 shift >>         =", str(int(v) >> 4))
+    print("u8 & 0x0F           =", str(int(v) & 0x0F))
+    # 不转 int 直接算
+    print("raw u8 >> 4         =", str(v >> 4))
+    print("float(u8)           =", str(float(v)))
+
+    # ---- 2. f32 舍入
+    print("f32(1.1)            =", str(f32(1.1)))
+    print("u32_of(1.0)         =", str(u32_of(1.0)))
+    print("u32_of(-0.0)        =", str(u32_of(-0.0)))
+    # 超出 float32 范围
+    big = 1.0e300
+    print("u32_of(1e300)       =", str(u32_of(big)))
+    print("f32(1e300)          =", str(f32(big)))
+    print("isinf f32(1e300)    =", str(math.isinf(f32(big))))
+    print("f32(-1e300)         =", str(f32(-1.0e300)))
+
+    # ---- 3. unpack 返回类型
+    p = binpack.pack("<f", [1.5])
+    g = binpack.unpack_from("<f", p, 0)
+    print("type_name(unpack f) =", type_name(g[0]))
+    g2 = binpack.unpack_from("<I", p, 0)
+    print("type_name(unpack I) =", type_name(g2[0]))
+    g2i = g2[0] as? int
+    if g2i != null:
+        print("1.5 bits            =", str(g2i))
+    else:
+        gu = g2[0] as? u64
+        if gu != null:
+            print("1.5 bits (u64)      =", str(int(gu)))
+
+    # ---- 4. 32 位掩码
+    bits_hi = (1 << 31) | 0x7F800000
+    print("bits_hi             =", str(bits_hi))
+    print("f_of_u32(inf)       =", str(f_of_u32(bits_hi)))
+    print("f_of_u32(0x80000000)=", str(f_of_u32(0x80000000)))
+    print("mask 0xFFFFFFFF     =", str(0xFFFFFFFF))
+    print("(bits_hi & 0xFFFFFFFF) =", str(bits_hi & 0xFFFFFFFF))
+
+    # ---- 5. NaN payload
+    nan_bits = 0x7FC00000
+    print("f_of_u32(qnan)      =", str(f_of_u32(nan_bits)))
+    print("isnan               =", str(math.isnan(f_of_u32(nan_bits))))
+    print("u32_of(qnan)        =", str(u32_of(f_of_u32(nan_bits))))
+    snan = 0x7F800001
+    print("u32_of(snan decoded)=", str(u32_of(f_of_u32(snan))))
+
+    # ---- 6. 整数除法与 float 除法
+    print("7 / 2               =", str(7 / 2))
+    print("7 // 2              =", str(7 // 2))
+    print("float(7) / 2.0      =", str(7.0 / 2.0))
+
+    # ---- 7. 2 的幂：float 与 int 互转
+    print("2.0 ** -9           =", str(2.0 ** -9))
+    print("f32(2.0**-9)        =", str(f32(2.0 ** -9)))
+    print("f32(float(3))       =", str(f32(3.0)))
+
+    # ---- 8. u8 列表转 hex
+    print("hex_of              =", binpack.hex_of(data))
+
+    # ---- 9. int 的位长（f16 子规格化要用 bit_length）
+    n = 5
+    print("bit_length(5)       =", str(n.bit_length()))
+    print("bit_length(1)       =", str((1).bit_length()))
+
+
+run_all()

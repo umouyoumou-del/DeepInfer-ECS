@@ -1,0 +1,41 @@
+# 探针：type_name(null) 返回什么？Python 是 'NoneType'。
+#
+# 用途：MetricsAbsentClient 的 metrics 是 None，Python 调用时抛
+# TypeError("'NoneType' object is not callable")。移植侧要拼出同一个字符串，
+# 所以在 null 上取 type_name 必须得到 "NoneType"。
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+class Holder:
+    value: any
+
+    def __init__(self):
+        self.value = null
+
+
+h = Holder()
+check("type_name_null", type_name(h.value), "NoneType")
+check("type_name_int", type_name(3), "int")
+check("type_name_str", type_name("s"), "str")
+
+# 拼出来要跟 Python 完全一致
+msg = "'" + type_name(h.value) + "' object is not callable"
+check("null_callable_message", msg, "'NoneType' object is not callable")
+
+
+print(f"---- pass={pass_count} fail={fail_count}")

@@ -1,0 +1,29 @@
+CH: list[str] = [
+    "0011",
+    "2233",
+    "44",
+]
+
+def hm(chunks: list[str]) -> list[int]:
+    out: list[int] = []
+    for ch in chunks:
+        for i in range(ch.length // 2):
+            out.append(int(ch[2 * i : 2 * i + 2], 16))
+    return out
+
+def h2(s: str) -> list[int]:
+    out: list[int] = []
+    n = s.length
+    i = 0
+    while i + 1 < n:
+        out.append(int(s[i : i + 2], 16))
+        i += 2
+    return out
+
+print("chunks", CH.length)
+print("hm", hm(CH))
+print("h2", h2("ab0f9c"))
+D: dict[int, list[float]] = {}
+D[3] = [1.0, 2.0]
+print("cache", D[3])
+print("contains", D.contains(3))

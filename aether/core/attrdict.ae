@@ -1,0 +1,217 @@
+"""属性访问字典（对应 deepinfer/attrdict.py）。
+
+Python 版是 ``dict`` 的子类，写入时把嵌套 ``dict`` 递归包成 ``AttrDict``，
+读取不做任何副作用。Aether 不支持继承内建 ``dict``，所以这里用「持有
+``data: dict[str, any]`` 的普通类 + 一组等价方法」来复刻，语义逐条对齐：
+
+| Python | 这里 |
+|---|---|
+| ``AttrDict(src)`` | ``AttrDict.of(src)`` |
+| ``d[k]`` / ``d[k] = v`` | ``d.get_item(k)`` / ``d.set(k, v)`` |
+| ``d.attr`` / ``d.attr = v`` | ``d.get_attr(name)`` / ``d.set(name, v)``（同名方法） |
+| ``del d.attr`` | ``d.delete_attr(name)`` |
+| ``d.setdefault(k, v)`` | ``d.setdefault(k, v)`` |
+| ``d.update(m)`` | ``d.update(m)`` |
+| ``d + m`` / ``m + d`` / ``d += m`` | ``d.plus(m)`` / ``d.rplus(m)`` / ``d.iplus(m)`` |
+| ``d \\| m`` / ``m \\| d`` / ``d \\|= m`` | ``d.union(m)`` / ``d.runion(m)`` / ``d.iunion(m)`` |
+| ``d.copy()`` | ``d.copy()``（浅拷贝：顶层独立、内层共享，与 dict.copy 一致） |
+| ``repr(d)`` | ``d.repr_str()`` |
+| ``merge(l, r)`` | ``merge(l, r)``（模块级，返回普通 dict） |
+
+两处已知差异，均有明确原因：
+
+1. **键顺序**：Python 的 ``merge`` 用 ``frozenset`` 做差集/交集，插入顺序由字符串
+   哈希决定，本身就不可复现；这里改成「左独有 → 右独有 → 共有」的确定顺序。
+   结果是同一份字典，只有遍历顺序不同。所以验收脚本对合并结果比的是
+   「键排序后的规范化 JSON」，对构造类结果才比 ``repr``。
+2. **``repr`` 的非 JSON 值**：Python 用 ``json.dumps(..., default=str)`` 兜底，
+   这里 ``json.dumps`` 没有 ``default`` 参数，非 JSON 值会直接报错。本仓库的
+   AttrDict 只装 config.json / gguf 元数据这类 JSON 值，不受影响。
+"""
+
+import json
+
+
+class AttributeError(Exception):
+    """对应内建 ``AttributeError``：Aether 没有这个内建异常，这里自建一个。"""
+
+    pass
+
+
+class AttrDict:
+    """持有 ``data`` 的包装类；写入时递归包裹嵌套 dict。"""
+
+    data: dict[str, any]
+
+    def __init__(self) -> void:
+        self.data = {}
+
+    static def of(source: dict[str, any]) -> AttrDict:
+        """对应 ``AttrDict(source)``：逐键包裹后写入。"""
+        result = AttrDict()
+        for key in source.keys():
+            result.data[key] = AttrDict.wrap(source[key])
+        return result
+
+    static def wrap(value: any) -> any:
+        """对应 ``_wrap``：dict 包成 AttrDict，已是 AttrDict 的原样返回（保引用）。"""
+        if value is AttrDict:
+            return value
+        inner = value as? dict[str, any]
+        if inner == null:
+            return value
+        return AttrDict.of(inner)
+
+    static def as_map(value: any) -> dict[str, any]?:
+        """把「映射」统一看作 ``dict[str, any]``：AttrDict 取底层 data，其它试转型。
+
+        Python 侧 ``isinstance(x, Mapping)`` 对 AttrDict 与 dict 都成立，所以
+        ``merge`` 的递归判定必须把两者都算进来，否则嵌套合并会丢左值。
+        """
+        if value is AttrDict:
+            return value.data
+        return value as? dict[str, any]
+
+    static def plain(value: any) -> any:
+        """递归地把 AttrDict 换成普通 dict（含列表内的），供 json 序列化使用。
+
+        Aether 的类没有「按字段当字典序列化」的行为，直接 ``json.dumps`` 一个
+        实例会得到 ``{"data": ...}``，所以序列化前必须先摊平。
+        """
+        mapping = AttrDict.as_map(value)
+        if mapping != null:
+            out: dict[str, any] = {}
+            for key in mapping.keys():
+                out[key] = AttrDict.plain(mapping[key])
+            return out
+        items = value as? list[any]
+        if items != null:
+            out_list: list[any] = []
+            for item in items:
+                out_list.append(AttrDict.plain(item))
+            return out_list
+        return value
+
+    # ------------------------------------------------------------ 读取
+
+    def has(self, key: str) -> bool:
+        return self.data.contains(key)
+
+    def keys(self) -> list[str]:
+        return self.data.keys()
+
+    def get_item(self, key: str) -> any:
+        """对应 ``d[key]``：缺键抛 KeyError。"""
+        return self.data[key]
+
+    def get_attr(self, name: str) -> any:
+        """对应 ``d.name``：缺键抛 AttributeError(name)，消息就是键名。"""
+        if not self.data.contains(name):
+            raise AttributeError(name)
+        return self.data[name]
+
+    # ------------------------------------------------------------ 写入
+
+    def set(self, key: str, value: any) -> void:
+        """对应 ``d[key] = v`` 与 ``d.key = v``（两者语义相同）。"""
+        self.data[key] = AttrDict.wrap(value)
+
+    def set_attr(self, name: str, value: any) -> void:
+        self.set(name, value)
+
+    def setdefault(self, key: str, default: any = null) -> any:
+        if not self.data.contains(key):
+            self.data[key] = AttrDict.wrap(default)
+        return self.data[key]
+
+    def update(self, other: dict[str, any]) -> void:
+        for key in other.keys():
+            self.set(key, other[key])
+
+    # ------------------------------------------------------------ 删除
+
+    def remove(self, key: str) -> void:
+        """对应 ``del d[key]``：缺键抛 KeyError。"""
+        del self.data[key]
+
+    def delete_attr(self, name: str) -> void:
+        """对应 ``del d.name``：缺键抛 AttributeError(name)。"""
+        if not self.data.contains(name):
+            raise AttributeError(name)
+        del self.data[name]
+
+    # ------------------------------------------------------------ 合并
+
+    def plus(self, other: dict[str, any]) -> AttrDict:
+        """对应 ``d + other``：递归合并，返回新对象。"""
+        return AttrDict.of(merge(self.data, other))
+
+    def rplus(self, other: dict[str, any]) -> AttrDict:
+        """对应 ``other + d``。"""
+        return AttrDict.of(merge(other, self.data))
+
+    def iplus(self, other: dict[str, any]) -> void:
+        """对应 ``d += other``：原地递归合并（Python 返回 self，这里返回 void）。"""
+        merged = merge(self.data, other)
+        self.data.clear()
+        self.update(merged)
+
+    def union(self, other: dict[str, any]) -> AttrDict:
+        """对应 ``d | other``：浅层并集，右侧整体覆盖同名键。"""
+        result = self.copy()
+        result.update(other)
+        return result
+
+    def runion(self, other: dict[str, any]) -> AttrDict:
+        """对应 ``other | d``。"""
+        result = AttrDict.of(other)
+        result.update(self.data)
+        return result
+
+    def iunion(self, other: dict[str, any]) -> void:
+        """对应 ``d |= other``。"""
+        self.update(other)
+
+    # ------------------------------------------------------------ 其它
+
+    def copy(self) -> AttrDict:
+        """对应 ``__init__(dict.copy(self))``：浅拷贝，内层 AttrDict 共享引用。"""
+        return AttrDict.of(self.data.copy())
+
+    def to_plain(self) -> dict[str, any]:
+        """``dict(d)``：顶层转成普通 dict（内层仍是 AttrDict）。"""
+        return self.data.copy()
+
+    def repr_str(self) -> str:
+        """对应 ``__repr__``：``json.dumps(dict(self), indent=4)``。"""
+        return json.dumps(AttrDict.plain(self.data), 4)
+
+    def canon(self) -> str:
+        """键排序的规范化 JSON；合并结果只保证语义一致，不保证键顺序。"""
+        return json.dumps(AttrDict.plain(self.data), 0, true)
+
+
+def merge(left: dict[str, any], right: dict[str, any]) -> dict[str, any]:
+    """递归合并：两边都是映射时往下走，否则取 right。
+
+    Python 原版按 ``左独有 / 右独有 / 共有`` 三趟写；这里保持同样的三趟，
+    只是每趟按插入顺序遍历而不是 set 顺序（见文件头第 1 条差异）。
+    """
+    result: dict[str, any] = {}
+    for key in left.keys():
+        if not right.contains(key):
+            result[key] = left[key]
+    for key in right.keys():
+        if not left.contains(key):
+            result[key] = right[key]
+    for key in left.keys():
+        if right.contains(key):
+            lv = left[key]
+            rv = right[key]
+            lm = AttrDict.as_map(lv)
+            rm = AttrDict.as_map(rv)
+            if lm != null and rm != null:
+                result[key] = merge(lm, rm)
+            else:
+                result[key] = rv
+    return result

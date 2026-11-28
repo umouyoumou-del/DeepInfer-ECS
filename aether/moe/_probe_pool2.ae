@@ -1,0 +1,111 @@
+import json
+
+# 语言探针 2：可写 prop 的赋值路径、异常类型、json 与数值转换。
+
+
+# 带可写 owner 的 pending（对应 PendingRemoteChunk.owner 可赋值）
+class TypedPending:
+    _owner: any
+    tokens: any
+
+    def __init__(self, tokens: any):
+        self.tokens = tokens
+        self._owner = null
+
+    prop owner -> any:
+        get:
+            return self._owner
+        set(v):
+            self._owner = v
+
+    def wait() -> any:
+        return self.tokens
+
+
+# 只读 owner 的包装（池子自用）
+class PooledPending:
+    _inner: any
+    _owner: any
+
+    def __init__(self, inner: any, owner: any):
+        self._inner = inner
+        self._owner = owner
+
+    prop inner -> any:
+        return self._inner
+
+    prop owner -> any:
+        return self._owner
+
+    def wait() -> any:
+        return self._inner
+
+
+# 没有 owner 的 pending（对应 Python 的 __slots__ 对象）
+class SealedPending:
+    tokens: any
+
+    def __init__(self, tokens: any):
+        self.tokens = tokens
+
+
+interface Ownable:
+    prop owner -> any
+
+
+interface OwnedPending:
+    prop owner -> any
+    prop inner -> any
+
+
+def probe():
+    print("== 1. write owner on concrete class ==")
+    tp = TypedPending("t0")
+    tp.owner = "client-a"
+    print(f"typed_owner={tp.owner}")
+
+    print("== 2. as? interface is read-only ==")
+    boxed: any = tp
+    ov = boxed as? Ownable
+    print(f"ownable_not_null={ov != null}")
+    ov2 = ov!
+    print(f"ownable_read={ov2.owner}")
+
+    print("== 3. sealed pending vs OwnedPending ==")
+    sp: any = SealedPending("t1")
+    print(f"sealed_owned_null={(sp as? OwnedPending) == null}")
+
+    print("== 4. pooled wrapper vs OwnedPending ==")
+    pp: any = PooledPending(tp, "client-b")
+    got = pp as? OwnedPending
+    print(f"pooled_owned_null={got == null}")
+    if got != null:
+        print(f"pooled_owner={got.owner}")
+        print(f"pooled_inner_is_typed={(got.inner as? TypedPending) != null}")
+
+    print("== 5. exceptions ==")
+    try:
+        raise TypeError("x")
+    except TypeError as e:
+        print(f"typeerror_message={e.message}")
+    try:
+        raise KeyError("missing")
+    except KeyError as e:
+        print(f"keyerror_message={e.message}")
+
+    print("== 6. json dumps / int conversion ==")
+    print(f"json_bool={json.dumps([true, false])}")
+    print(f"json_dict={json.dumps({"a": 1})}")
+    fv: any = 3.9
+    print(f"float_narrow={(fv as? float) != null}")
+    print(f"int_of_float={int(fv as float)}")
+
+    print("== 7. getattr fallback with default via interface absence ==")
+    print(f"sealed_has_inflight={(SealedPending("t") as any as? HasInFlightProbe) == null}")
+
+
+interface HasInFlightProbe:
+    prop in_flight -> int
+
+
+probe()

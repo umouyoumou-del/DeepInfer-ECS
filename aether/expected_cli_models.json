@@ -1,0 +1,2970 @@
+{
+ "meta": {
+  "source_sha256": "e0169c415de379a22f28112a31bec49445fa65b4a15baf7112b9357643dff3c4",
+  "python": "3.12.3",
+  "offline_message": "network access is disabled (offline transport)"
+ },
+ "fixtures": [
+  {
+   "kind": "bin",
+   "path": "cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q8_0.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/.cache/huggingface/x-Q5_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--sharded/m-Q4_K_M-00001-of-00002.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--sharded/m-Q4_K_M-00002-of-00002.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--nested/sub/deeper/n-IQ4_XS.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--nested/.hidden-IQ4_XS.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "dir",
+   "path": "cache/models/org--dirnamed/d-q6_k.gguf"
+  },
+  {
+   "kind": "bin",
+   "path": "real-target/s-Q4_0.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "link",
+   "path": "cache/models/org--linked/lnk",
+   "target": "../../../real-target"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--ties/bb-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--ties/aa-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/models/org--ties/c-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/configuration_deepseek.py",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/configuration_deepseek.py",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/modeling_deepseek.py",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/modeling_deepseek.py",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/generation_config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/generation_config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/tokenizer.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/tokenizer.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct/tokenizer_config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--complete/tokenizer_config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn19"
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--partial/config.json",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--partial/configuration_deepseek.py",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--partial/modeling_deepseek.py",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--partial/generation_config.json",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "cache/meta/org--partial/tokenizer.json",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "home/.cache/deepinfer/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/a/b/meta/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDMyNzY4fQ=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/a/b/meta/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/a/meta/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDF9"
+  },
+  {
+   "kind": "bin",
+   "path": "local/a/meta/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/p/q/plain.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/p/meta/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiBudWxsLCAibWF4X3Bvc2l0aW9uX2VtYmVkZGluZ3MiOiAwfQ=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/p/meta/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/s/self.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/s/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogMH0sICJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDgxOTJ9"
+  },
+  {
+   "kind": "bin",
+   "path": "local/s/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/none/lonely.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/none/meta/config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "dir",
+   "path": "local/dirmeta/meta/config.json"
+  },
+  {
+   "kind": "bin",
+   "path": "local/dirmeta/meta/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/dirmeta/x.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/chat/DeepSeek-V2-Lite-Chat-Q4_K_M.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "local/chat/meta/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDk5OX0="
+  },
+  {
+   "kind": "bin",
+   "path": "local/chat/meta/tokenizer_config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "local/.gguf",
+   "b64": "eA=="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_orig/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNDA5Nn0sICJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDE2Mzg0MH0="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_null/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiBudWxsLCAibWF4X3Bvc2l0aW9uX2VtYmVkZGluZ3MiOiAzMjc2OH0="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_empty/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7fSwgIm1heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogMjA0OH0="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_zero/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDB9"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_none/config.json",
+   "b64": "e30="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_str/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6ICI4MTkyIn0="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_float/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDQwOTYuOX0="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_bool/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IHRydWV9"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_orig0/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiB7Im9yaWdpbmFsX21heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogMH0sICJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IDc3N30="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_scal_str/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiAieWFybiJ9"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_scal_list/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiBbMV19"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_scal_false/config.json",
+   "b64": "eyJyb3BlX3NjYWxpbmciOiBmYWxzZSwgIm1heF9wb3NpdGlvbl9lbWJlZGRpbmdzIjogNjR9"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_list_cfg/config.json",
+   "b64": "WzEsIDJd"
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_badint/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6ICIxMmsifQ=="
+  },
+  {
+   "kind": "bin",
+   "path": "tl/tl_listval/config.json",
+   "b64": "eyJtYXhfcG9zaXRpb25fZW1iZWRkaW5ncyI6IFs0MDk2XX0="
+  },
+  {
+   "kind": "bin",
+   "path": "local/none/deepseek-coder-v2-lite-orphan.gguf",
+   "b64": "eA=="
+  }
+ ],
+ "constants": {
+  "PRESETS": "{'coder': Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072), 'chat': Preset('chat', 'DeepSeek-V2-Lite-Chat', 'second-state/DeepSeek-V2-Lite-Chat-GGUF', 'deepseek-ai/DeepSeek-V2-Lite-Chat', 32768)}",
+  "META_FILES": "['config.json', 'configuration_deepseek.py', 'modeling_deepseek.py', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json']",
+  "DEFAULT_QUANT": "Q4_K_M",
+  "MIRROR": "https://hf-mirror.com"
+ },
+ "cases": [
+  {
+   "name": "cache_env",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:{ROOT}/cache",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_env_slash",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache//"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:{ROOT}/cache",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_env_dot",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache/./x/"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:{ROOT}/cache/x",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_unset",
+   "env": {
+    "HOME": "{ROOT}/home"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:{ROOT}/home/.cache/deepinfer",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_home_slash",
+   "env": {
+    "HOME": "{ROOT}/home/"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:{ROOT}/home/.cache/deepinfer",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_home_empty",
+   "env": {
+    "HOME": ""
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:/.cache/deepinfer",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "cache_home_root",
+   "env": {
+    "HOME": "/"
+   },
+   "kind": "cache_dir",
+   "args": [],
+   "value": "Path:/.cache/deepinfer",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:coder",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "coder"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:CODER",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "CODER"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:chat",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "chat"
+   ],
+   "value": "Preset('chat', 'DeepSeek-V2-Lite-Chat', 'second-state/DeepSeek-V2-Lite-Chat-GGUF', 'deepseek-ai/DeepSeek-V2-Lite-Chat', 32768)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:Chat",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "Chat"
+   ],
+   "value": "Preset('chat', 'DeepSeek-V2-Lite-Chat', 'second-state/DeepSeek-V2-Lite-Chat-GGUF', 'deepseek-ai/DeepSeek-V2-Lite-Chat', 32768)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "deepseek-coder-v2-lite-instruct-q4_k_m.gguf"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:DeepSeek-V2-Lite-Chat-Q8_0.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "DeepSeek-V2-Lite-Chat-Q8_0.gguf"
+   ],
+   "value": "Preset('chat', 'DeepSeek-V2-Lite-Chat', 'second-state/DeepSeek-V2-Lite-Chat-GGUF', 'deepseek-ai/DeepSeek-V2-Lite-Chat', 32768)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:v2-lite",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "v2-lite"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:other",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "other"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    ""
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:CODER-V2-LITE",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "CODER-V2-LITE"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:x-V2-LITE-CHAT-y",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "x-V2-LITE-CHAT-y"
+   ],
+   "value": "Preset('chat', 'DeepSeek-V2-Lite-Chat', 'second-state/DeepSeek-V2-Lite-Chat-GGUF', 'deepseek-ai/DeepSeek-V2-Lite-Chat', 32768)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:coder-v2-lite and v2-lite-chat",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "coder-v2-lite and v2-lite-chat"
+   ],
+   "value": "Preset('coder', 'DeepSeek-Coder-V2-Lite-Instruct', 'second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct', 131072)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "preset_for:İcoder",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "preset_for",
+   "args": [
+    "İcoder"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:coder",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "coder"
+   ],
+   "value": "('second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'Q4_K_M')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:coder:Q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "coder:Q8_0"
+   ],
+   "value": "('second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'Q8_0')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:CHAT:q4_k_m",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "CHAT:q4_k_m"
+   ],
+   "value": "('second-state/DeepSeek-V2-Lite-Chat-GGUF', 'q4_k_m')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:org/repo",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "org/repo"
+   ],
+   "value": "('org/repo', 'Q4_K_M')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:org/repo:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "org/repo:IQ4_XS"
+   ],
+   "value": "('org/repo', 'IQ4_XS')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:org/repo:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "org/repo:"
+   ],
+   "value": "('org/repo', 'Q4_K_M')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf::Q4",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    ":Q4"
+   ],
+   "value": "('', 'Q4')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:a:b:c",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "a:b:c"
+   ],
+   "value": "('a', 'b:c')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    ""
+   ],
+   "value": "('', 'Q4_K_M')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "parse_hf:Coder",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "parse_hf",
+   "args": [
+    "Coder"
+   ],
+   "value": "('second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF', 'Q4_K_M')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:empty:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [],
+    "Q4_K_M"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:empty:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [],
+    "Q4_K_M"
+   ],
+   "error": "SystemExit:no Q4_K_M GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:empty:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:empty:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:empty:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:empty:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:empty:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [],
+    ""
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:empty:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [],
+    ""
+   ],
+   "error": "SystemExit:no  GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:one:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "['a-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:one:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "'a-Q4_K_M.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:one:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:one:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: a-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:one:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:one:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: a-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:one:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "['a-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:one:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "a-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "'a-Q4_K_M.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:case:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "['A-q4_k_m.GGUF', 'b-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:case:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "'A-q4_k_m.GGUF'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:case:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:case:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: A-q4_k_m.GGUF, b-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:case:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:case:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: A-q4_k_m.GGUF, b-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:case:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "['A-q4_k_m.GGUF', 'b-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:case:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "A-q4_k_m.GGUF",
+     "b-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "'A-q4_k_m.GGUF'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:shards:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:shards:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "error": "SystemExit:no Q4_K_M GGUF in that repo; it has: m-Q4_K_M-00001-of-00002.gguf, m-Q4_K_M-00002-of-00002.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:shards:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:shards:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: m-Q4_K_M-00001-of-00002.gguf, m-Q4_K_M-00002-of-00002.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:shards:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:shards:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: m-Q4_K_M-00001-of-00002.gguf, m-Q4_K_M-00002-of-00002.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:shards:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    ""
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:shards:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "m-Q4_K_M-00001-of-00002.gguf",
+     "m-Q4_K_M-00002-of-00002.gguf"
+    ],
+    ""
+   ],
+   "error": "SystemExit:no  GGUF in that repo; it has: m-Q4_K_M-00001-of-00002.gguf, m-Q4_K_M-00002-of-00002.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:mixed:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "['q4_k_m.gguf', 'zz-Q4_K_M.gguf', 'sub/x-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:mixed:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "'q4_k_m.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:mixed:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:mixed:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: q4_k_m.gguf, x-Q4_K_M.gguf, zz-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:mixed:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:mixed:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: q4_k_m.gguf, x-Q4_K_M.gguf, zz-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:mixed:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    ""
+   ],
+   "value": "['q4_k_m.gguf', 'zz-Q4_K_M.gguf', 'sub/x-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:mixed:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "sub/x-Q4_K_M.gguf",
+     "README.md",
+     "y-Q4_K_M.gguf.part",
+     "zz-Q4_K_M.gguf",
+     "q4_k_m.gguf"
+    ],
+    ""
+   ],
+   "value": "'q4_k_m.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:ties:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "['c-Q4_K_M.gguf', 'bb-Q4_K_M.gguf', 'aa-Q4_K_M.gguf', 'dd-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:ties:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "'c-Q4_K_M.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:ties:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:ties:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: aa-Q4_K_M.gguf, bb-Q4_K_M.gguf, c-Q4_K_M.gguf, dd-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:ties:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:ties:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: aa-Q4_K_M.gguf, bb-Q4_K_M.gguf, c-Q4_K_M.gguf, dd-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:ties:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "['c-Q4_K_M.gguf', 'bb-Q4_K_M.gguf', 'aa-Q4_K_M.gguf', 'dd-Q4_K_M.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:ties:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "bb-Q4_K_M.gguf",
+     "aa-Q4_K_M.gguf",
+     "c-Q4_K_M.gguf",
+     "dd-Q4_K_M.gguf"
+    ],
+    ""
+   ],
+   "value": "'c-Q4_K_M.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:other_quants:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:other_quants:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "Q4_K_M"
+   ],
+   "error": "SystemExit:no Q4_K_M GGUF in that repo; it has: m-Q8_0.gguf, n-IQ4_XS.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:other_quants:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "['m-Q8_0.gguf', 'd/m-Q8_0.gguf', 'e/m-Q8_0.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:other_quants:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "q8_0"
+   ],
+   "value": "'m-Q8_0.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:other_quants:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "['n-IQ4_XS.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:other_quants:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "'n-IQ4_XS.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:other_quants:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    ""
+   ],
+   "value": "['m-Q8_0.gguf', 'd/m-Q8_0.gguf', 'n-IQ4_XS.gguf', 'e/m-Q8_0.gguf']",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:other_quants:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "d/m-Q8_0.gguf",
+     "m-Q8_0.gguf",
+     "n-IQ4_XS.gguf",
+     "notes.txt",
+     "e/m-Q8_0.gguf"
+    ],
+    ""
+   ],
+   "value": "'m-Q8_0.gguf'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:no_gguf:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "Q4_K_M"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:no_gguf:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "Q4_K_M"
+   ],
+   "error": "SystemExit:no Q4_K_M GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:no_gguf:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "q8_0"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:no_gguf:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "q8_0"
+   ],
+   "error": "SystemExit:no q8_0 GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:no_gguf:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "IQ4_XS"
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:no_gguf:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    "IQ4_XS"
+   ],
+   "error": "SystemExit:no IQ4_XS GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "matching:no_gguf:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "matching",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    ""
+   ],
+   "value": "[]",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "pick:no_gguf:",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "pick_gguf",
+   "args": [
+    [
+     "README.md",
+     "config.json"
+    ],
+    ""
+   ],
+   "error": "SystemExit:no  GGUF in that repo; it has: no GGUF files",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf"
+   ],
+   "value": "Path:{ROOT}/local/a/b/meta",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/p/q/plain.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/p/q/plain.gguf"
+   ],
+   "value": "Path:{ROOT}/local/p/meta",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/s/self.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/s/self.gguf"
+   ],
+   "value": "Path:{ROOT}/local/s",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/none/lonely.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/none/lonely.gguf"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/dirmeta/x.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/dirmeta/x.gguf"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "find_meta:local/missing/m.gguf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "find_meta",
+   "args": [
+    "{ROOT}/local/missing/m.gguf"
+   ],
+   "value": "None",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_orig",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_orig",
+    ""
+   ],
+   "value": "4096",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_null",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_null",
+    ""
+   ],
+   "value": "32768",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_empty",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_empty",
+    ""
+   ],
+   "value": "2048",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_zero",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_zero",
+    ""
+   ],
+   "value": "4096",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_none",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_none",
+    ""
+   ],
+   "value": "4096",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_str",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_str",
+    ""
+   ],
+   "value": "8192",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_float",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_float",
+    ""
+   ],
+   "value": "4096",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_bool",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_bool",
+    ""
+   ],
+   "value": "1",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_orig0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_orig0",
+    ""
+   ],
+   "value": "777",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_scal_str",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_scal_str",
+    ""
+   ],
+   "error": "AttributeError:'str' object has no attribute 'get'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_scal_list",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_scal_list",
+    ""
+   ],
+   "error": "AttributeError:'list' object has no attribute 'get'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_scal_false",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_scal_false",
+    ""
+   ],
+   "value": "64",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_list_cfg",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_list_cfg",
+    ""
+   ],
+   "error": "AttributeError:'list' object has no attribute 'get'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_badint",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_badint",
+    ""
+   ],
+   "error": "ValueError:invalid literal for int() with base 10: '12k'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:tl_listval",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_listval",
+    ""
+   ],
+   "error": "TypeError:int() argument must be a string, a bytes-like object or a real number, not 'list'",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "trained:preset",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "trained_length",
+   "args": [
+    "{ROOT}/tl/tl_listval",
+    "chat"
+   ],
+   "value": "32768",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[0]:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+    "Q4_K_M"
+   ],
+   "value": "Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[1]:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:q8_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+    "q8_0"
+   ],
+   "value": "Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q8_0.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[2]:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:Q5_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+    "Q5_K_M"
+   ],
+   "error": "DownloadError:could not download second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_gguf[3]:org/sharded:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/sharded",
+    "Q4_K_M"
+   ],
+   "error": "DownloadError:could not download org/sharded from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_gguf[4]:org/nested:IQ4_XS",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/nested",
+    "IQ4_XS"
+   ],
+   "value": "Path:{ROOT}/cache/models/org--nested/.hidden-IQ4_XS.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[5]:org/dirnamed:Q6_K",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/dirnamed",
+    "Q6_K"
+   ],
+   "value": "Path:{ROOT}/cache/models/org--dirnamed/d-q6_k.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[6]:org/linked:Q4_0",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/linked",
+    "Q4_0"
+   ],
+   "error": "DownloadError:could not download org/linked from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_gguf[7]:org/ties:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/ties",
+    "Q4_K_M"
+   ],
+   "value": "Path:{ROOT}/cache/models/org--ties/c-Q4_K_M.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_gguf[8]:org/absent:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/absent",
+    "Q4_K_M"
+   ],
+   "error": "DownloadError:could not download org/absent from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_gguf[9]:org/absent:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache",
+    "HF_ENDPOINT": "https://example.invalid"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "org/absent",
+    "Q4_K_M"
+   ],
+   "error": "DownloadError:could not download org/absent from https://example.invalid: network access is disabled (offline transport)",
+   "printed": [],
+   "hf_endpoint": "https://example.invalid"
+  },
+  {
+   "name": "download_gguf[10]:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+    "Q4_K_M"
+   ],
+   "error": "DownloadError:could not download second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_gguf[11]:second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:Q4_K_M",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/home/.cache/deepinfer"
+   },
+   "kind": "download_gguf",
+   "args": [
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+    "Q4_K_M"
+   ],
+   "error": "DownloadError:could not download second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_meta[0]:deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_meta",
+   "args": [
+    "deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct"
+   ],
+   "value": "Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_meta[1]:org/complete",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_meta",
+   "args": [
+    "org/complete"
+   ],
+   "value": "Path:{ROOT}/cache/meta/org--complete",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "download_meta[2]:org/partial",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_meta",
+   "args": [
+    "org/partial"
+   ],
+   "error": "DownloadError:could not download org/partial's config and tokenizer from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: org/partial -> {ROOT}/cache/meta/org--partial"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "download_meta[3]:org/partial",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache",
+    "HF_ENDPOINT": "https://example.invalid"
+   },
+   "kind": "download_meta",
+   "args": [
+    "org/partial"
+   ],
+   "error": "DownloadError:could not download org/partial's config and tokenizer from https://example.invalid: network access is disabled (offline transport)",
+   "printed": [
+    "config and tokenizer: org/partial -> {ROOT}/cache/meta/org--partial"
+   ],
+   "hf_endpoint": "https://example.invalid"
+  },
+  {
+   "name": "download_meta[4]:org/absent",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "download_meta",
+   "args": [
+    "org/absent"
+   ],
+   "error": "DownloadError:could not download org/absent's config and tokenizer from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: org/absent -> {ROOT}/cache/meta/org--absent"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:model+meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+    null,
+    "{ROOT}/local/p/meta",
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf, meta=Path:{ROOT}/local/p/meta, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_tilde",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "~/../local/p/q/plain.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/home/../local/p/q/plain.gguf, meta=Path:{ROOT}/home/../local/p/meta, trained=4096, title='plain')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_tilde_home_slash",
+   "env": {
+    "HOME": "{ROOT}/home/",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "~/../local/s/self.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/home/../local/s/self.gguf, meta=Path:{ROOT}/home/../local/s, trained=8192, title='self')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_missing",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/nope.gguf",
+    null,
+    null,
+    null
+   ],
+   "error": "SystemExit:model file not found: {ROOT}/local/nope.gguf",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_dir_not_file",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/s",
+    null,
+    null,
+    null
+   ],
+   "error": "SystemExit:model file not found: {ROOT}/local/s",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_preset_cached_meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf, meta=Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_preset_offline_fallback",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/emptycache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/a/b/deepseek-coder-v2-lite-instruct-q4_k_m.gguf, meta=Path:{ROOT}/local/a/b/meta, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct -> {ROOT}/emptycache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct",
+    "offline: using the config and tokenizer in {ROOT}/local/a/b/meta"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:model_preset_offline_no_meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/emptycache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/none/deepseek-coder-v2-lite-orphan.gguf",
+    null,
+    null,
+    null
+   ],
+   "error": "DownloadError:could not download deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct's config and tokenizer from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct -> {ROOT}/emptycache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:model_chat_preset_offline",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/emptycache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/chat/DeepSeek-V2-Lite-Chat-Q4_K_M.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/chat/DeepSeek-V2-Lite-Chat-Q4_K_M.gguf, meta=Path:{ROOT}/local/chat/meta, trained=32768, title='DeepSeek-V2-Lite-Chat')",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: deepseek-ai/DeepSeek-V2-Lite-Chat -> {ROOT}/emptycache/meta/deepseek-ai--DeepSeek-V2-Lite-Chat",
+    "offline: using the config and tokenizer in {ROOT}/local/chat/meta"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:model_no_preset_find_meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/s/self.gguf",
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/s/self.gguf, meta=Path:{ROOT}/local/s, trained=8192, title='self')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_no_preset_no_meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/none/lonely.gguf",
+    null,
+    null,
+    null
+   ],
+   "error": "SystemExit:no config/tokenizer files for this GGUF: pass --meta DIR (a folder with config.json and tokenizer files) or --meta-hf ORG/REPO (the original model's Hugging Face repo)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_dotname",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/.gguf",
+    null,
+    null,
+    null
+   ],
+   "error": "SystemExit:no config/tokenizer files for this GGUF: pass --meta DIR (a folder with config.json and tokenizer files) or --meta-hf ORG/REPO (the original model's Hugging Face repo)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_meta_hf",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/s/self.gguf",
+    null,
+    null,
+    "org/complete"
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/s/self.gguf, meta=Path:{ROOT}/cache/meta/org--complete, trained=4096, title='self')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:model_meta_hf_offline",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/s/self.gguf",
+    null,
+    null,
+    "org/partial"
+   ],
+   "error": "DownloadError:could not download org/partial's config and tokenizer from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)",
+    "config and tokenizer: org/partial -> {ROOT}/cache/meta/org--partial"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:model_meta_tilde",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "{ROOT}/local/s/self.gguf",
+    null,
+    "~/../local/p/meta",
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/local/s/self.gguf, meta=Path:{ROOT}/home/../local/p/meta, trained=4096, title='self')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_coder_cached",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "coder",
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf, meta=Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:default_coder",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf, meta=Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:empty_strings",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf, meta=Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_repo_quant",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "org/nested:IQ4_XS",
+    null,
+    "org/complete"
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/org--nested/.hidden-IQ4_XS.gguf, meta=Path:{ROOT}/cache/meta/org--complete, trained=4096, title='.hidden-IQ4_XS')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_repo_no_meta",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "org/nested:IQ4_XS",
+    null,
+    null
+   ],
+   "error": "SystemExit:no config/tokenizer files for this GGUF: pass --meta DIR (a folder with config.json and tokenizer files) or --meta-hf ORG/REPO (the original model's Hugging Face repo)",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_miss",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "org/absent:Q4_K_M",
+    null,
+    null
+   ],
+   "error": "DownloadError:could not download org/absent from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  },
+  {
+   "name": "resolve:hf_preset_by_repo",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF:Q8_0",
+    null,
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/second-state--DeepSeek-Coder-V2-Lite-Instruct-GGUF/DeepSeek-Coder-V2-Lite-Instruct-Q8_0.gguf, meta=Path:{ROOT}/cache/meta/deepseek-ai--DeepSeek-Coder-V2-Lite-Instruct, trained=131072, title='DeepSeek-Coder-V2-Lite-Instruct')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_quant_dir_meta_local",
+   "env": {
+    "HOME": "{ROOT}/home",
+    "DEEPINFER_CACHE": "{ROOT}/cache"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "org/dirnamed:Q6_K",
+    "{ROOT}/local/p/meta",
+    null
+   ],
+   "value": "Model(gguf=Path:{ROOT}/cache/models/org--dirnamed/d-q6_k.gguf, meta=Path:{ROOT}/local/p/meta, trained=4096, title='d-q6_k')",
+   "printed": [],
+   "hf_endpoint": ""
+  },
+  {
+   "name": "resolve:hf_default_root_quirk",
+   "env": {
+    "HOME": "{ROOT}/home"
+   },
+   "kind": "resolve",
+   "args": [
+    null,
+    "coder",
+    null,
+    null
+   ],
+   "error": "DownloadError:could not download second-state/DeepSeek-Coder-V2-Lite-Instruct-GGUF from https://hf-mirror.com: network access is disabled (offline transport)",
+   "printed": [
+    "huggingface.co did not answer; downloading from https://hf-mirror.com (set HF_ENDPOINT to choose)"
+   ],
+   "hf_endpoint": "https://hf-mirror.com"
+  }
+ ]
+}

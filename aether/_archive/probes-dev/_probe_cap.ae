@@ -1,0 +1,39 @@
+import math
+
+# defaultdict(float) 语义：读不存在的键 → 0，并插入
+counters: dict[str, float] = {}
+
+def bump(d: dict[str, float], k: str, delta: float):
+    cur = d.get(k)
+    if cur == null:
+        d[k] = delta
+    else:
+        d[k] = cur + delta
+
+bump(counters, "a", 1.0)
+bump(counters, "a", 2.5)
+print(f"a = {counters["a"]}")
+
+# isfinite 模拟
+def is_finite(v: float) -> bool:
+    return not math.isnan(v) and not math.isinf(v)
+
+print(f"finite 1.0 = {is_finite(1.0)}")
+print(f"finite nan = {is_finite(math.nan)}")
+print(f"finite inf = {is_finite(math.inf)}")
+
+# dict 复制
+d2 = counters.copy()
+print(f"copy len = {len(d2)}")
+
+# join
+lines: list[str] = []
+lines.append("x")
+lines.append("y")
+print("\n".join(lines) + "\n")
+
+# 值格式化
+v: float = 42.0
+print(f"deepinfer_test {v:g}")
+v2: float = 0.0
+print(f"deepinfer_zero {v2:g}")

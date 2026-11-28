@@ -1,0 +1,73 @@
+"""Python ``repr()`` 的逐字符复刻（仅覆盖本项目需要的分支）。
+
+动机：Aether 的 ``{v!r}`` 转换与 Python **不一致**——
+
+* ``str``：Aether 输出双引号 ``"gptq"``，Python 输出单引号 ``'gptq'``；
+* ``bool``：Aether 输出 ``true``，Python 输出 ``True``。
+
+错误消息里用 ``!r`` 拼接的地方（``quant_method={method!r}`` 等）必须换成这里的
+``py_repr()``，才能与 Python 逐字节一致。
+
+覆盖范围与实现依据
+==================
+* ``None`` → ``None``；``True`` / ``False`` → ``True`` / ``False``（手写）
+* ``int`` → ``-3``（``str`` 即可）
+* ``float`` → **直接用 ``str(v)``**：Aether 的 ``str(float)`` 走 Go
+  ``strconv.FormatFloat(v,'g',-1,64)`` 的等价实现（最短往返表示），实测与 Python
+  ``repr(float)`` 逐字符一致，包括 ``-0.0`` → ``-0.0``、``1e8`` → ``100000000.0``、
+  ``1/3`` → ``0.3333333333333333``、``nan`` / ``inf`` / ``-inf``。
+* ``str`` → 单引号包裹并按 Python 规则转义（含 ``'`` 不含 ``"`` 时改用双引号）。
+
+Aether 的两个语法细节
+====================
+* ``'x'`` 是**字符字面量**（``char``），字符串必须用双引号；
+* 迭代 ``str`` 得到 ``char``，与 ``str`` 比较前要先 ``str(ch)``。
+"""
+
+
+def _repr_str(value: str) -> str:
+    """Python ``repr(str)``：P11 起交给 Aether 标准库的 ``str.pyrepr()``（CPython 3.12 unicode_repr 逐字节）。
+
+    以前这里是手写循环：ASCII 部分正确，但非 ASCII 的不可打印字符（C1 控制符、U+2028、U+00AD
+    等）原样输出，而 Python 会写成 ``\x85`` / ``\u2028``。
+    """
+    return value.pyrepr()
+
+
+def py_repr(value: any) -> str:
+    """按 Python 语义渲染 repr。"""
+    if value == null:
+        return "None"
+    if value is bool:
+        if value:
+            return "True"
+        return "False"
+    if value is int:
+        return str(value)
+    if value is u64:
+        return str(int(value))
+    if value is float:
+        return str(value)
+    if value is str:
+        return _repr_str(value)
+    return str(value)
+
+
+def py_str(value: any) -> str:
+    """按 Python 语义渲染 ``str()``：与 ``py_repr`` 的差别只在 str 不加引号、
+    且 ``None`` → ``"None"``、``True`` → ``"True"``。"""
+    if value == null:
+        return "None"
+    if value is bool:
+        if value:
+            return "True"
+        return "False"
+    if value is str:
+        return value
+    if value is int:
+        return str(value)
+    if value is u64:
+        return str(int(value))
+    if value is float:
+        return str(value)
+    return str(value)

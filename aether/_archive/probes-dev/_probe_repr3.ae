@@ -1,0 +1,28 @@
+import pyrepr
+
+
+def case(tag: str, value: any) -> void:
+    print(tag + "\t" + pyrepr.py_repr(value))
+
+
+def run() -> void:
+    case("none", null)
+    case("true", true)
+    case("false", false)
+    case("int", 3)
+    case("zero", 0)
+    case("neg", -3)
+    case("int_float", 4.0)
+    case("negfloat", -1.0)
+    case("float_g", 1e8)
+    case("float_small", 1e-5)
+    case("float_third", 1.0 / 3.0)
+    case("nan", 0.0 / 0.0)
+    case("inf", 1e308 * 10.0)
+    case("word", "gptq")
+    case("empty", "")
+    case("quote_in", "it's")
+    case("dquote_in", "say \"hi\"")
+    case("tab", "a\tb")
+    case("ctrl", "a" + chr(1) + "b")
+    case("backslash", "a\\b")

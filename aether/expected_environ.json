@@ -1,0 +1,7199 @@
+{
+ "source": "deepinfer/environ.py",
+ "raw_cases": [
+  null,
+  "",
+  "0",
+  "1",
+  " 5 ",
+  "1_000",
+  "-3",
+  "0.5",
+  "abc",
+  "false",
+  "False",
+  "true",
+  "TRUE",
+  "off",
+  "mask",
+  "bogus",
+  "0.5,0.6"
+ ],
+ "set_raws": {
+  "DEEPINFER_ACCELERATOR": "cuda",
+  "DEEPINFER_COMPUTE_SUM_SMALLER_PROBS": "1",
+  "DEEPINFER_JIT_CACHE_DIR": "cache/dir",
+  "DEEPINFER_NCCL_NUM_SMS": "17",
+  "DEEPINFER_USERBUFFER_COMM_SMS": "17",
+  "DEEPINFER_GLOO_TIMEOUT": "60",
+  "DEEPINFER_REARRANGE_P2P_GROUPS": "17",
+  "DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS": "17",
+  "DEEPINFER_EXPERT_COUNT_WINDOW_SIZE": "17",
+  "DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL": "17",
+  "DEEPINFER_REARRANGE_AFTER_PREFILL_IN_NORMAL_ENGINE": "1",
+  "DEEPINFER_MOE_LB_STAT_INTERVAL": "17",
+  "DEEPINFER_FORCE_IMBALANCE_RATIO": "0.75",
+  "DEEPINFER_FORCE_LOAD_BALANCE": "1",
+  "DEEPINFER_SHOW_EPLB_DETAIL": "1",
+  "DEEPINFER_PREFILL_MAX_SUM_SEQLEN_K": "9",
+  "DEEPINFER_INDEX_ATTN_MEMORY_LIMIT": "17",
+  "DEEPINFER_USE_NEXTN_DECODE": "3",
+  "DEEPINFER_ENABLE_MTP_VARLEN": "1",
+  "DEEPINFER_MAX_BACKTRACKING_TOKENS": "2",
+  "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE": "0.5,0.6,0.7",
+  "DEEPINFER_ENGRAM_PAD_TOKEN": "17",
+  "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE": "0",
+  "DEEPINFER_SAMPLER_FORCE_TOPK": "17",
+  "DEEPINFER_DECODE_TOKEN_BLACKLIST": "hello",
+  "DEEPINFER_ENFORCE_EAGER": "1",
+  "DEEPINFER_CUDAGRAPH_BATCH_SIZE_INTERVAL": "17",
+  "DEEPINFER_DFLASH_ENFORCE_EAGER": "1",
+  "DEEPINFER_DFLASH_CUDAGRAPH_BATCH_SIZE_INTERVAL": "17",
+  "DEEPINFER_DECODE_PERF_CACHE_DIR": "cache/dir",
+  "DEEPINFER_DECODE_PERF_CACHE_TTL_SEC": "17",
+  "DEEPINFER_NUM_STATE_SLOTS_RATIO": "0.75",
+  "DEEPINFER_PREFILL_STORE_EXTRA_STATE": "1",
+  "DEEPINFER_PREFILL_STORE_EXTRA_SIZE": "17",
+  "DEEPINFER_XGRAMMAR_DEBUG": "1",
+  "DEEPINFER_XGRAMMAR_TIMEOUT": "17",
+  "DEEPINFER_XGRAMMAR_DISABLE_CACHE": "1",
+  "DEEPINFER_XGRAMMAR_CACHE_LIMIT_BYTES": "17",
+  "DEEPINFER_SO_BUILDER_CPUS": "17",
+  "DEEPINFER_PREFILL_ATTEMPT_INTERVAL": "17",
+  "DEEPINFER_PREFILL_ANY_ATTEMPT_INTERVAL": "17",
+  "DEEPINFER_ZERO_OVERHEAD_SCHEDULING": "1",
+  "DEEPINFER_LOGGING_INTERVAL_STEP": "17",
+  "DEEPINFER_NCCL_MEMORY_SAMPLE_INTERVAL_STEPS": "17",
+  "DEEPINFER_RINGBUFFER_WARNING_INTERVAL": "17",
+  "DEEPINFER_GC_INTERVAL_STEP": "17",
+  "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE": "mask",
+  "DEEPINFER_YOCO_PREFILL_KEEP_TOKENS": "17",
+  "DEEPINFER_BATCH_INVARIANT": "1",
+  "DEEPINFER_DISABLE_SYNC_GUARD": "1",
+  "DEEPINFER_PROFILE_TORCH_CUDA_MEMORY": "cache/dir",
+  "DEEPINFER_ENABLE_MEMORY_TRACING": "1",
+  "DEEPINFER_PROFILE_HTTP_ENABLE": "1",
+  "DEEPINFER_PROFILE_HTTP_PORT_BASE": "17",
+  "DEEPINFER_TORCH_PROFILER_DIR": "hello",
+  "DEEPINFER_USE_MULTIMODAL_POOL": "1",
+  "DEEPINFER_MULTIMODAL_POOL_SIZE_GB": "17",
+  "DEEPINFER_MULTI_MODAL_BUFFER_SIZE": "17",
+  "DEEPINFER_MULTI_MODAL_WORKER_TIMEOUT": "0.75"
+ },
+ "parsers": {
+  "DEEPINFER_ACCELERATOR": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "str",
+    "value": "nvidia"
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_COMPUTE_SUM_SMALLER_PROBS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_JIT_CACHE_DIR": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "None",
+    "value": null
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_NCCL_NUM_SMS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "32"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_USERBUFFER_COMM_SMS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_GLOO_TIMEOUT": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "timedelta",
+    "value": "14400.0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "timedelta",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_REARRANGE_P2P_GROUPS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_EXPERT_COUNT_WINDOW_SIZE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "100"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_REARRANGE_AFTER_PREFILL_IN_NORMAL_ENGINE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_MOE_LB_STAT_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "128"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_FORCE_IMBALANCE_RATIO": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "float",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "float",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "float",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "float",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_FORCE_LOAD_BALANCE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_SHOW_EPLB_DETAIL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_PREFILL_MAX_SUM_SEQLEN_K": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "None",
+    "value": null
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_INDEX_ATTN_MEMORY_LIMIT": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "10737418240"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_USE_NEXTN_DECODE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_ENABLE_MTP_VARLEN": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_MAX_BACKTRACKING_TOKENS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "6"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "6"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "6"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "6"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "6"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "float",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "float",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "float",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "float",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_ENGRAM_PAD_TOKEN": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "2"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_SAMPLER_FORCE_TOPK": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_DECODE_TOKEN_BLACKLIST": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_ENFORCE_EAGER": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_CUDAGRAPH_BATCH_SIZE_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "8"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_DFLASH_ENFORCE_EAGER": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_DFLASH_CUDAGRAPH_BATCH_SIZE_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "8"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_DECODE_PERF_CACHE_DIR": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "None",
+    "value": null
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_DECODE_PERF_CACHE_TTL_SEC": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "3600"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_NUM_STATE_SLOTS_RATIO": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "float",
+    "value": "1.2"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "float",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "float",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "float",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "float",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_PREFILL_STORE_EXTRA_STATE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_PREFILL_STORE_EXTRA_SIZE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "128"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_XGRAMMAR_DEBUG": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_XGRAMMAR_TIMEOUT": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "20"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_XGRAMMAR_DISABLE_CACHE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_XGRAMMAR_CACHE_LIMIT_BYTES": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "10737418240"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_SO_BUILDER_CPUS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "4"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_PREFILL_ATTEMPT_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "70"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_PREFILL_ANY_ATTEMPT_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "100"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_ZERO_OVERHEAD_SCHEDULING": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_LOGGING_INTERVAL_STEP": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "100"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_NCCL_MEMORY_SAMPLE_INTERVAL_STEPS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_RINGBUFFER_WARNING_INTERVAL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "60"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_GC_INTERVAL_STEP": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "1",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": " 5 ",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "1_000",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "-3",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_YOCO_PREFILL_KEEP_TOKENS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_BATCH_INVARIANT": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_DISABLE_SYNC_GUARD": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_PROFILE_TORCH_CUDA_MEMORY": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "None",
+    "value": null
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_ENABLE_MEMORY_TRACING": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_PROFILE_HTTP_ENABLE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_PROFILE_HTTP_PORT_BASE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "6070"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_TORCH_PROFILER_DIR": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "str",
+    "value": "/tmp"
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "str",
+    "value": ""
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "str",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "str",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "str",
+    "value": " 5 "
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "str",
+    "value": "1_000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "str",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "str",
+    "value": "abc"
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "str",
+    "value": "false"
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "str",
+    "value": "False"
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "str",
+    "value": "true"
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "str",
+    "value": "TRUE"
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "str",
+    "value": "off"
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "str",
+    "value": "mask"
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "str",
+    "value": "bogus"
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "str",
+    "value": "0.5,0.6"
+   }
+  ],
+  "DEEPINFER_USE_MULTIMODAL_POOL": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": false
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_MULTIMODAL_POOL_SIZE_GB": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "8"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_MULTI_MODAL_BUFFER_SIZE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "512"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "1"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "-3"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_MULTI_MODAL_WORKER_TIMEOUT": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "float",
+    "value": "1800.0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "float",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "float",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "float",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "float",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ]
+ },
+ "defaults": {
+  "DEEPINFER_ACCELERATOR": {
+   "kind": "str",
+   "value": "nvidia"
+  },
+  "DEEPINFER_COMPUTE_SUM_SMALLER_PROBS": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_JIT_CACHE_DIR": {
+   "kind": "None",
+   "value": null
+  },
+  "DEEPINFER_NCCL_NUM_SMS": {
+   "kind": "int",
+   "value": "32"
+  },
+  "DEEPINFER_USERBUFFER_COMM_SMS": {
+   "kind": "int",
+   "value": "0"
+  },
+  "DEEPINFER_GLOO_TIMEOUT": {
+   "kind": "timedelta",
+   "value": "14400.0"
+  },
+  "DEEPINFER_REARRANGE_P2P_GROUPS": {
+   "kind": "int",
+   "value": "1"
+  },
+  "DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS": {
+   "kind": "int",
+   "value": "0"
+  },
+  "DEEPINFER_EXPERT_COUNT_WINDOW_SIZE": {
+   "kind": "int",
+   "value": "100"
+  },
+  "DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL": {
+   "kind": "int",
+   "value": "0"
+  },
+  "DEEPINFER_REARRANGE_AFTER_PREFILL_IN_NORMAL_ENGINE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_MOE_LB_STAT_INTERVAL": {
+   "kind": "int",
+   "value": "128"
+  },
+  "DEEPINFER_FORCE_IMBALANCE_RATIO": {
+   "kind": "float",
+   "value": "0.0"
+  },
+  "DEEPINFER_FORCE_LOAD_BALANCE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_SHOW_EPLB_DETAIL": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_PREFILL_MAX_SUM_SEQLEN_K": {
+   "kind": "None",
+   "value": null
+  },
+  "DEEPINFER_INDEX_ATTN_MEMORY_LIMIT": {
+   "kind": "int",
+   "value": "10737418240"
+  },
+  "DEEPINFER_USE_NEXTN_DECODE": {
+   "kind": "int",
+   "value": "5"
+  },
+  "DEEPINFER_ENABLE_MTP_VARLEN": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_MAX_BACKTRACKING_TOKENS": {
+   "kind": "int",
+   "value": "6"
+  },
+  "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE": {
+   "kind": "float",
+   "value": "1.0"
+  },
+  "DEEPINFER_ENGRAM_PAD_TOKEN": {
+   "kind": "int",
+   "value": "2"
+  },
+  "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_SAMPLER_FORCE_TOPK": {
+   "kind": "int",
+   "value": "0"
+  },
+  "DEEPINFER_DECODE_TOKEN_BLACKLIST": {
+   "kind": "str",
+   "value": ""
+  },
+  "DEEPINFER_ENFORCE_EAGER": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_CUDAGRAPH_BATCH_SIZE_INTERVAL": {
+   "kind": "int",
+   "value": "8"
+  },
+  "DEEPINFER_DFLASH_ENFORCE_EAGER": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_DFLASH_CUDAGRAPH_BATCH_SIZE_INTERVAL": {
+   "kind": "int",
+   "value": "8"
+  },
+  "DEEPINFER_DECODE_PERF_CACHE_DIR": {
+   "kind": "None",
+   "value": null
+  },
+  "DEEPINFER_DECODE_PERF_CACHE_TTL_SEC": {
+   "kind": "int",
+   "value": "3600"
+  },
+  "DEEPINFER_NUM_STATE_SLOTS_RATIO": {
+   "kind": "float",
+   "value": "1.2"
+  },
+  "DEEPINFER_PREFILL_STORE_EXTRA_STATE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_PREFILL_STORE_EXTRA_SIZE": {
+   "kind": "int",
+   "value": "128"
+  },
+  "DEEPINFER_XGRAMMAR_DEBUG": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_XGRAMMAR_TIMEOUT": {
+   "kind": "int",
+   "value": "20"
+  },
+  "DEEPINFER_XGRAMMAR_DISABLE_CACHE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_XGRAMMAR_CACHE_LIMIT_BYTES": {
+   "kind": "int",
+   "value": "10737418240"
+  },
+  "DEEPINFER_SO_BUILDER_CPUS": {
+   "kind": "int",
+   "value": "4"
+  },
+  "DEEPINFER_PREFILL_ATTEMPT_INTERVAL": {
+   "kind": "int",
+   "value": "70"
+  },
+  "DEEPINFER_PREFILL_ANY_ATTEMPT_INTERVAL": {
+   "kind": "int",
+   "value": "100"
+  },
+  "DEEPINFER_ZERO_OVERHEAD_SCHEDULING": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_LOGGING_INTERVAL_STEP": {
+   "kind": "int",
+   "value": "100"
+  },
+  "DEEPINFER_NCCL_MEMORY_SAMPLE_INTERVAL_STEPS": {
+   "kind": "int",
+   "value": "1000"
+  },
+  "DEEPINFER_RINGBUFFER_WARNING_INTERVAL": {
+   "kind": "int",
+   "value": "60"
+  },
+  "DEEPINFER_GC_INTERVAL_STEP": {
+   "kind": "int",
+   "value": "1000"
+  },
+  "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE": {
+   "kind": "str",
+   "value": "off"
+  },
+  "DEEPINFER_YOCO_PREFILL_KEEP_TOKENS": {
+   "kind": "int",
+   "value": "0"
+  },
+  "DEEPINFER_BATCH_INVARIANT": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_DISABLE_SYNC_GUARD": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_PROFILE_TORCH_CUDA_MEMORY": {
+   "kind": "None",
+   "value": null
+  },
+  "DEEPINFER_ENABLE_MEMORY_TRACING": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_PROFILE_HTTP_ENABLE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_PROFILE_HTTP_PORT_BASE": {
+   "kind": "int",
+   "value": "6070"
+  },
+  "DEEPINFER_TORCH_PROFILER_DIR": {
+   "kind": "str",
+   "value": "/tmp"
+  },
+  "DEEPINFER_USE_MULTIMODAL_POOL": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_MULTIMODAL_POOL_SIZE_GB": {
+   "kind": "int",
+   "value": "8"
+  },
+  "DEEPINFER_MULTI_MODAL_BUFFER_SIZE": {
+   "kind": "int",
+   "value": "512"
+  },
+  "DEEPINFER_MULTI_MODAL_WORKER_TIMEOUT": {
+   "kind": "float",
+   "value": "1800.0"
+  }
+ },
+ "resolve_set": {
+  "DEEPINFER_ACCELERATOR": {
+   "kind": "str",
+   "value": "cuda"
+  },
+  "DEEPINFER_COMPUTE_SUM_SMALLER_PROBS": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_JIT_CACHE_DIR": {
+   "kind": "str",
+   "value": "cache/dir"
+  },
+  "DEEPINFER_NCCL_NUM_SMS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_USERBUFFER_COMM_SMS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_GLOO_TIMEOUT": {
+   "kind": "timedelta",
+   "value": "60.0"
+  },
+  "DEEPINFER_REARRANGE_P2P_GROUPS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_EXPERT_COUNT_WINDOW_SIZE": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_REARRANGE_AFTER_PREFILL_IN_NORMAL_ENGINE": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_MOE_LB_STAT_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_FORCE_IMBALANCE_RATIO": {
+   "kind": "float",
+   "value": "0.75"
+  },
+  "DEEPINFER_FORCE_LOAD_BALANCE": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_SHOW_EPLB_DETAIL": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_PREFILL_MAX_SUM_SEQLEN_K": {
+   "kind": "int",
+   "value": "9"
+  },
+  "DEEPINFER_INDEX_ATTN_MEMORY_LIMIT": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_USE_NEXTN_DECODE": {
+   "kind": "int",
+   "value": "3"
+  },
+  "DEEPINFER_ENABLE_MTP_VARLEN": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_MAX_BACKTRACKING_TOKENS": {
+   "kind": "int",
+   "value": "4"
+  },
+  "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE": {
+   "kind": "tuple",
+   "value": [
+    {
+     "kind": "float",
+     "value": "0.5"
+    },
+    {
+     "kind": "float",
+     "value": "0.6"
+    },
+    {
+     "kind": "float",
+     "value": "0.7"
+    }
+   ]
+  },
+  "DEEPINFER_ENGRAM_PAD_TOKEN": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE": {
+   "kind": "bool",
+   "value": false
+  },
+  "DEEPINFER_SAMPLER_FORCE_TOPK": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_DECODE_TOKEN_BLACKLIST": {
+   "kind": "str",
+   "value": "hello"
+  },
+  "DEEPINFER_ENFORCE_EAGER": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_CUDAGRAPH_BATCH_SIZE_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_DFLASH_ENFORCE_EAGER": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_DFLASH_CUDAGRAPH_BATCH_SIZE_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_DECODE_PERF_CACHE_DIR": {
+   "kind": "str",
+   "value": "cache/dir"
+  },
+  "DEEPINFER_DECODE_PERF_CACHE_TTL_SEC": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_NUM_STATE_SLOTS_RATIO": {
+   "kind": "float",
+   "value": "0.75"
+  },
+  "DEEPINFER_PREFILL_STORE_EXTRA_STATE": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_PREFILL_STORE_EXTRA_SIZE": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_XGRAMMAR_DEBUG": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_XGRAMMAR_TIMEOUT": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_XGRAMMAR_DISABLE_CACHE": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_XGRAMMAR_CACHE_LIMIT_BYTES": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_SO_BUILDER_CPUS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_PREFILL_ATTEMPT_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_PREFILL_ANY_ATTEMPT_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_ZERO_OVERHEAD_SCHEDULING": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_LOGGING_INTERVAL_STEP": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_NCCL_MEMORY_SAMPLE_INTERVAL_STEPS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_RINGBUFFER_WARNING_INTERVAL": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_GC_INTERVAL_STEP": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE": {
+   "kind": "str",
+   "value": "mask"
+  },
+  "DEEPINFER_YOCO_PREFILL_KEEP_TOKENS": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_BATCH_INVARIANT": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_DISABLE_SYNC_GUARD": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_PROFILE_TORCH_CUDA_MEMORY": {
+   "kind": "str",
+   "value": "cache/dir"
+  },
+  "DEEPINFER_ENABLE_MEMORY_TRACING": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_PROFILE_HTTP_ENABLE": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_PROFILE_HTTP_PORT_BASE": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_TORCH_PROFILER_DIR": {
+   "kind": "str",
+   "value": "hello"
+  },
+  "DEEPINFER_USE_MULTIMODAL_POOL": {
+   "kind": "bool",
+   "value": true
+  },
+  "DEEPINFER_MULTIMODAL_POOL_SIZE_GB": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_MULTI_MODAL_BUFFER_SIZE": {
+   "kind": "int",
+   "value": "17"
+  },
+  "DEEPINFER_MULTI_MODAL_WORKER_TIMEOUT": {
+   "kind": "float",
+   "value": "0.75"
+  }
+ },
+ "cache": {
+  "first": {
+   "kind": "int",
+   "value": "11"
+  },
+  "second_after_env_change": {
+   "kind": "int",
+   "value": "11"
+  },
+  "resolved_before_rearm": true,
+  "resolved_after_rearm": false,
+  "third_after_rearm": {
+   "kind": "int",
+   "value": "22"
+  },
+  "unknown_rearm": {
+   "ok": false,
+   "kind": "KeyError"
+  },
+  "rearm_unresolved_ok": true,
+  "rearm_unresolved_value": {
+   "kind": "int",
+   "value": "17"
+  }
+ },
+ "cross_dep": {
+  "backtracking_raised": {
+   "kind": "int",
+   "value": "4"
+  },
+  "nextn_resolved_by_backtracking": true,
+  "backtracking_kept": {
+   "kind": "int",
+   "value": "9"
+  },
+  "confidence_tuple": {
+   "kind": "tuple",
+   "value": [
+    {
+     "kind": "float",
+     "value": "0.5"
+    },
+    {
+     "kind": "float",
+     "value": "0.6"
+    },
+    {
+     "kind": "float",
+     "value": "0.7"
+    }
+   ]
+  },
+  "engram_truthy": {
+   "kind": "bool",
+   "value": true
+  },
+  "accelerator_resolved_when_truthy": false,
+  "engram_falsy_with_ascend": {
+   "kind": "bool",
+   "value": true
+  },
+  "accelerator_resolved_when_falsy": true,
+  "engram_falsy_with_nvidia": {
+   "kind": "bool",
+   "value": false
+  }
+ },
+ "parsers_dep": {
+  "DEEPINFER_MAX_BACKTRACKING_TOKENS": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "int",
+    "value": "4"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "int",
+    "value": "4"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "int",
+    "value": "4"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "int",
+    "value": "5"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "int",
+    "value": "1000"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "int",
+    "value": "4"
+   },
+   {
+    "raw": "0.5",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ],
+  "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "abc",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "false",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "False",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "true",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "TRUE",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "off",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "mask",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "bogus",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": true,
+    "kind": "bool",
+    "value": true
+   }
+  ],
+  "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE": [
+   {
+    "raw": null,
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": "",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0",
+    "ok": true,
+    "kind": "float",
+    "value": "0.0"
+   },
+   {
+    "raw": "1",
+    "ok": true,
+    "kind": "float",
+    "value": "1.0"
+   },
+   {
+    "raw": " 5 ",
+    "ok": true,
+    "kind": "float",
+    "value": "5.0"
+   },
+   {
+    "raw": "1_000",
+    "ok": true,
+    "kind": "float",
+    "value": "1000.0"
+   },
+   {
+    "raw": "-3",
+    "ok": true,
+    "kind": "float",
+    "value": "-3.0"
+   },
+   {
+    "raw": "0.5",
+    "ok": true,
+    "kind": "float",
+    "value": "0.5"
+   },
+   {
+    "raw": "abc",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "false",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "False",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "true",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "TRUE",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "off",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "mask",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "bogus",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   },
+   {
+    "raw": "0.5,0.6",
+    "ok": false,
+    "kind": "ValueError",
+    "value": null
+   }
+  ]
+ },
+ "errors": [
+  {
+   "name": "DEEPINFER_NCCL_NUM_SMS",
+   "raw": "abc",
+   "exact_message": false,
+   "ok": false,
+   "kind": "ValueError",
+   "message": "DEEPINFER_NCCL_NUM_SMS: invalid literal for int() with base 10: 'abc'",
+   "resolved_after_error": false
+  },
+  {
+   "name": "DEEPINFER_NUM_STATE_SLOTS_RATIO",
+   "raw": "x",
+   "exact_message": false,
+   "ok": false,
+   "kind": "ValueError",
+   "message": "DEEPINFER_NUM_STATE_SLOTS_RATIO: could not convert string to float: 'x'",
+   "resolved_after_error": false
+  },
+  {
+   "name": "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE",
+   "raw": "bogus",
+   "exact_message": true,
+   "ok": false,
+   "kind": "ValueError",
+   "message": "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE: 'bogus', must be one of ('off', 'mask', 'compact')",
+   "resolved_after_error": false
+  },
+  {
+   "name": "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE",
+   "raw": "0.5,0.6",
+   "exact_message": true,
+   "ok": false,
+   "kind": "ValueError",
+   "message": "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE: has 2 elements ('0.5,0.6') but DEEPINFER_USE_NEXTN_DECODE=3",
+   "resolved_after_error": false
+  }
+ ],
+ "meta": {
+  "names": [
+   "DEEPINFER_ACCELERATOR",
+   "DEEPINFER_COMPUTE_SUM_SMALLER_PROBS",
+   "DEEPINFER_JIT_CACHE_DIR",
+   "DEEPINFER_NCCL_NUM_SMS",
+   "DEEPINFER_USERBUFFER_COMM_SMS",
+   "DEEPINFER_GLOO_TIMEOUT",
+   "DEEPINFER_REARRANGE_P2P_GROUPS",
+   "DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS",
+   "DEEPINFER_EXPERT_COUNT_WINDOW_SIZE",
+   "DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL",
+   "DEEPINFER_REARRANGE_AFTER_PREFILL_IN_NORMAL_ENGINE",
+   "DEEPINFER_MOE_LB_STAT_INTERVAL",
+   "DEEPINFER_FORCE_IMBALANCE_RATIO",
+   "DEEPINFER_FORCE_LOAD_BALANCE",
+   "DEEPINFER_SHOW_EPLB_DETAIL",
+   "DEEPINFER_PREFILL_MAX_SUM_SEQLEN_K",
+   "DEEPINFER_INDEX_ATTN_MEMORY_LIMIT",
+   "DEEPINFER_USE_NEXTN_DECODE",
+   "DEEPINFER_ENABLE_MTP_VARLEN",
+   "DEEPINFER_MAX_BACKTRACKING_TOKENS",
+   "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE",
+   "DEEPINFER_ENGRAM_PAD_TOKEN",
+   "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE",
+   "DEEPINFER_SAMPLER_FORCE_TOPK",
+   "DEEPINFER_DECODE_TOKEN_BLACKLIST",
+   "DEEPINFER_ENFORCE_EAGER",
+   "DEEPINFER_CUDAGRAPH_BATCH_SIZE_INTERVAL",
+   "DEEPINFER_DFLASH_ENFORCE_EAGER",
+   "DEEPINFER_DFLASH_CUDAGRAPH_BATCH_SIZE_INTERVAL",
+   "DEEPINFER_DECODE_PERF_CACHE_DIR",
+   "DEEPINFER_DECODE_PERF_CACHE_TTL_SEC",
+   "DEEPINFER_NUM_STATE_SLOTS_RATIO",
+   "DEEPINFER_PREFILL_STORE_EXTRA_STATE",
+   "DEEPINFER_PREFILL_STORE_EXTRA_SIZE",
+   "DEEPINFER_XGRAMMAR_DEBUG",
+   "DEEPINFER_XGRAMMAR_TIMEOUT",
+   "DEEPINFER_XGRAMMAR_DISABLE_CACHE",
+   "DEEPINFER_XGRAMMAR_CACHE_LIMIT_BYTES",
+   "DEEPINFER_SO_BUILDER_CPUS",
+   "DEEPINFER_PREFILL_ATTEMPT_INTERVAL",
+   "DEEPINFER_PREFILL_ANY_ATTEMPT_INTERVAL",
+   "DEEPINFER_ZERO_OVERHEAD_SCHEDULING",
+   "DEEPINFER_LOGGING_INTERVAL_STEP",
+   "DEEPINFER_NCCL_MEMORY_SAMPLE_INTERVAL_STEPS",
+   "DEEPINFER_RINGBUFFER_WARNING_INTERVAL",
+   "DEEPINFER_GC_INTERVAL_STEP",
+   "DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE",
+   "DEEPINFER_YOCO_PREFILL_KEEP_TOKENS",
+   "DEEPINFER_BATCH_INVARIANT",
+   "DEEPINFER_DISABLE_SYNC_GUARD",
+   "DEEPINFER_PROFILE_TORCH_CUDA_MEMORY",
+   "DEEPINFER_ENABLE_MEMORY_TRACING",
+   "DEEPINFER_PROFILE_HTTP_ENABLE",
+   "DEEPINFER_PROFILE_HTTP_PORT_BASE",
+   "DEEPINFER_TORCH_PROFILER_DIR",
+   "DEEPINFER_USE_MULTIMODAL_POOL",
+   "DEEPINFER_MULTIMODAL_POOL_SIZE_GB",
+   "DEEPINFER_MULTI_MODAL_BUFFER_SIZE",
+   "DEEPINFER_MULTI_MODAL_WORKER_TIMEOUT"
+  ],
+  "count": 59,
+  "const_default_prefill_max_sum_seqlensk": "1073741824",
+  "dependent": [
+   "DEEPINFER_MAX_BACKTRACKING_TOKENS",
+   "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE",
+   "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE"
+  ]
+ }
+}

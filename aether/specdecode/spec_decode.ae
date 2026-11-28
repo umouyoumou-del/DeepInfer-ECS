@@ -1,0 +1,201 @@
+"""推测解码的**控制面**：草稿提案器 + 链式贪心验证（对应 ``deepinfer/engine/spec_decode.py``）。
+
+原版把 P5 的策略核（``draft_policy``）接成调度器 decode 循环要用的几块积木：k 怎么定
+（``plan_k``）、档位怎么按「有没有草稿模型」降级（``resolve_tier``）、batch 的 k_max
+（``plan_batch_km1``）、谁出草稿（三个提案器 + ``ProposerSet``）、接受前缀与 bonus 怎么
+回填（``match_prefix`` / ``accepted_and_bonus``）。纯整数 / 列表运算，不碰张量。
+基准由 ``oracle_spec_decode.py`` 直接 exec 原版 ``spec_decode.py`` 与生产版
+``draft_policy.py`` 生成到 ``specdecode/expected_spec_decode.json``。
+
+════════════════════════════════════════════════════════════════════════
+与 Python 原版的差异（显式声明，均不改变可观测行为）
+════════════════════════════════════════════════════════════════════════
+
+1. **关键字专用参数**：原版 ``plan_k(policy, *, tier, ...)`` / ``resolve_tier(..., *,
+   has_draft_model)`` / ``accepted_and_bonus(..., *, budget)`` 的 ``*`` 在 Aether 里没有，
+   形参顺序照抄，调用方可以照样写具名实参。
+2. **``Sequence`` / ``Iterable`` 一律是 ``list[int]``**：原版会先 ``list(...)`` 复制一份，
+   本模块的被调方（``NgramIndex.add`` / ``propose``、切片）本来就不保留调用方的列表，
+   所以没有别名差异——``ScriptedProposer`` 的脚本仍在构造时逐个复制，与原版
+   ``[int(t) for t in script]`` 一致。
+3. **``DraftProposer`` 协议 → 结构化接口**：``@runtime_checkable`` 的 ``isinstance`` 就是
+   Aether 的 ``x as? DraftProposer``（缺 ``name`` 或缺 ``propose`` 都判否，与原版相同）。
+   原版的类属性 ``name = "null"`` 在这里是构造时写好的实例字段。
+4. **``DOMAIN_CAP`` 是 dict → ``domain_cap()`` 函数**：取值与 ``DOMAIN_CAP.get(d, 0)`` 逐个
+   相同（未知域给 0），且与 ``draft_policy`` 共用同一处定义，不另存一份。
+5. **``IndexError`` 文案**：``accepted_and_bonus`` 在 ``picks`` 不比 ``draft`` 长、且整段都
+   被接受时，原版在 ``picks[m]`` 处抛 ``IndexError: list index out of range``。Aether 内建
+   的越界文案是中文，所以这里先判下标、按 CPython 原文抛。
+"""
+
+import draft_policy
+
+
+# ---------------------------------------------------------------- 再导出
+# 原版 __all__ 里带出的两个 draft_policy 名字。
+
+DOMAIN_GENERAL: int = int(draft_policy.Domain.GENERAL)
+
+
+# 原版的 DOMAIN_CAP.get(domain, 0)。
+def domain_cap(domain: int) -> int:
+    return draft_policy.domain_cap(domain)
+
+
+# ---------------------------------------------------------------- 接受前缀比对
+
+# 返回 draft 与 picks 从头开始逐位相同的长度 m（只比对到两者较短的长度，不越界）。
+def match_prefix(draft: list[int], picks: list[int]) -> int:
+    n = len(picks)
+    if len(draft) < len(picks):
+        n = len(draft)
+    i = 0
+    while i < n and draft[i] == picks[i]:
+        i += 1
+    return i
+
+
+# ---------------------------------------------------------------- k 的规划
+
+# 单个请求本周期的草稿长度 k（0 表示不猜）。三个硬约束按顺序生效：
+#   1. temperature > 0 且未开 allow_sampling → 0（链式贪心验证只在贪心下逐位等价）；
+#   2. remaining < 2 → 0；
+#   3. k 不超过 remaining - 1（留 1 个位置给必然产出的那个 token）。
+# NGRAM 档的 k 在这里补成域上限：DraftPolicy.k_for 对 NGRAM / FALLBACK 恒返 0。
+# 提前返回的两条路径**不调用** k_for，所以不会在策略里留下迟滞基准。
+def plan_k(policy: draft_policy.DraftPolicy, tier: int, domain: int, position: int,
+           temperature: float, remaining: int, allow_sampling: bool = false) -> int:
+    if temperature > 0.0 and not allow_sampling:
+        return 0
+    if remaining < 2:
+        return 0
+    k: int = 0
+    if tier == int(draft_policy.Tier.NGRAM):
+        k = draft_policy.domain_cap(domain)
+    else:
+        k = policy.k_for(tier, domain, position)
+    if k <= 0:
+        return 0
+    cap = remaining - 1
+    if k > cap:
+        k = cap
+    if k > 0:
+        return k
+    return 0
+
+
+# §4.5.4 的档位判定，按「本机有没有 1B/4B 草稿模型」做诚实降级：
+# 判为 DRAFT_1B / DRAFT_4B 且没有草稿模型 → NGRAM。cap_hit 恒传 false（原版同）。
+def resolve_tier(domain: int, alpha: float, has_draft_model: bool) -> int:
+    tier = draft_policy.select_tier(domain, alpha, false)
+    is_draft = tier == int(draft_policy.Tier.DRAFT_1B) or tier == int(draft_policy.Tier.DRAFT_4B)
+    if is_draft and not has_draft_model:
+        return int(draft_policy.Tier.NGRAM)
+    return tier
+
+
+# batch 级 k_max：由 batch 内最保守的请求决定（空 batch → 0）。
+def plan_batch_km1(ks: list[int]) -> int:
+    return draft_policy.batch_k(ks)
+
+
+# ---------------------------------------------------------------- 提案器
+
+# 草稿源。propose 返回**至多** k 个 token，短了不算错。
+interface DraftProposer:
+    prop name -> str
+    def propose(history: list[int], k: int) -> list[int]
+
+
+# 恒不猜。
+class NullProposer:
+    name: str
+
+    def __init__(self):
+        self.name = "null"
+
+    def propose(self, history: list[int], k: int) -> list[int]:
+        return []
+
+
+# 形态 B：上下文 n-gram 续写。先 observe 喂历史，再 propose 查最长后缀。
+class NgramProposer:
+    name: str
+    order: int
+    _index: draft_policy.NgramIndex
+
+    def __init__(self, order: int = 3):
+        self.name = "ngram"
+        self.order = order
+        self._index = draft_policy.NgramIndex(self.order)
+
+    def observe(self, tokens: list[int]) -> void:
+        self._index.add(tokens)
+
+    def propose(self, history: list[int], k: int) -> list[int]:
+        if k <= 0:
+            return []
+        return self._index.propose(history, k)
+
+
+# 形态 A 的对拍替身：script[i] 是「第 i 个将要生成的 token」，按 len(history) 切片原样吐出。
+# 不产生任何加速，存在的唯一目的是让「验证 + 回填」可以被严格证明等价。
+class ScriptedProposer:
+    name: str
+    _script: list[int]
+
+    def __init__(self, script: list[int]):
+        self.name = "scripted"
+        copied: list[int] = []
+        for t in script:
+            copied.append(t)
+        self._script = copied
+
+    def propose(self, history: list[int], k: int) -> list[int]:
+        if k <= 0:
+            return []
+        start = len(history)
+        return self._script[start:start + k]
+
+
+# 按请求产出提案器；default_factory **每请求调用一次**（n-gram 索引就是该请求的上下文，
+# 跨请求共享会互相污染）。per_request 钩子返回非 null 时优先。
+class ProposerSet:
+    _default_factory: fn(any) -> DraftProposer
+    _per_request: (fn(any) -> DraftProposer?)?
+
+    def __init__(self, default_factory: fn(any) -> DraftProposer,
+                 per_request: (fn(any) -> DraftProposer?)? = null):
+        self._default_factory = default_factory
+        self._per_request = per_request
+
+    def for_request(self, request: any) -> DraftProposer:
+        if self._per_request != null:
+            hook = self._per_request!
+            picked = hook(request)
+            if picked != null:
+                return picked
+        return self._default_factory(request)
+
+
+# ---------------------------------------------------------------- 回填
+
+# 本周期真正要 append 的 token 序列，以及接受的草稿数 m：
+#   tokens == draft[:m] + [picks[m]]，m 用于回填 policy.record(accepted=m, ...)。
+# budget 是剩余可生成数，硬裁剪：一次接受绝不越过 max_new_tokens。
+def accepted_and_bonus(draft: list[int], picks: list[int], budget: int) -> (list[int], int):
+    if budget <= 0:
+        none: list[int] = []
+        return (none, 0)
+    if len(picks) == 0:
+        nothing: list[int] = []
+        return (nothing, 0)
+    m = match_prefix(draft, picks)
+    keep = budget - 1
+    if m > keep:
+        m = keep
+    if m >= len(picks):
+        raise IndexError("list index out of range")
+    tokens = draft[:m]
+    tokens.append(picks[m])
+    return (tokens, m)

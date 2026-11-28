@@ -1,0 +1,42 @@
+# 探测 enc_str 需要的窄化能力
+import model_spec
+
+def probe(value: any) -> str:
+    strs = value as? list[str]
+    if strs != null:
+        return "list[str]"
+    ints = value as? list[int]
+    if ints != null:
+        return "list[int]"
+    bools = value as? list[bool]
+    if bools != null:
+        return "list[bool]"
+    floats = value as? list[float]
+    if floats != null:
+        return "list[float]"
+    xs = value as? list[any]
+    if xs != null:
+        return "list[any]"
+    m = value as? dict[str, any]
+    if m != null:
+        return "dict"
+    return "other"
+
+print("list[str] ->", probe(["a", "b"]))
+print("list[int] ->", probe([1, 2]))
+print("list[bool] ->", probe([true, false]))
+print("list[float] ->", probe([1.0, 2.0]))
+empty: list[str] = []
+print("empty ->", probe(empty))
+dt = model_spec.dtype_for_test("fp16")
+print("dtype typename ->", type_name(dt))
+sp = model_spec.ModelSpec(
+    "qwen2", "Qwen2ForCausalLM", "qwen2",
+    64, 128, 2, 4, 2, 16, 512, 128,
+    1e-06, 10000.0, false, 0.0, "silu", "swiglu", false,
+)
+g = sp.to_gpt_config()
+print("gpt type ->", type_name(g))
+m = g as? dict[str, any]
+print("gpt as? dict ->", m != null)
+print("dtype str ->", str(sp.dtype))

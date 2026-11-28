@@ -1,0 +1,46 @@
+import gguf_table as gt
+import os
+
+def hex_to_u8s(s: str) -> list[int]:
+    out: list[int] = []
+    i = 0
+    while i + 1 < s.length:
+        out.append(int(s[i : i + 2], 16))
+        i += 2
+    return out
+
+def hex_le(v: float) -> str:
+    u = gt.u32_of(v)
+    return "".join([f"{(u >> 0) & 255:02x}", f"{(u >> 8) & 255:02x}",
+                    f"{(u >> 16) & 255:02x}", f"{(u >> 24) & 255:02x}"])
+
+lines = os.read_lines("aether/moe/_dq_probe.txt")
+fails = 0
+for line in lines:
+    if line.length == 0:
+        continue
+    parts = line.split("|")
+    name = parts[0]
+    qtype = int(parts[2])
+    raw = hex_to_u8s(parts[3])
+    expect = parts[4]
+    out = gt.dequantize(raw, qtype)
+    got = ""
+    for v in out:
+        got = got + hex_le(v)
+    if got == expect:
+        print(name, parts[1], "OK", out.length)
+    else:
+        bad = -1
+        k = 0
+        while k < out.length:
+            if got[8 * k : 8 * k + 8] != expect[8 * k : 8 * k + 8]:
+                bad = k
+                break
+            k += 1
+        if bad < 0:
+            print(name, "LEN DIFF got", out.length, "exp", expect.length // 8)
+        else:
+            print(name, "MISMATCH idx", bad, "got", got[8 * bad : 8 * bad + 8], "exp", expect[8 * bad : 8 * bad + 8])
+        fails += 1
+print("FAILS", fails)

@@ -1,0 +1,38 @@
+import json
+
+
+class Inner:
+    tag: str
+
+    def __init__(self) -> void:
+        self.tag = "inner"
+
+
+def classify(value: any) -> str:
+    if value is Inner:
+        return "Inner"
+    if value is dict[str, any]:
+        return "dict"
+    if value is str:
+        return "str"
+    if value is int:
+        return "int"
+    return "other"
+
+
+def main_test():
+    a: dict[str, any] = {"k": {"x": 1}}
+    print("nested  =", classify(a["k"]))
+    print("str     =", classify("s"))
+    print("int     =", classify(3))
+    print("inner   =", classify(Inner()))
+    print("list    =", classify([1, 2]))
+    print("float   =", classify(1.5))
+
+    b: dict[str, any] = {"p": 1, "q": 2}
+    print("has p   =", str(b.contains("p")))
+    del b["p"]
+    print("after del:", str(b.keys()))
+
+
+main_test()

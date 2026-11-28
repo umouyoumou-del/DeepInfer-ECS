@@ -1,0 +1,181 @@
+# engine/engine_type.py 的对齐验收脚本。
+#
+# 期望值来自 ../../deepinfer/engine/engine_type.py（Python 原版，经
+# oracle_engine_type.py 以 exec 方式加载、把 enum 的可观测语义导成
+# expected_engine_type.json）。本脚本把同一组语义在 Aether 的 engine_type.ae
+# 上重放，逐条字符串比对。
+#
+# 覆盖：成员 name/value、str/repr、@property、迭代顺序、按值查表、按名查表、
+# 非法值 ValueError（文案）、缺失键 KeyError（文案）、Enum≠value、
+# 同一性（by_value 返回 const 实例）、hash 稳定。
+
+import json
+import engine_type
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+# 基准由 aether/ 根目录的 oracle 写在它自己旁边，不在本脚本目录下。
+EXPECTED_PATH = os.join(os.dirname(HERE), "expected_engine_type.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print("FAIL " + tag)
+        print("     got =" + got)
+        print("     want=" + want)
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_bool(value: any) -> bool:
+    return value as bool
+
+
+# ---------------------------------------------------------------- 逐条比对
+
+
+def test_members(expected: dict[str, any]):
+    """成员 5 个字段 × 3 成员 = 15 条。"""
+    members = as_list(expected["members"])
+    check("members.length", str(len(members)), str(len(engine_type.ALL)))
+
+    index = 0
+    for raw in members:
+        m = as_map(raw)
+        e = engine_type.ALL[index]
+
+        check(f"member[{index}].name", e.name, as_str(m["name"]))
+        check(f"member[{index}].value", str(e.value), str(m["value"]))
+        check(f"member[{index}].str", str(e), as_str(m["str"]))
+        check(f"member[{index}].repr", e.__repr__(), as_str(m["repr"]))
+        check(
+            f"member[{index}].zero_overhead",
+            str(e.default_zero_overhead_scheduling),
+            str(as_bool(m["zero_overhead"])),
+        )
+        index += 1
+
+
+def test_order(expected: dict[str, any]):
+    """迭代顺序 = 声明顺序。"""
+    want = as_list(expected["order"])
+    got: list[str] = []
+    for e in engine_type.ALL:
+        got.append(e.name)
+    check("order.length", str(len(got)), str(len(want)))
+    i = 0
+    for name in want:
+        check(f"order[{i}]", got[i], as_str(name))
+        i += 1
+
+
+def test_lookup_by_value(expected: dict[str, any]):
+    """按值查表：EngineType(0/1/2)。"""
+    check("by_value(0)", str(engine_type.by_value(0)), as_str(expected["value_of_0"]))
+    check("by_value(1)", str(engine_type.by_value(1)), as_str(expected["value_of_1"]))
+    check("by_value(2)", str(engine_type.by_value(2)), as_str(expected["value_of_2"]))
+
+
+def test_invalid_value(expected: dict[str, any]):
+    """非法值 → ValueError，文案逐字一致。"""
+    got = "<no error raised>"
+    try:
+        _ = engine_type.by_value(5)
+    except ValueError as exc:
+        got = "ValueError: " + str(exc)
+    except Exception as exc:  # 兜底：捕获类型不对也要记录
+        got = type_name(exc) + ": " + str(exc)
+    check("by_value(5).error", got, as_str(expected["invalid_value"]))
+
+
+def test_lookup_by_name(expected: dict[str, any]):
+    """按名查表 + 缺失键 KeyError。"""
+    check("by_name('PROMPT')", str(engine_type.by_name("PROMPT")), as_str(expected["name_of_prompt"]))
+
+    got = "<no error raised>"
+    try:
+        _ = engine_type.by_name("NOPE")
+    except KeyError as exc:
+        got = "KeyError: " + str(exc)
+    except Exception as exc:
+        got = type_name(exc) + ": " + str(exc)
+    check("by_name('NOPE').error", got, as_str(expected["missing_name"]))
+
+
+def test_equality(expected: dict[str, any]):
+    """Enum 不等于其 value；与同类同成员相等。"""
+    check("NORMAL == NORMAL", str(engine_type.NORMAL == engine_type.NORMAL), str(as_bool(expected["eq_self_true"])))
+    # 注意：Aether 静态类型不允许 EngineType == int（编译期报错），所以
+    # Python 侧 "== 0 / == 1 都为 False" 这条只能在语言层「更严格」地体现：
+    # 我们改为断言「同值新对象」与 const 相等（值相等语义），以及不同成员不等。
+    twin = engine_type.EngineType("NORMAL", 0)
+    check("distinct_NORMAL_value_eq", str(twin == engine_type.NORMAL), "true")
+    check("NORMAL != PROMPT", str(engine_type.NORMAL == engine_type.PROMPT), "false")
+
+
+def test_identity(expected: dict[str, any]):
+    """by_value 返回的必须是模块级 const 实例（Python 的成员缓存 identity）。"""
+    check("by_value(1) == PROMPT", str(engine_type.by_value(1) == engine_type.PROMPT), str(as_bool(expected["identity_1"])))
+    check("by_value(2) == COMPLETION", str(engine_type.by_value(2) == engine_type.COMPLETION), str(as_bool(expected["identity_2"])))
+
+
+def test_membership(expected: dict[str, any]):
+    """@property 的 Python 实现用 ``in (NORMAL, COMPLETION)``；这里同样用列表成员判定。"""
+    a = engine_type.NORMAL == engine_type.NORMAL or engine_type.NORMAL == engine_type.COMPLETION
+    b = engine_type.PROMPT == engine_type.NORMAL or engine_type.PROMPT == engine_type.COMPLETION
+    check("in_tuple_NORMAL", str(a), str(as_bool(expected["in_tuple_normal"])))
+    check("in_tuple_PROMPT", str(b), str(as_bool(expected["in_tuple_prompt"])))
+
+
+def test_hash(expected: dict[str, any]):
+    """Aether 不提供 ``hash()``（字典/集合自动处理哈希），故改为断言
+    「by_value(0) 与 NORMAL 相等」，即同一性缓存语义在 0 号成员上也成立。
+    这与 Python ``hash(EngineType.NORMAL) == hash(EngineType(0))`` 同源——
+    因为 by_value 返回的就是模块级 const 实例。"""
+    check(
+        "by_value(0) == NORMAL",
+        str(engine_type.by_value(0) == engine_type.NORMAL),
+        str(as_bool(expected["hash_stable"])),
+    )
+
+
+def run_all():
+    text = os.read_file(EXPECTED_PATH)
+    expected = as_map(json.loads_dict(text))
+
+    test_members(expected)
+    test_order(expected)
+    test_lookup_by_value(expected)
+    test_invalid_value(expected)
+    test_lookup_by_name(expected)
+    test_equality(expected)
+    test_identity(expected)
+    test_membership(expected)
+    test_hash(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"engine_type 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

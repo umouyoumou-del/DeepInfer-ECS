@@ -1,0 +1,90 @@
+"""EngineType 枚举（对应 deepinfer/engine/engine_type.py）。
+
+Python 用 ``enum.Enum`` 声明三个成员 + 一个 ``@property``。Aether 既没有 enum
+语法，也没有 ``static let``（类体内不允许静态字段），因此用「类 + 模块级
+``const`` 实例」复刻，并显式实现 ``__str__`` / ``__repr__`` / ``__eq__`` 以及
+按值 / 按名查表函数，逐条对齐 Python ``enum`` 的可观测语义
+（见 ``expected_engine_type.json`` 的每一条）。
+
+对照 Python 的可观测面：
+* ``str(e)``  = ``"EngineType.NORMAL"``
+* ``repr(e)`` = ``"<EngineType.NORMAL: 0>"``
+* ``e.name`` / ``e.value``
+* ``EngineType(1)`` 按值查表 → 复用同一成员（identity）
+* ``EngineType['X']`` 按名查表；缺失键抛 ``KeyError: 'X'``
+* 非法值抛 ``ValueError: 5 is not a valid EngineType``（文案逐字一致）
+* 迭代顺序 = 声明顺序
+* ``e == 0`` 为 **False**（Enum 不等于其 value）
+* ``e.default_zero_overhead_scheduling``：NORMAL / COMPLETION 为真
+
+与 Python 的差异（均因语言能力所限，不影响可观测输出）：
+1. ``EngineType(1)`` 的构造语义由 ``by_value(1)`` 承担；``EngineType['X']`` 由
+   ``by_name('X')`` 承担——Aether 无法重载「构造调用」与「下标」。
+2. ``EngineType.PROMPT == 1`` 在 Python 返回 False；Aether 的静态类型在**编译期
+   就拒绝**「比较 EngineType 和 int」，比 Python 更严格（写不出返回 True 的版本）。
+3. 每个 ``const`` 实例在模块加载时构造一次，``by_value`` 直接返回这些实例，
+   与 Python 成员的 identity 缓存语义一致（``by_value(1) == PROMPT`` 且是同一对象）。
+"""
+
+
+class EngineType:
+    """对应 Python 的 ``class EngineType(enum.Enum)``。
+
+    文档字符串同原文：LLMEngine type，需与 csrc/engine/scheduler.hpp 的
+    ``enum class EngineType`` 保持一致。
+    """
+
+    name: str
+    value: int
+
+    def __init__(self, name: str, value: int) -> void:
+        self.name = name
+        self.value = value
+
+    def __str__(self) -> str:
+        return "EngineType." + self.name
+
+    def __repr__(self) -> str:
+        return "<EngineType." + self.name + ": " + str(self.value) + ">"
+
+    def __eq__(self, other: EngineType) -> bool:
+        # Python Enum 的相等是成员同一性；因为成员是模块级唯一实例，这里用
+        # name+value 判等，等价且对「同一 const」与「同值新对象」都成立。
+        return self.name == other.name and self.value == other.value
+
+    prop default_zero_overhead_scheduling -> bool:
+        """Python 原文：``return self in (EngineType.NORMAL, EngineType.COMPLETION)``。"""
+        return self.name == "NORMAL" or self.name == "COMPLETION"
+
+
+# 三个成员：值与 Python 的 0 / auto()=1 / auto()=2 完全一致。
+const NORMAL: EngineType = EngineType("NORMAL", 0)
+const PROMPT: EngineType = EngineType("PROMPT", 1)
+const COMPLETION: EngineType = EngineType("COMPLETION", 2)
+
+
+# 迭代顺序 = 声明顺序（对应 ``list(EngineType)``）。
+const ALL: list[EngineType] = [NORMAL, PROMPT, COMPLETION]
+
+
+def by_value(value: int) -> EngineType:
+    """对应 ``EngineType(value)``：按值取成员，失败抛 ``ValueError``。
+
+    返回的就是模块级 ``const`` 实例，因此与 Python 的成员缓存 identity 一致。
+    """
+    for e in ALL:
+        if e.value == value:
+            return e
+    raise ValueError(str(value) + " is not a valid EngineType")
+
+
+def by_name(name: str) -> EngineType:
+    """对应 ``EngineType[name]``：按名取成员，失败抛 ``KeyError``。
+
+    Python 的 ``str(KeyError("NOPE"))`` 是 ``"'NOPE'"``（自带一层引号）；
+    Aether 的 ``KeyError`` 直接回显消息，故这里把引号显式写进消息，文案一致。
+    """
+    for e in ALL:
+        if e.name == name:
+            return e
+    raise KeyError("'" + name + "'")

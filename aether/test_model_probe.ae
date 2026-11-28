@@ -1,0 +1,268 @@
+# deepinfer/model_probe.py（连同它延迟 import 的 hugging_face/config.py::load_hf_model_config）
+# 的对齐验收脚本（P11）。
+#
+# 期望值来自 oracle_model_probe.py：exec 原版 model_probe.py / hugging_face/{__init__,config}.py /
+# model_executor/models/__init__.py / model_spec.py / formats.py（只有 torch 的 dtype 哨兵与 nn 是桩）。
+# 夹具树由基准逐字节给出，这里在 os.tempdir()/ae-model-probe 下重建同一棵树，根换成 {ROOT} 比对。
+#
+# 断言标签的段名：
+#   registry  path  suffix  probe  tree
+#   probe[名].keys / probe[名].<键> / probe[名].error —— probe_model 的报告按键拆开比
+#   tree[名].keys  / tree[名].<顶层键> / tree[名].error —— load_hf_model_config 直调的结果树
+#
+# 入口必须叫 run_all()：Aether 会自动调用顶层 main()，若叫 main 就会跑两遍、计数翻倍。
+
+import base64
+import binpack
+import json
+import os
+import sys
+
+import core.attrdict
+import hugging_face.config as hfcfg
+import model_probe
+import pypath
+import pyvalue
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_model_probe.json")
+# 夹具树建在系统临时目录下：os.tempdir() 在 Windows 上即 %TEMP%，Linux 上即 $TMPDIR 或 /tmp。
+ROOT = os.join(os.tempdir(), "ae-model-probe")
+PLACEHOLDER = "{ROOT}"
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def scrub(s: str) -> str:
+    return s.replace(ROOT, PLACEHOLDER)
+
+
+def join_str(xs: list[any]) -> str:
+    parts: list[str] = []
+    for x in xs:
+        parts.append(as_str(x))
+    return ",".join(parts)
+
+
+# ------------------------------------------------------------------ 编码 --
+def f_hex(x: float) -> str:
+    return binpack.hex_of(binpack.pack("<d", [x]))
+
+
+def enc_value(value: any) -> str:
+    """报告里一个键的值：原版 json.dumps(值, ensure_ascii=False)。AttrDict 先摊平（它在 Python 里是 dict）。"""
+    return scrub(json.dumps(attrdict.AttrDict.plain(value)))
+
+
+def enc_tree(v: any) -> str:
+    """结果树的规范编码，与 oracle 的 enc_tree 逐字同构。"""
+    if v == null:
+        return "None"
+    if v is bool:
+        if v:
+            return "True"
+        return "False"
+    if v is int:
+        return str(v)
+    if v is float:
+        return "f:" + f_hex(v)
+    if v is str:
+        return pyvalue.repr_str(v)
+    ad = v as? attrdict.AttrDict
+    if ad != null:
+        parts: list[str] = []
+        for k in ad.keys():
+            parts.append(pyvalue.repr_str(k) + ": " + enc_tree(ad.get_item(k)))
+        return "A{" + ", ".join(parts) + "}"
+    ia = v as? hfcfg.IntAttrDict
+    if ia != null:
+        iparts: list[str] = []
+        for ik in ia.keys():
+            iparts.append(str(ik) + ": " + enc_tree(ia.get_item(ik)))
+        return "A{" + ", ".join(iparts) + "}"
+    d = v as? dict[str, any]
+    if d != null:
+        dparts: list[str] = []
+        for dk in d.keys():
+            dparts.append(pyvalue.repr_str(dk) + ": " + enc_tree(d[dk]))
+        return "D{" + ", ".join(dparts) + "}"
+    tup = v as? hfcfg.PyTuple
+    if tup != null:
+        tparts: list[str] = []
+        for item in tup.items:
+            tparts.append(enc_tree(item))
+        tail = ""
+        if len(tparts) == 1:
+            tail = ","
+        return "(" + ", ".join(tparts) + tail + ")"
+    pair = v as? (int, int)
+    if pair != null:
+        a, b = pair
+        return "(" + str(a) + ", " + str(b) + ")"
+    dt = v as? hfcfg.TorchDtype
+    if dt != null:
+        return "dtype:" + dt.name
+    if type_name(v) == "_Dtype":
+        return "dtype:" + str(v).removeprefix("torch.")
+    xs = pyvalue.as_any_list(v)
+    if xs != null:
+        lparts: list[str] = []
+        for x in xs:
+            lparts.append(enc_tree(x))
+        return "[" + ", ".join(lparts) + "]"
+    return "?" + type_name(v)
+
+
+# ------------------------------------------------------------------ 夹具 --
+def build_fixtures(entries: list[any]):
+    if os.exists(ROOT):
+        os.remove(ROOT)
+    os.mkdir(ROOT)
+    for raw in entries:
+        e = as_map(raw)
+        kind = as_str(e["kind"])
+        p = ROOT + "/" + as_str(e["path"])
+        if kind == "dir":
+            os.mkdir(p)
+            continue
+        parent = os.dirname(p)
+        if not os.exists(parent):
+            os.mkdir(parent)
+        if kind == "text":
+            os.write_file(p, as_str(e["text"]))
+        else:
+            os.write_bytes(p, base64.decode_bytes(as_str(e["b64"])))
+
+
+# ------------------------------------------------------------------ 各段 --
+def test_registry(expected: dict[str, any]):
+    got: list[any] = []
+    for a in hfcfg.SUPPORTED_ARCHITECTURES:
+        got.append(a)
+    check("registry", join_str(got), join_str(as_list(expected["registry"])))
+
+
+def test_path(expected: dict[str, any]):
+    i = 0
+    for raw in as_list(expected["path"]):
+        c = as_map(raw)
+        check(f"path[{i}]", pypath.normalize(as_str(c["raw"])), as_str(c["out"]))
+        i += 1
+    i = 0
+    for raw in as_list(expected["suffix"]):
+        c = as_map(raw)
+        check(f"suffix[{i}]", pypath.suffix(as_str(c["name"])), as_str(c["out"]))
+        i += 1
+    i = 0
+    for raw in as_list(expected["join"]):
+        c = as_map(raw)
+        check(f"join[{i}]", pypath.join(as_str(c["base"]), as_str(c["name"])), as_str(c["out"]))
+        i += 1
+    i = 0
+    for raw in as_list(expected["parts"]):
+        c = as_map(raw)
+        r = as_str(c["raw"])
+        check(f"parts[{i}].name", pypath.name(r), as_str(c["name"]))
+        check(f"parts[{i}].parent", pypath.parent(r), as_str(c["parent"]))
+        check(f"parts[{i}].stem", pypath.stem(r), as_str(c["stem"]))
+        i += 1
+
+
+def test_probe(expected: dict[str, any]):
+    for raw in as_list(expected["probe"]):
+        c = as_map(raw)
+        name = as_str(c["name"])
+        report: dict[str, any] = {}
+        err = ""
+        try:
+            report = model_probe.probe_model(ROOT + "/" + as_str(c["input"]))
+        except Exception as e:
+            err = "ERR:" + type_name(e) + ":" + scrub(e.message)
+        if c.contains("error"):
+            got = err
+            if got == "":
+                got = "OK:" + ",".join(report.keys())
+            check(f"probe[{name}].error", got, as_str(c["error"]))
+            continue
+        if err != "":
+            check(f"probe[{name}].keys", err, join_str(as_list(c["keys"])))
+            continue
+        check(f"probe[{name}].keys", ",".join(report.keys()), join_str(as_list(c["keys"])))
+        values = as_map(c["values"])
+        for key_raw in as_list(c["keys"]):
+            key = as_str(key_raw)
+            got = "<missing>"
+            if report.contains(key):
+                got = enc_value(report[key])
+            check(f"probe[{name}].{key}", got, as_str(values[key]))
+
+
+def test_tree(expected: dict[str, any]):
+    for raw in as_list(expected["tree"]):
+        c = as_map(raw)
+        name = as_str(c["name"])
+        tree: any = null
+        err = ""
+        try:
+            tree = hfcfg.load_hf_model_config(ROOT + "/" + as_str(c["config"]))
+        except Exception as e:
+            err = "ERR:" + type_name(e) + ":" + scrub(e.message)
+        if c.contains("error"):
+            got = err
+            if got == "":
+                got = "OK:" + enc_tree(tree)
+            check(f"tree[{name}].error", got, as_str(c["error"]))
+            continue
+        if err != "":
+            check(f"tree[{name}].keys", err, join_str(as_list(c["keys"])))
+            continue
+        ad = tree as attrdict.AttrDict
+        check(f"tree[{name}].keys", ",".join(ad.keys()), join_str(as_list(c["keys"])))
+        values = as_map(c["values"])
+        for key_raw in as_list(c["keys"]):
+            key = as_str(key_raw)
+            got = "<missing>"
+            if ad.has(key):
+                got = scrub(enc_tree(ad.get_item(key)))
+            check(f"tree[{name}].{key}", got, as_str(values[key]))
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    build_fixtures(as_list(expected["fixtures"]))
+    test_registry(expected)
+    test_path(expected)
+    test_probe(expected)
+    test_tree(expected)
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

@@ -1,0 +1,33 @@
+"""临时探针：检查 !r 转换是否与 Python repr 一致。"""
+
+import json
+
+
+def show(tag: str, text: str) -> void:
+    print(tag + " => [" + text + "]")
+
+
+def run() -> void:
+    i = 3
+    show("int", f"{i!r}")
+    s = "4"
+    show("str", f"{s!r}")
+    f = -1.0
+    show("float", f"{f!r}")
+    b = true
+    show("bool", f"{b!r}")
+    n: int? = null
+    show("null", f"{n!r}")
+    e = ""
+    show("empty_str", f"{e!r}")
+    z = 0
+    show("zero", f"{z!r}")
+    fz = 0.0
+    show("zero_float", f"{fz!r}")
+    neg = -3
+    show("neg_int", f"{neg!r}")
+    bigs = "gptq"
+    show("word", f"{bigs!r}")
+
+
+run()

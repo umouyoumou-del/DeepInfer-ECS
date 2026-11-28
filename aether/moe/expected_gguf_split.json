@@ -1,0 +1,541 @@
+{
+ "shard_names": {
+  "model-00001-of-00003.gguf": [
+   "model",
+   "00001",
+   "00003"
+  ],
+  "a-b-1-of-2.gguf": [
+   "a-b",
+   "1",
+   "2"
+  ],
+  "x-of-00001-of-00002.gguf": [
+   "x-of",
+   "00001",
+   "00002"
+  ],
+  "plain.gguf": null,
+  "model-00001-of-00003.bin": null,
+  "model-1-of-2.GGUF": null,
+  "m-1-of-2.gguf.gguf": null,
+  "m-1-of-.gguf": null,
+  "-1-of-2.gguf": null,
+  "1-of-2.gguf": null,
+  "m-1-of-2x.gguf": null,
+  "m--1-of-2.gguf": [
+   "m-",
+   "1",
+   "2"
+  ],
+  "m-1-of-2.gguf ": null,
+  "very-long-model-name-00012-of-00099.gguf": [
+   "very-long-model-name",
+   "00012",
+   "00099"
+  ],
+  "": null,
+  ".gguf": null,
+  "m-0-of-1.gguf": [
+   "m",
+   "0",
+   "1"
+  ],
+  "m-1-of-0.gguf": [
+   "m",
+   "1",
+   "0"
+  ]
+ },
+ "discover": {
+  "ok_shard_middle": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00001-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00002-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00003-of-00003.gguf"
+   ]
+  },
+  "ok_directory": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00001-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00002-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00003-of-00003.gguf"
+   ]
+  },
+  "plain_file": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_plain/plain.gguf"
+   ]
+  },
+  "two_models": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_two/m-00001-of-00002.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_two/m-00002-of-00002.gguf"
+   ]
+  },
+  "two_models_dir": {
+   "error": "SplitGGUFError",
+   "message": "X:\\DeepInfer-ECS\\aether\\moe\\_fixtures_split\\d_two contains shards from more than one model"
+  },
+  "missing_middle": {
+   "error": "SplitGGUFError",
+   "message": "m: missing shard(s) [2] of 3"
+  },
+  "missing_first": {
+   "error": "SplitGGUFError",
+   "message": "m: missing shard(s) [1] of 3"
+  },
+  "empty_dir": {
+   "error": "SplitGGUFError",
+   "message": "no split GGUF shards found in X:\\DeepInfer-ECS\\aether\\moe\\_fixtures_split\\d_empty"
+  },
+  "other_total_ignored": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_othertotal/m-00001-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_othertotal/m-00002-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_othertotal/m-00003-of-00003.gguf"
+   ]
+  },
+  "greedy_stem": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_greedy/a-b-00001-of-00002.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_greedy/a-b-00002-of-00002.gguf"
+   ]
+  },
+  "nested": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_nested/n/n-00001-of-00002.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_nested/n/n-00002-of-00002.gguf"
+   ]
+  },
+  "single_shard": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_single/solo-00001-of-00001.gguf"
+   ]
+  },
+  "unpadded": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_unpadded/u-1-of-3.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_unpadded/u-2-of-3.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_unpadded/u-3-of-3.gguf"
+   ]
+  },
+  "noise_ignored": {
+   "ok": [
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_noise/m-00001-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_noise/m-00002-of-00003.gguf",
+    "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_noise/m-00003-of-00003.gguf"
+   ]
+  },
+  "nonexistent_file": {
+   "error": "SplitGGUFError",
+   "message": "no split GGUF shards found in X:\\DeepInfer-ECS\\aether\\moe\\_fixtures_split\\d_empty"
+  },
+  "nonexistent_dir": {
+   "error": "SplitGGUFError",
+   "message": "no split GGUF shards found in X:\\DeepInfer-ECS\\aether\\moe\\_fixtures_split"
+  }
+ },
+ "index": {
+  "i_ok": {
+   "shard_count": 2,
+   "len": 4,
+   "version": 3,
+   "metadata_keys": [
+    "split.count",
+    "split.no"
+   ],
+   "tensor_names": [
+    "blk.0.attn",
+    "blk.0.feed",
+    "blk.1.attn",
+    "blk.2.attn"
+   ],
+   "stats": {
+    "shards": 2,
+    "tensors": 4,
+    "paths": [
+     "s1.gguf",
+     "s2.gguf"
+    ]
+   },
+   "prefixes": {
+    "blk.0": [
+     "blk.0.attn",
+     "blk.0.feed"
+    ],
+    "attn": [],
+    "": [
+     "blk.0.attn",
+     "blk.0.feed",
+     "blk.1.attn",
+     "blk.2.attn"
+    ],
+    "zzz": []
+   },
+   "owner": {
+    "blk.0.attn": {
+     "ok": 0
+    },
+    "blk.1.attn": {
+     "ok": 0
+    },
+    "blk.2.attn": {
+     "ok": 1
+    },
+    "blk.9.nope": {
+     "error": "KeyError",
+     "message": "tensor 'blk.9.nope' is not present in any shard"
+    }
+   },
+   "tensor": {
+    "blk.0.attn": {
+     "ok": "S1:blk.0.attn"
+    },
+    "blk.1.attn": {
+     "ok": "S1:blk.1.attn"
+    },
+    "blk.2.attn": {
+     "ok": "S2:blk.2.attn"
+    },
+    "blk.9.nope": {
+     "error": "KeyError",
+     "message": "tensor 'blk.9.nope' is not present in any shard"
+    }
+   },
+   "read": {
+    "blk.0.attn": {
+     "ok": "read:S1:blk.0.attn"
+    },
+    "blk.1.attn": {
+     "ok": "read:S1:blk.1.attn"
+    },
+    "blk.2.attn": {
+     "ok": "read:S2:blk.2.attn"
+    },
+    "blk.9.nope": {
+     "error": "KeyError",
+     "message": "tensor 'blk.9.nope' is not present in any shard"
+    }
+   },
+   "expert": {
+    "blk.0.attn": {
+     "ok": "expert:7:S1:blk.0.attn"
+    },
+    "blk.1.attn": {
+     "ok": "expert:7:S1:blk.1.attn"
+    },
+    "blk.2.attn": {
+     "ok": "expert:7:S2:blk.2.attn"
+    },
+    "blk.9.nope": {
+     "error": "KeyError",
+     "message": "tensor 'blk.9.nope' is not present in any shard"
+    }
+   },
+   "tensor_owner_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "tensor_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "read_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "expert_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "metadata_copy_isolated": true,
+   "closed": [
+    false,
+    false
+   ]
+  },
+  "i_dup_tensor": {
+   "error": "SplitGGUFError",
+   "message": "tensor 'same' appears in more than one shard"
+  },
+  "i_no_paths": {
+   "error": "SplitGGUFError",
+   "message": "at least one shard is required"
+  },
+  "i_count_disagree": {
+   "error": "SplitGGUFError",
+   "message": "shards disagree on split.count: [2, 3]"
+  },
+  "i_count_wrong": {
+   "error": "SplitGGUFError",
+   "message": "split.count declares 3 shards, opened 2"
+  },
+  "i_count_missing": {
+   "shard_count": 2,
+   "len": 2,
+   "version": 3,
+   "metadata_keys": [],
+   "tensor_names": [
+    "a",
+    "b"
+   ],
+   "stats": {
+    "shards": 2,
+    "tensors": 2,
+    "paths": [
+     "s1.gguf",
+     "s2.gguf"
+    ]
+   },
+   "prefixes": {},
+   "owner": {},
+   "tensor": {},
+   "read": {},
+   "expert": {},
+   "tensor_owner_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "tensor_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "read_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "expert_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "metadata_copy_isolated": true,
+   "closed": [
+    false,
+    false
+   ]
+  },
+  "i_splitno_dup": {
+   "error": "SplitGGUFError",
+   "message": "shards disagree on split.no"
+  },
+  "i_splitno_missing": {
+   "shard_count": 2,
+   "len": 2,
+   "version": 3,
+   "metadata_keys": [
+    "split.count"
+   ],
+   "tensor_names": [
+    "a",
+    "b"
+   ],
+   "stats": {
+    "shards": 2,
+    "tensors": 2,
+    "paths": [
+     "s1.gguf",
+     "s2.gguf"
+    ]
+   },
+   "prefixes": {},
+   "owner": {},
+   "tensor": {},
+   "read": {},
+   "expert": {},
+   "tensor_owner_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "tensor_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "read_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "expert_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "metadata_copy_isolated": true,
+   "closed": [
+    false,
+    false
+   ]
+  },
+  "i_three_shards": {
+   "shard_count": 3,
+   "len": 4,
+   "version": 3,
+   "metadata_keys": [
+    "split.count",
+    "split.no"
+   ],
+   "tensor_names": [
+    "t.a",
+    "t.b",
+    "t.c",
+    "t.z"
+   ],
+   "stats": {
+    "shards": 3,
+    "tensors": 4,
+    "paths": [
+     "s1.gguf",
+     "s2.gguf",
+     "s4.gguf"
+    ]
+   },
+   "prefixes": {
+    "t.": [
+     "t.a",
+     "t.b",
+     "t.c",
+     "t.z"
+    ],
+    "t.b": [
+     "t.b"
+    ]
+   },
+   "owner": {
+    "t.a": {
+     "ok": 0
+    },
+    "t.b": {
+     "ok": 1
+    },
+    "t.z": {
+     "ok": 2
+    },
+    "t.c": {
+     "ok": 0
+    }
+   },
+   "tensor": {
+    "t.a": {
+     "ok": "S1:t.a"
+    },
+    "t.b": {
+     "ok": "S2:t.b"
+    },
+    "t.z": {
+     "ok": "S4:t.z"
+    },
+    "t.c": {
+     "ok": "S1:t.c"
+    }
+   },
+   "read": {
+    "t.a": {
+     "ok": "read:S1:t.a"
+    },
+    "t.b": {
+     "ok": "read:S2:t.b"
+    },
+    "t.z": {
+     "ok": "read:S4:t.z"
+    },
+    "t.c": {
+     "ok": "read:S1:t.c"
+    }
+   },
+   "expert": {
+    "t.a": {
+     "ok": "expert:7:S1:t.a"
+    },
+    "t.b": {
+     "ok": "expert:7:S2:t.b"
+    },
+    "t.z": {
+     "ok": "expert:7:S4:t.z"
+    },
+    "t.c": {
+     "ok": "expert:7:S1:t.c"
+    }
+   },
+   "tensor_owner_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "tensor_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "read_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "expert_missing": {
+    "error": "KeyError",
+    "message": "tensor 'ghost' is not present in any shard"
+   },
+   "metadata_copy_isolated": true,
+   "closed": [
+    false,
+    false,
+    false
+   ]
+  }
+ },
+ "close": {
+  "c_no_close": {
+   "close_error": null,
+   "closed": [
+    false,
+    false
+   ]
+  },
+  "c_closable": {
+   "close_error": null,
+   "closed": [
+    true,
+    true
+   ]
+  }
+ },
+ "open": {
+  "open_dir": {
+   "ok": {
+    "kind": "split",
+    "shard_count": 3,
+    "tensor_names": [],
+    "paths": [
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00001-of-00003.gguf",
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00002-of-00003.gguf",
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00003-of-00003.gguf"
+    ]
+   }
+  },
+  "open_shard": {
+   "ok": {
+    "kind": "split",
+    "shard_count": 3,
+    "tensor_names": [],
+    "paths": [
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00001-of-00003.gguf",
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00002-of-00003.gguf",
+     "X:/DeepInfer-ECS/aether/moe/_fixtures_split/d_ok/m-00003-of-00003.gguf"
+    ]
+   }
+  },
+  "open_plain": {
+   "ok": {
+    "kind": "single",
+    "tensor_names": [
+     "dense.w"
+    ]
+   }
+  },
+  "open_two_models": {
+   "error": "SplitGGUFError",
+   "message": "X:\\DeepInfer-ECS\\aether\\moe\\_fixtures_split\\d_two contains shards from more than one model"
+  }
+ },
+ "user_defined_error": {
+  "split_is_gguf": true,
+  "gguf_is_runtime": true,
+  "caught_as_gguf": true
+ }
+}

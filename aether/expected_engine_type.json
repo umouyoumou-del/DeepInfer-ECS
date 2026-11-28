@@ -1,0 +1,44 @@
+{
+  "eq_normal_int_false": false,
+  "eq_prompt_int_false": false,
+  "eq_self_true": true,
+  "hash_stable": true,
+  "identity_1": true,
+  "identity_2": true,
+  "in_tuple_normal": true,
+  "in_tuple_prompt": false,
+  "invalid_value": "ValueError: 5 is not a valid EngineType",
+  "members": [
+    {
+      "name": "NORMAL",
+      "repr": "<EngineType.NORMAL: 0>",
+      "str": "EngineType.NORMAL",
+      "value": 0,
+      "zero_overhead": true
+    },
+    {
+      "name": "PROMPT",
+      "repr": "<EngineType.PROMPT: 1>",
+      "str": "EngineType.PROMPT",
+      "value": 1,
+      "zero_overhead": false
+    },
+    {
+      "name": "COMPLETION",
+      "repr": "<EngineType.COMPLETION: 2>",
+      "str": "EngineType.COMPLETION",
+      "value": 2,
+      "zero_overhead": true
+    }
+  ],
+  "missing_name": "KeyError: 'NOPE'",
+  "name_of_prompt": "EngineType.PROMPT",
+  "order": [
+    "NORMAL",
+    "PROMPT",
+    "COMPLETION"
+  ],
+  "value_of_0": "EngineType.NORMAL",
+  "value_of_1": "EngineType.PROMPT",
+  "value_of_2": "EngineType.COMPLETION"
+}

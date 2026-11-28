@@ -1,0 +1,110 @@
+"""pyrepr 的自检：逐行比对 Python repr 输出（oracle 由 oracle_pyrepr.py 生成）。"""
+
+import json
+import os
+import sys
+import pyrepr
+
+
+CASES: list[any] = [
+    null,
+    true,
+    false,
+    0,
+    3,
+    -3,
+    255,
+    -2147483648,
+    0.0,
+    1.0,
+    4.0,
+    -1.0,
+    0.1,
+    1e8,
+    1e-5,
+    1.0 / 3.0,
+    1e15,
+    1e16,
+    1e17,
+    1e-4,
+    1e-7,
+    1234567.0,
+    1234567890123.0,
+    0.30000000000000004,
+    "",
+    "gptq",
+    "auto-gptq",
+    "it's",
+    "a\tb",
+    "a\nb",
+    "a\\b",
+    "<missing>",
+    "per-channel group_size=0",
+]
+
+NAMES: list[str] = [
+    "null",
+    "true",
+    "false",
+    "int_zero",
+    "int_three",
+    "int_neg",
+    "int_255",
+    "int_min32",
+    "float_zero",
+    "float_one",
+    "float_four",
+    "float_neg_one",
+    "float_point1",
+    "float_1e8",
+    "float_1e_5",
+    "float_third",
+    "float_1e15",
+    "float_1e16",
+    "float_1e17",
+    "float_1e_4",
+    "float_1e_7",
+    "float_1234567",
+    "float_1p234e12",
+    "float_0p3_eps",
+    "str_empty",
+    "str_gptq",
+    "str_auto_gptq",
+    "str_single_quote",
+    "str_tab",
+    "str_newline",
+    "str_backslash",
+    "str_missing",
+    "str_per_channel",
+]
+
+
+def run_all() -> int:
+    # 见 test_formats.ae：由 sys.argv[0] 反推脚本目录，不依赖 cwd。
+    path = os.join(os.dirname(os.abspath(sys.argv[0])), "expected_pyrepr.json")
+    if not os.exists(path):
+        print("缺少 " + path + "，请先运行 oracle_pyrepr.py")
+        return 1
+    expected = json.loads_dict(os.read_file(path))
+    passed = 0
+    failed = 0
+    index = 0
+    while index < len(CASES):
+        name = NAMES[index]
+        actual = pyrepr.py_repr(CASES[index])
+        want = str(expected[name])
+        if actual == want:
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL " + name)
+            print("  want=[" + want + "]")
+            print("  got =[" + actual + "]")
+        index += 1
+    print("---- pass=" + str(passed) + " fail=" + str(failed))
+    if failed == 0:
+        return 0
+    return 1
+
+
+run_all()

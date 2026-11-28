@@ -1,0 +1,352 @@
+"""量化检查点格式探测（对应 deepinfer/quantization/formats.py）。
+
+Python 版本只依赖标准库（``json`` / ``pathlib`` / ``dataclasses``），唯一的第三方
+依赖是 ``_safetensors_has_quant_keys`` 里的 ``from safetensors import safe_open``。
+本移植的对应关系：
+
+* ``Path`` 一律换成字符串路径，``Path.is_file()`` → ``os.is_file``，``Path.glob``
+  → ``os.glob(join(root, "*.gguf"))``。
+* ``_safetensors_has_quant_keys`` **不降级为恒 False**，而是按 safetensors 文件格式
+  原生解析：文件前 8 字节是小端 u64 的头长度 N，随后 N 字节是 JSON 头，键就是
+  张量名（另有 ``__metadata__`` 键需要跳过）。这与 ``safe_open(...).keys()`` 的契约
+  逐字等价，因此「只有 packed 张量、没有 quantization_config」的 GPTQ 导出也能被
+  正确识别——这一点比依赖 safetensors 安装的原版更强。
+* Python 的 ``x or y or default`` 真值链用 ``_or_str`` 复刻（null/""/0/0.0/false 为假）。
+* Python 的 ``d.get(a, d.get(b))`` 是「按 key 是否存在取值」而非真值，用 ``_get_chain``
+  复刻。
+* 错误消息里的 ``{x!r}`` 一律换成 ``pyrepr.py_repr(x)``：Aether 原生 ``!r`` 对 str 用
+  双引号、对 bool 输出 ``true``，与 Python 的 ``'x'`` / ``True`` 不一致。
+* ``int(bits)`` / ``int(group_size)``：Python ``int()`` 对 float 是**向零截断**，
+  Aether 的 ``int(float)`` 同语义；对 str 会解析整数，失败抛 ``ValueError``。
+  这里保留「解析失败即抛 ValueError」的行为，但异常类型用 Aether 内建的
+  ``ValueError``，消息为 Python 的 ``invalid literal for int()`` 前缀（不可逐字复刻，
+  已在注释中标明差异）。
+"""
+
+import binpack
+import json
+import os
+import pyrepr
+
+
+class UnsupportedQuantFormatError(ValueError):
+    """当检查点格式无法被本版本转换时抛出。"""
+
+
+class SourceFormatInfo:
+    format: str
+    path: str
+    bits: int?
+    group_size: int?
+    quant_method: str
+    symmetric: bool?
+    desc_act: bool?
+    layout: str
+
+    def __init__(
+        self,
+        format: str,
+        path: str,
+        bits: int? = null,
+        group_size: int? = null,
+        quant_method: str = "",
+        symmetric: bool? = null,
+        desc_act: bool? = null,
+        layout: str = "",
+    ):
+        self.format = format
+        self.path = path
+        self.bits = bits
+        self.group_size = group_size
+        self.quant_method = quant_method
+        self.symmetric = symmetric
+        self.desc_act = desc_act
+        self.layout = layout
+
+    def describe(self) -> str:
+        bits_text = "null"
+        if self.bits != null:
+            bits_text = str(self.bits!)
+        return f"SourceFormatInfo(format={self.format}, bits={bits_text}, group_size=?, layout={self.layout})"
+
+
+# ------------------------------------------------------------ Python 语义小工具
+
+def _truthy(value: any) -> bool:
+    """复刻 Python 真值：null/0/0.0/""/false 为假，其余为真。"""
+    if value == null:
+        return false
+    if value is bool:
+        return value
+    if value is int:
+        return value != 0
+    if value is u64:
+        return int(value) != 0
+    if value is float:
+        return value != 0.0
+    if value is str:
+        return value != ""
+    return true
+
+
+def _or_str(mapping: dict[str, any], keys: list[str], default: str) -> str:
+    """``str(mapping.get(k0) or mapping.get(k1) or ... or default)``。"""
+    for key in keys:
+        value = mapping.get(key)
+        if _truthy(value):
+            return pyrepr.py_str(value)
+    return default
+
+
+def _get_chain(mapping: dict[str, any], keys: list[str]) -> any:
+    """``mapping.get(k0, mapping.get(k1, ...))``：按 key 是否存在取值。"""
+    for key in keys:
+        if mapping.contains(key):
+            return mapping.get(key)
+    return null
+
+
+def _int_or_null(value: any) -> int?:
+    """复刻 Python ``int(value) if value is not None else None``。
+
+    * ``bool`` → ``1`` / ``0``（Python ``int(True) == 1``）
+    * ``int`` / ``float`` → 自身 / **向零截断**
+    * ``str`` → 解析十进制整数；失败抛 ``ValueError``（与 Python 同类型，消息文本
+      为 Aether 内建的「无效的整数：...」，不逐字一致）
+    * ``list`` / ``dict`` → ``TypeError``（Python ``int([])`` 抛 TypeError）
+    """
+    if value == null:
+        return null
+    if value is bool:
+        if value:
+            return 1
+        return 0
+    if value is int:
+        return value
+    if value is u64:
+        return int(value)
+    if value is float:
+        return int(value)
+    if value is str:
+        return int(value)
+    raise TypeError(f"int() argument must be a string or a number, not '{type_name(value)}'")
+
+
+def _bool_or_null(value: any) -> bool?:
+    if value == null:
+        return null
+    return _truthy(value)
+
+
+# ------------------------------------------------------------ JSON / 文件读取
+
+def _read_json(path: str) -> dict[str, any]:
+    """读 JSON 对象；文件缺失/损坏/顶层不是对象时返回 {}。
+
+    ``json.loads_dict`` 在顶层不是对象时抛 ``JSONError``（``ValueError`` 子类），
+    正好与 Python ``value if isinstance(value, dict) else {}`` 的语义一致。
+
+    P11 修正：原版是 ``path.read_text(encoding="utf-8")`` + ``except (OSError, JSONDecodeError)``，
+    所以带 BOM 的文件解析失败（给 {}）、非法 UTF-8 抛 ``UnicodeDecodeError``（**不吞**）。
+    这里改用同语义的 ``os.read_text``，并且只接 IOError / JSONError——以前的 ``os.read_file``
+    会悄悄去掉 BOM、``except ValueError`` 会把解码错误一起吞掉。
+    """
+    if not os.exists(path):
+        return {}
+    text = ""
+    try:
+        text = os.read_text(path, "utf-8")
+    except IOError:
+        return {}
+    try:
+        return json.loads_dict(text)
+    except JSONError:
+        return {}
+
+
+def _suffix_glob(root: str, suffix: str) -> list[str]:
+    """等价于 ``sorted(Path(root).glob("*" + suffix))``。
+
+    Python 的 ``pathlib.glob`` 在 Windows 上**大小写不敏感**（``*.gguf`` 能匹配
+    ``MODEL.GGUF``），而 Aether 的 ``os.glob`` 走 Go ``filepath.Glob``，是大小写
+    敏感的。因此这里改用 ``os.listdir`` 自行按后缀做大小写不敏感过滤，再按原始
+    大小写排序（与 Python ``sorted(Path)`` 的字节序一致）。
+    """
+    if not os.is_dir(root):
+        return []
+    wanted = suffix.lower()
+    names: list[str] = []
+    for entry in os.listdir(root):
+        full = os.join(root, entry)
+        if not os.is_file(full):
+            continue
+        if os.extension(entry).lower() == wanted:
+            names.append(full)
+    names.sort()
+    return names
+
+
+def _find_gguf_file(path: str) -> str?:
+    if os.is_file(path) and os.extension(path).lower() == ".gguf":
+        return path
+    if os.is_dir(path):
+        candidates = _suffix_glob(path, ".gguf")
+        if len(candidates) == 1:
+            return candidates[0]
+        if len(candidates) > 1:
+            raise UnsupportedQuantFormatError(
+                "split GGUF checkpoints are not supported yet; merge the shards "
+                "into one .gguf file first"
+            )
+    return null
+
+
+def _safetensors_tensor_names(path: str) -> list[str]?:
+    """等价于 ``safe_open(path).keys()``：解析 safetensors 头返回张量名。"""
+    # 原样读字节（原版的 safe_open 读的是二进制）；os.read_file 会去掉开头的 EF BB BF，头长度就错了。
+    data: list[u8] = []
+    try:
+        data = os.read_bytes(path)
+    except IOError:
+        return null
+    if len(data) < 8:
+        return null
+    header_len = int(binpack.index_u64(data, 0))
+    if header_len < 0 or 8 + header_len > len(data):
+        return null
+    header_bytes = binpack.slice_bytes(data, 8, 8 + header_len)
+    header_text = header_bytes.decode()
+    try:
+        parsed = json.loads_dict(header_text)
+    except ValueError:
+        return null
+    names: list[str] = []
+    for key in parsed.keys():
+        if key == "__metadata__":
+            continue
+        names.append(key)
+    return names
+
+
+def _safetensors_has_quant_keys(path: str) -> bool:
+    candidates = _suffix_glob(path, ".safetensors")
+    limit = len(candidates)
+    if limit > 4:
+        limit = 4
+    index = 0
+    while index < limit:
+        names = _safetensors_tensor_names(candidates[index])
+        if names != null:
+            for name in names:
+                if name.endswith(".qweight"):
+                    return true
+        index += 1
+    return false
+
+
+# ------------------------------------------------------------ 主入口
+
+def detect_source_format(path: str) -> SourceFormatInfo:
+    """识别 GPTQ、AWQ 或 GGUF，并返回量化元数据。"""
+    root = path
+    if not os.exists(root):
+        raise FileNotFoundError(f"quantized checkpoint not found: {root}")
+
+    gguf_file = _find_gguf_file(root)
+    if gguf_file != null:
+        return SourceFormatInfo(format="gguf", path=gguf_file, quant_method="gguf")
+
+    if not os.is_dir(root):
+        raise UnsupportedQuantFormatError(
+            f"unsupported checkpoint path {root}; expected an HF/GPTQ/AWQ "
+            "directory or a .gguf file"
+        )
+
+    manifest = _read_json(os.join(root, "manifest.json"))
+    manifest_format = _or_str(manifest, ["format"], "")
+    if manifest_format.startswith("deepinfer_w4a16"):
+        raise UnsupportedQuantFormatError(
+            "the source is already a DeepInfer-SM86 W4A16 checkpoint"
+        )
+
+    config = _read_json(os.join(root, "config.json"))
+    quantize_config = _read_json(os.join(root, "quantize_config.json"))
+    quant_cfg: dict[str, any] = quantize_config
+    raw_quant_cfg = config.get("quantization_config")
+    if isinstance(raw_quant_cfg, dict[str, any]):
+        quant_cfg = raw_quant_cfg as dict[str, any]
+
+    method = _or_str(quant_cfg, ["quant_method", "method", "quant_type"], "").lower()
+    if method == "auto-gptq" or method == "gptqmodel":
+        method = "gptq"
+    if method == "autoawq":
+        method = "awq"
+
+    known = method == "gptq" or method == "awq" or method == "gguf"
+    # 一些 GPTQ 导出省略 quantization_config、只保留 packed 张量。
+    if not known and _safetensors_has_quant_keys(root):
+        method = "gptq"
+
+    if method != "gptq" and method != "awq":
+        shown = method
+        if shown == "":
+            shown = "<missing>"
+        raise UnsupportedQuantFormatError(
+            f"unsupported quantization format in {root}: "
+            f"quant_method={pyrepr.py_repr(shown)}; supported: GPTQ, AWQ, GGUF"
+        )
+
+    bits_raw = _get_chain(quant_cfg, ["bits", "w_bit", "bit"])
+    group_size_raw = _get_chain(quant_cfg, ["group_size", "q_group_size"])
+
+    group_size_value = _int_or_null(group_size_raw)
+    if group_size_value != null and group_size_value < 1:
+        raise UnsupportedQuantFormatError(
+            f"per-channel group_size={pyrepr.py_repr(group_size_raw)} is not supported; "
+            "use a grouped GPTQ/AWQ checkpoint"
+        )
+
+    bits_value = _int_or_null(bits_raw)
+    if bits_value != null:
+        if method == "gptq" and bits_value != 2 and bits_value != 4 and bits_value != 8:
+            raise UnsupportedQuantFormatError(
+                f"GPTQ bits={pyrepr.py_repr(bits_raw)} is not supported; supported: 2, 4, 8"
+            )
+        if method == "awq" and bits_value != 4:
+            raise UnsupportedQuantFormatError(
+                f"AWQ bits={pyrepr.py_repr(bits_raw)} is not supported; supported: 4"
+            )
+
+    symmetric_raw = _get_chain(quant_cfg, ["sym", "symmetric"])
+    desc_act_raw = _get_chain(quant_cfg, ["desc_act", "act_order"])
+
+    layout = ""
+    if method == "awq":
+        layout = _or_str(quant_cfg, ["version", "linear_version"], "gemm").lower()
+        if layout != "gemm" and layout != "autoawq":
+            raise UnsupportedQuantFormatError(
+                f"AWQ layout {pyrepr.py_repr(layout)} is not supported; pack the checkpoint "
+                "with the AutoAWQ GEMM layout"
+            )
+    elif method == "gptq":
+        layout = _or_str(quant_cfg, ["checkpoint_format", "format"], "gptq").lower()
+        if layout != "gptq" and layout != "auto-gptq" and layout != "autogptq":
+            raise UnsupportedQuantFormatError(
+                f"GPTQ checkpoint layout {pyrepr.py_repr(layout)} is not supported; supported "
+                "layout is the standard GPTQ int32 qweight layout"
+            )
+
+    return SourceFormatInfo(
+        format=method,
+        path=root,
+        bits=_int_or_null(bits_raw),
+        group_size=_int_or_null(group_size_raw),
+        quant_method=method,
+        symmetric=_bool_or_null(symmetric_raw),
+        desc_act=_bool_or_null(desc_act_raw),
+        layout=layout,
+    )
+
+
+def supported_formats() -> list[str]:
+    return ["gptq", "awq", "gguf"]

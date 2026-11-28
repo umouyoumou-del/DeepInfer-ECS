@@ -1,0 +1,18 @@
+def r3() -> list[int]:
+    out: list[int] = []
+    for i in range(0, 10, 3):
+        out.append(i)
+    return out
+
+def xr(a: int, b: int) -> int:
+    return (a ^ b) ^ 1
+
+print("range3", r3())
+print("xor", xr(5, 1), xr(0, 0))
+print("neg", -7 // 2, -7 % 2)
+class MyErr(RuntimeError):
+    pass
+
+def boom(n: int) -> int:
+    raise MyErr(str(n) + " not implemented")
+print("class ok")

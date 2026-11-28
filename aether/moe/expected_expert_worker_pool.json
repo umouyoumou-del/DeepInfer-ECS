@@ -1,0 +1,1487 @@
+{
+  "cases": {
+    "ctor_empty": {
+      "ctor_error": {
+        "kind": "ValueError",
+        "message": "at least one worker client is required"
+      }
+    },
+    "ctor_bad_strategy": {
+      "ctor_error": {
+        "kind": "ValueError",
+        "message": "strategy must be 'least_in_flight' or 'round_robin'"
+      }
+    },
+    "least_in_flight_busy": {
+      "owners": [
+        "0",
+        "1",
+        "0"
+      ],
+      "waits": [
+        "t1"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "3",
+        "assigned": [
+          "2",
+          "1"
+        ],
+        "imbalance": "1",
+        "requests": "1",
+        "bytes_sent": "10",
+        "bytes_received": "20",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "1",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "1",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight_after_1": "1",
+        "pending_types": [
+          "FakePending",
+          "FakePending",
+          "FakePending"
+        ]
+      }
+    },
+    "least_in_flight_tie_rotates": {
+      "owners": [
+        "0",
+        "1",
+        "0",
+        "1"
+      ],
+      "waits": [
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "4",
+        "assigned": [
+          "2",
+          "2"
+        ],
+        "imbalance": "0",
+        "requests": "4",
+        "bytes_sent": "40",
+        "bytes_received": "80",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "2",
+              "bytes_sent": "20",
+              "bytes_received": "40"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "2",
+              "bytes_sent": "20",
+              "bytes_received": "40"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "three_workers_drain": {
+      "owners": [
+        "0",
+        "2",
+        "1"
+      ],
+      "waits": [
+        "tx",
+        "ty"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "3",
+        "submitted": "3",
+        "assigned": [
+          "1",
+          "1",
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "2",
+        "bytes_sent": "20",
+        "bytes_received": "40",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "1",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          },
+          {
+            "index": "2",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "x",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "y",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "z",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight_mid": [
+          "1",
+          "1",
+          "1"
+        ],
+        "in_flight_after_drain": [
+          "0",
+          "1",
+          "0"
+        ]
+      }
+    },
+    "round_robin_odd": {
+      "owners": [
+        "0",
+        "1",
+        "0",
+        "1",
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "round_robin",
+        "workers": "2",
+        "submitted": "5",
+        "assigned": [
+          "3",
+          "2"
+        ],
+        "imbalance": "1",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "3",
+            "in_flight": "3",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "2",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "aggregate_and_close": {
+      "owners": [
+        "0",
+        "1",
+        "0",
+        "1"
+      ],
+      "waits": [
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "4",
+        "assigned": [
+          "2",
+          "2"
+        ],
+        "imbalance": "0",
+        "requests": "4",
+        "bytes_sent": "40",
+        "bytes_received": "80",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "2",
+              "bytes_sent": "20",
+              "bytes_received": "40"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "2",
+              "bytes_sent": "20",
+              "bytes_received": "40"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "metrics_before_close": {
+          "keys": [
+            "strategy",
+            "workers",
+            "submitted",
+            "assigned",
+            "imbalance",
+            "requests",
+            "bytes_sent",
+            "bytes_received",
+            "per_worker"
+          ],
+          "strategy": "least_in_flight",
+          "workers": "2",
+          "submitted": "4",
+          "assigned": [
+            "2",
+            "2"
+          ],
+          "imbalance": "0",
+          "requests": "4",
+          "bytes_sent": "40",
+          "bytes_received": "80",
+          "per_worker": [
+            {
+              "index": "0",
+              "type": "FakeClient",
+              "assigned": "2",
+              "in_flight": "0",
+              "metrics": {
+                "requests": "2",
+                "bytes_sent": "20",
+                "bytes_received": "40"
+              }
+            },
+            {
+              "index": "1",
+              "type": "FakeClient",
+              "assigned": "2",
+              "in_flight": "0",
+              "metrics": {
+                "requests": "2",
+                "bytes_sent": "20",
+                "bytes_received": "40"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "compute_chunk": {
+      "owners": [],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "1",
+        "bytes_sent": "10",
+        "bytes_received": "20",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "out_tokens": "tk",
+        "out_layer": "3",
+        "out_owner": "0"
+      }
+    },
+    "submit_after_close": {
+      "owners": [],
+      "waits": [],
+      "errors": [
+        {
+          "op": "submit",
+          "kind": "RuntimeError",
+          "message": "expert worker pool is closed"
+        }
+      ],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "0",
+        "assigned": [
+          "0"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "1",
+          "closed": true
+        }
+      ],
+      "extra": {}
+    },
+    "close_idempotent_swallow": {
+      "owners": [],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "0",
+        "assigned": [
+          "0",
+          "0"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "CloseRaiseClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "1",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "1",
+          "closed": true
+        }
+      ],
+      "extra": {}
+    },
+    "wait_without_owner": {
+      "owners": [],
+      "waits": [],
+      "errors": [
+        {
+          "op": "wait",
+          "kind": "RuntimeError",
+          "message": "pending chunk has no owning worker; submit it through the pool"
+        }
+      ],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "0",
+        "assigned": [
+          "0"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "sealed_pending": {
+      "owners": [],
+      "waits": [],
+      "errors": [
+        {
+          "op": "wait",
+          "kind": "RuntimeError",
+          "message": "pending chunk has no owning worker; submit it through the pool"
+        }
+      ],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "1",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "has_owner": false,
+        "layer": "0",
+        "pending_type": "SealedPending",
+        "client_requests": "0"
+      }
+    },
+    "inflight_active_sends_fallback": {
+      "owners": [
+        "0"
+      ],
+      "waits": [
+        "t"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "1",
+        "bytes_sent": "10",
+        "bytes_received": "20",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "ActiveOnlyClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "initial": "0",
+        "after_submit": "1",
+        "after_wait": "0"
+      }
+    },
+    "inflight_absent": {
+      "owners": [
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "NoInFlightClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight": "0"
+      }
+    },
+    "inflight_str_coerced": {
+      "owners": [
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "StrInFlightClient",
+            "assigned": "1",
+            "in_flight": "3",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight": "2"
+      }
+    },
+    "inflight_float_truncated": {
+      "owners": [
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FloatInFlightClient",
+            "assigned": "1",
+            "in_flight": "2",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight": "2"
+      }
+    },
+    "inflight_bad_str_zero": {
+      "owners": [
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "BadStrInFlightClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight": "0"
+      }
+    },
+    "metrics_absent": {
+      "owners": [
+        "0"
+      ],
+      "waits": [
+        "t"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "1",
+        "assigned": [
+          "1",
+          "0"
+        ],
+        "imbalance": "1",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "MetricsAbsentClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics_error": "'NoneType' object is not callable"
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "metrics_raises": {
+      "owners": [],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "0",
+        "assigned": [
+          "0"
+        ],
+        "imbalance": "0",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "MetricsRaiseClient",
+            "assigned": "0",
+            "in_flight": "0",
+            "metrics_error": "a: metrics exploded"
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "totals_three": {
+      "owners": [
+        "0",
+        "1",
+        "2"
+      ],
+      "waits": [
+        "t0",
+        "t1",
+        "t2"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "3",
+        "submitted": "3",
+        "assigned": [
+          "1",
+          "1",
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "3",
+        "bytes_sent": "30",
+        "bytes_received": "60",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          },
+          {
+            "index": "2",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1",
+              "bytes_sent": "10",
+              "bytes_received": "20"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "c",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "metrics_sparse_totals": {
+      "owners": [
+        "0"
+      ],
+      "waits": [
+        "t"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "1",
+        "submitted": "1",
+        "assigned": [
+          "1"
+        ],
+        "imbalance": "0",
+        "requests": "1",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "SparseMetricsClient",
+            "assigned": "1",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "1"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "s",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    },
+    "stack_then_drain": {
+      "owners": [
+        "0",
+        "1",
+        "0",
+        "1",
+        "0",
+        "1"
+      ],
+      "waits": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5"
+      ],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "6",
+        "assigned": [
+          "3",
+          "3"
+        ],
+        "imbalance": "0",
+        "requests": "6",
+        "bytes_sent": "60",
+        "bytes_received": "120",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "3",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "3",
+              "bytes_sent": "30",
+              "bytes_received": "60"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "3",
+            "in_flight": "0",
+            "metrics": {
+              "requests": "3",
+              "bytes_sent": "30",
+              "bytes_received": "60"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {
+        "in_flight_stacked": [
+          "3",
+          "3"
+        ],
+        "metrics_stacked": {
+          "keys": [
+            "strategy",
+            "workers",
+            "submitted",
+            "assigned",
+            "imbalance",
+            "requests",
+            "bytes_sent",
+            "bytes_received",
+            "per_worker"
+          ],
+          "strategy": "least_in_flight",
+          "workers": "2",
+          "submitted": "6",
+          "assigned": [
+            "3",
+            "3"
+          ],
+          "imbalance": "0",
+          "requests": "0",
+          "bytes_sent": "0",
+          "bytes_received": "0",
+          "per_worker": [
+            {
+              "index": "0",
+              "type": "FakeClient",
+              "assigned": "3",
+              "in_flight": "3",
+              "metrics": {
+                "requests": "0",
+                "bytes_sent": "0",
+                "bytes_received": "0"
+              }
+            },
+            {
+              "index": "1",
+              "type": "FakeClient",
+              "assigned": "3",
+              "in_flight": "3",
+              "metrics": {
+                "requests": "0",
+                "bytes_sent": "0",
+                "bytes_received": "0"
+              }
+            }
+          ]
+        },
+        "in_flight_drained": [
+          "0",
+          "0"
+        ]
+      }
+    },
+    "least_in_flight_cursor": {
+      "owners": [
+        "0",
+        "1",
+        "0"
+      ],
+      "waits": [],
+      "errors": [],
+      "metrics": {
+        "keys": [
+          "strategy",
+          "workers",
+          "submitted",
+          "assigned",
+          "imbalance",
+          "requests",
+          "bytes_sent",
+          "bytes_received",
+          "per_worker"
+        ],
+        "strategy": "least_in_flight",
+        "workers": "2",
+        "submitted": "3",
+        "assigned": [
+          "2",
+          "1"
+        ],
+        "imbalance": "1",
+        "requests": "0",
+        "bytes_sent": "0",
+        "bytes_received": "0",
+        "per_worker": [
+          {
+            "index": "0",
+            "type": "FakeClient",
+            "assigned": "2",
+            "in_flight": "2",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          },
+          {
+            "index": "1",
+            "type": "FakeClient",
+            "assigned": "1",
+            "in_flight": "1",
+            "metrics": {
+              "requests": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0"
+            }
+          }
+        ]
+      },
+      "closed": [
+        {
+          "name": "a",
+          "close_calls": "0",
+          "closed": false
+        },
+        {
+          "name": "b",
+          "close_calls": "0",
+          "closed": false
+        }
+      ],
+      "extra": {}
+    }
+  }
+}

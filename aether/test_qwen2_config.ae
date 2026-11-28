@@ -1,0 +1,336 @@
+"""``hugging_face/qwen2_config.ae`` 的验收脚本（对照 expected_qwen2_config.json）。
+
+覆盖 15 条用例：3 条走通委托路径（整棵 config 树逐键逐值比对）、12 条
+``model_type`` 不合格的报错文案。文案是本模块**唯一**的业务逻辑，因此它的
+12 种边界（字符串 / 整数 / 布尔 / 浮点 / None / 缺键 / 含引号的串）全部单列。
+
+与 test_model_spec.ae 的三点差异
+================================
+1. 这个脚本必须放在 ``aether/`` 根目录。Aether 的模块搜索路径是「被 import
+   的文件所在目录 → 主文件所在目录」（compiler/driver.go:133），所以只有把
+   入口脚本放根上，``import hugging_face.qwen2_config`` 才能解析到子包，
+   而子包内部那行 ``import model_spec`` 才能回看到根目录的 model_spec.ae。
+   把入口放在 hugging_face/ 里试过——两条 import 都会失败。
+2. 基准里的 ``hf`` 原样使用，不需要像 model_spec 那样按 BASE_SPEC_KWARGS 重排
+   18 个位置参数——本模块签名只有两个参数。
+3. ``enc_str`` / ``norm_value`` 与 test_model_spec.ae 同源（同一份 oracle 的
+   ``enc``），所以这里**复制**一份而不是 import——Aether 没有测试夹具模块的
+   惯例，且这两个脚本要能各自独立跑。复制时保持逐行一致，改一处就得同步另一处。
+"""
+
+import hugging_face.qwen2_config
+
+import json
+import os
+import sys
+
+import core.attrdict
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_qwen2_config.json")
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    """只打 FAIL，不打 OK——全绿时输出只有最后一行汇总。"""
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print("FAIL " + tag)
+        print("     got =" + got)
+        print("     want=" + want)
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_attrdict(value: any) -> attrdict.AttrDict:
+    """``AttrDict`` 不能 ``as dict[str, any]``（TypeError），只能先窄化成自身。"""
+    return value as attrdict.AttrDict
+
+
+def attr_map(value: any) -> dict[str, any]:
+    return as_attrdict(value).data
+
+
+def truthy_flag(value: any) -> bool:
+    """``any`` 的 ``if`` 恒为真，读 bool 字段必须走这里。"""
+    flag = value as? bool
+    if flag == null:
+        return false
+    return flag
+
+
+# ---------------------------------------------------------------- 编码 --
+# 与 test_model_spec.ae 逐行一致：oracle 的 enc 把数值 str()、把容器就地展开，
+# 整棵树再被 json.dumps 落盘，所以读回来的数值已经是字符串。got 侧还是原生
+# int/float/tuple/AttrDict，必须先递归归一化再比。
+
+
+def norm_dict(m: dict[str, any]) -> dict[str, any]:
+    out: dict[str, any] = {}
+    for key in m.keys():
+        out[key] = norm_value(m[key])
+    return out
+
+
+def norm_value(value: any) -> any:
+    if value == null:
+        return null
+
+    b = value as? bool
+    if b != null:
+        return b
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    t2 = value as? (int, int)
+    if t2 != null:
+        pair_i: list[any] = []
+        pair_i.append(t2.0)
+        pair_i.append(t2.1)
+        return norm_value(pair_i)
+
+    t2b = value as? (bool, bool)
+    if t2b != null:
+        pair_b: list[any] = []
+        pair_b.append(t2b.0)
+        pair_b.append(t2b.1)
+        return norm_value(pair_b)
+
+    bools = value as? list[bool]
+    if bools != null:
+        out_b: list[any] = []
+        for item in bools:
+            out_b.append(item)
+        return out_b
+
+    ints = value as? list[int]
+    if ints != null:
+        out_i: list[any] = []
+        for item in ints:
+            out_i.append(str(item))
+        return out_i
+
+    floats = value as? list[float]
+    if floats != null:
+        out_f: list[any] = []
+        for item in floats:
+            out_f.append(str(item))
+        return out_f
+
+    strs = value as? list[str]
+    if strs != null:
+        out_s: list[any] = []
+        for item in strs:
+            out_s.append(item)
+        return out_s
+
+    xs = value as? list[any]
+    if xs != null:
+        out_x: list[any] = []
+        for item in xs:
+            out_x.append(norm_value(item))
+        return out_x
+
+    ad = value as? attrdict.AttrDict
+    if ad != null:
+        return norm_dict(ad.data)
+
+    m = value as? dict[str, any]
+    if m != null:
+        return norm_dict(m)
+
+    return str(value)
+
+
+def enc_str(value: any) -> str:
+    ad = value as? attrdict.AttrDict
+    if ad != null:
+        return json.dumps(norm_dict(ad.data), 0)
+
+    m = value as? dict[str, any]
+    if m != null:
+        return json.dumps(norm_dict(m), 0)
+
+    t2 = value as? (int, int)
+    if t2 != null:
+        return str(t2.0) + "," + str(t2.1)
+
+    t2b = value as? (bool, bool)
+    if t2b != null:
+        if t2b.0:
+            left = "true"
+        else:
+            left = "false"
+        if t2b.1:
+            right = "true"
+        else:
+            right = "false"
+        return left + "," + right
+
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    bools = value as? list[bool]
+    if bools != null:
+        bool_parts: list[str] = []
+        for item in bools:
+            if item:
+                bool_parts.append("true")
+            else:
+                bool_parts.append("false")
+        return ",".join(bool_parts)
+
+    ints = value as? list[int]
+    if ints != null:
+        int_parts: list[str] = []
+        for item in ints:
+            int_parts.append(str(item))
+        return ",".join(int_parts)
+
+    floats = value as? list[float]
+    if floats != null:
+        float_parts: list[str] = []
+        for item in floats:
+            float_parts.append(str(item))
+        return ",".join(float_parts)
+
+    strs = value as? list[str]
+    if strs != null:
+        return ",".join(strs)
+
+    xs = value as? list[any]
+    if xs != null:
+        any_parts: list[str] = []
+        for item in xs:
+            any_parts.append(enc_str(item))
+        return ",".join(any_parts)
+
+    return str(value)
+
+
+# ---------------------------------------------------------------- 比对 --
+def compare_fields(prefix: str, got_map: dict[str, any], want_map: dict[str, any]):
+    for key in want_map.keys():
+        name = as_str(key)
+        check(prefix + "." + name, enc_str(got_map[name]), enc_str(want_map[name]))
+
+
+def compare_keys(prefix: str, got_keys: list[str], want_raw: any):
+    """比对键序列：顺序也是被测行为（to_gpt_config 的 set 顺序即插入序）。"""
+    want: list[any] = as_list(want_raw)
+    want_text: list[str] = []
+    for key in want:
+        want_text.append(as_str(key))
+    check(prefix, ",".join(got_keys), ",".join(want_text))
+
+
+def compare_tree(prefix: str, tree: any, want: dict[str, any]):
+    """一个 build_qwen2_model_config 的返回值 vs 基准里的 keys/values/mask/... 段。"""
+    full = attr_map(tree)
+    compare_keys(prefix + ".keys", full.keys(), want["keys"])
+    compare_fields(prefix + ".values", full, as_map(want["values"]))
+    compare_fields(
+        prefix + ".mask", attr_map(full["sentence_level_mask"]), as_map(want["mask"])
+    )
+    gpt = attr_map(full["gpt"])
+    compare_keys(prefix + ".gpt_keys", gpt.keys(), want["gpt_keys"])
+    compare_fields(prefix + ".gpt_values", gpt, as_map(want["gpt_values"]))
+
+
+# ---------------------------------------------------------------- 测试 --
+def test_cases(root: dict[str, any]):
+    """15 条用例：ok 走整树比对，err 走 kind + message 逐字比对。"""
+    inputs = as_map(root["inputs"])
+    expects = as_map(root["expected"])
+
+    for tag in expects.keys():
+        name = as_str(tag)
+        want = as_map(expects[tag])
+        case_input = as_map(inputs[tag])
+        cfg = build_hf(as_map(case_input["hf"]))
+        hf_path = as_str(case_input["hf_path"])
+        want_ok = truthy_flag(want["ok"])
+
+        # 用 any 当容器：ModelSpec? 之类可空类型再 as 会触发编译器 bug。
+        tree: any = null
+        got_kind = ""
+        got_msg = ""
+        try:
+            tree = qwen2_config.build_qwen2_model_config(cfg, hf_path)
+            got_kind = "ok"
+        except Exception as e:
+            got_kind = type_name(e)
+            got_msg = e.message
+
+        if want_ok:
+            check(name + ".kind", got_kind, "ok")
+            if got_kind != "ok":
+                continue
+            compare_tree(name, tree, want)
+        else:
+            we = as_map(want["error"])
+            check(name + ".kind", got_kind, as_str(we["kind"]))
+            check(name + ".message", got_msg, as_str(we["message"]))
+
+
+def build_hf(source: dict[str, any]) -> dict[str, any]:
+    """逐键复制：基准里的 hf 直接喂给适配器，不额外补默认值。"""
+    out: dict[str, any] = {}
+    for key in source.keys():
+        out[key] = source[key]
+    return out
+
+
+def run_all():
+    text = os.read_file(EXPECTED_PATH)
+    root = as_map(json.loads_dict(text))
+    test_cases(root)
+    print("---- pass=" + str(pass_count) + " fail=" + str(fail_count))
+
+
+run_all()

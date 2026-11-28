@@ -1,0 +1,23 @@
+import json
+import os
+import sys
+
+def run_all():
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    text = os.read_file(os.join(here, "_probe_json_val.json"))
+    v = json.loads(text)
+    m = v as dict[str, any]
+    u = m["u64"]
+    print("u64 type", type_name(u), "str", str(u))
+    i = m["i64"]
+    print("i64 type", type_name(i), "str", str(i))
+    f = m["f"]
+    print("f type", type_name(f), "str", str(f))
+    b = m["b"]
+    print("b type", type_name(b), "str", str(b))
+    arr = m["arr"]
+    print("arr type", type_name(arr), "str", str(arr))
+    lst = arr as list[any]
+    print("arr[0] type", type_name(lst[0]))
+
+run_all()

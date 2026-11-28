@@ -1,0 +1,26 @@
+"""GGUF 错误层级——``gguf_index.py`` 里唯一不依赖 numpy/mmap 的部分。
+
+``gguf_index.py`` 是目前唯一**实质性**阻塞的模块（表头二进制解析 + numpy 反量化，
+Aether 侧没有 numpy）。但 ``gguf_split.py`` 需要 ``GGUFError`` 当
+``SplitGGUFError`` 的父类，否则「分片出错」这个异常就挂不到调用方已有的
+``except GGUFError`` 上。
+
+所以把这一小段单独切出来。等 ``gguf_index.py`` 可移植时，它会 ``import
+gguf_error`` 复用同一份定义，而不是两边各定义一次、然后 ``except`` 抓不到对方
+抛出的异常。
+
+对应 Python：
+
+```python
+class GGUFError(RuntimeError): ...
+class GGUFTruncatedError(GGUFError): ...
+```
+"""
+
+
+class GGUFError(RuntimeError):
+    """GGUF 读取/校验失败的基类。"""
+
+
+class GGUFTruncatedError(GGUFError):
+    """文件不完整（下载未完成）——本模块不抛，留给 ``gguf_index`` 移植后使用。"""

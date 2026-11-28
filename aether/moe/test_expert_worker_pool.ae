@@ -1,0 +1,1581 @@
+# moe/expert_worker_pool.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_expert_worker_pool.py（桩替 nccl_expert_transport 后 exec
+# 原版 Python，产出 23 个用例快照）。每个用例的观察面是六段：
+#
+#   owners    每次 submit 落在哪个 worker（下标；null 表示 owner 读不到）
+#   waits     每次 wait 取到的 token
+#   errors    每次操作抛出的 {op, kind, message}
+#   metrics   metrics() 的规整快照（含 keys 键序与 per_worker 明细）
+#   closed    每个 client 的 close_calls / closed
+#   extra     用例特有的中间观察（in-flight 计数、pending 类型等）
+#
+# 与 Python 侧的对应关系：
+#   FakeClient / FakePending / SealedPending …  逐形状复刻（见下方“假 client”）
+#   pool._in_flight(c)                          → 测试侧独立重算 inflight_of(c)
+#                                                 （_in_flight 是私有成员，模块外
+#                                                  访问不到；自己重算反而构成
+#                                                  两条实现路径的交叉验证）
+#   pending.owner                               → pending as? ReadableOwner
+#   getattr(out, "tokens", None)                → out as? HasTokens
+#
+# 一条与 oracle 的**有意分叉**（sealed_pending）
+# ----------------------------------------------
+# Python 对 slots 式 pending（没有 owner 字段）会「提交成功、wait 报 has no
+# owning worker」，因为 `pending.owner = client` 抛 AttributeError 被吞掉，
+# 之后 getattr 拿不到 owner。Aether 版把这种 pending 包一层 PooledPending，
+# owner 记在壳上、wait 转发内层——能正常等回来。这条用例两侧的 errors/waits
+# 因此不同，测试里单独按 Aether 语义断言，并显式核对基准里的「原版行为」。
+#
+# 编码约定：基准里的数值全部是 str() 后的字符串，这里用 enc() 统一编码后逐字比；
+# JSON 解析保序（已实测），所以 keys 键序也直接比。
+
+import json
+import os
+import sys
+
+import expert_worker_pool
+
+pass_count = 0
+fail_count = 0
+
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_expert_worker_pool.json")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def fail(tag: str, detail: str):
+    global fail_count
+    fail_count += 1
+    print(f"FAIL {tag}")
+    print(f"     {detail}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+# ---------------------------------------------------------------- 编码 --
+# 基准里 int/float 都存成 str()；bool 单独先判（Aether 里 bool 是独立类型，
+# 但保守起见仍放在最前）。
+def enc(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    strs = value as? list[str]
+    if strs != null:
+        parts: list[str] = []
+        for item in strs:
+            parts.append(item)
+        return ",".join(parts)
+
+    ints = value as? list[int]
+    if ints != null:
+        parts2: list[str] = []
+        for item in ints:
+            parts2.append(str(item))
+        return ",".join(parts2)
+
+    anys = value as? list[any]
+    if anys != null:
+        parts3: list[str] = []
+        for item in anys:
+            parts3.append(enc(item))
+        return ",".join(parts3)
+
+    return str(value)
+
+
+def keys_joined(value: dict[str, any]) -> str:
+    parts: list[str] = []
+    for key in value.keys():
+        parts.append(key)
+    return ",".join(parts)
+
+
+# ---------------------------------------------------- 能力接口（读侧） --
+# 与 expert_worker_pool.ae 内部那套等价，但独立声明：测试要能从外面观察
+# client / pending 的形状。
+interface InFlightInt:
+    prop in_flight -> int
+
+
+interface InFlightFloat:
+    prop in_flight -> float
+
+
+interface InFlightStr:
+    prop in_flight -> str
+
+
+interface InFlightBool:
+    prop in_flight -> bool
+
+
+interface HasActiveSends:
+    prop _active_sends -> int
+
+
+interface ReadableOwner:
+    prop owner -> any
+
+
+interface HasTokens:
+    prop tokens -> any
+
+
+interface HasLayer:
+    prop layer -> int
+
+
+interface PendingWaiter:
+    def wait() -> any
+
+
+# closed 段的观察面。用接口而不是逐个窄化具体类：oracle 那边是
+# `getattr(c, "close_calls", 0)` / `getattr(c, "closed", False)`，
+# 语义就是「有这个成员就读，没有就用默认」——prop 接口的匹配结果正好等价。
+# CloseRaiseClient 不声明 closed 字段，于是匹配不上、退到 false，与原版一致。
+interface HasName:
+    prop name -> str
+
+
+interface HasCloseCalls:
+    prop close_calls -> int
+
+
+interface HasClosedFlag:
+    prop closed -> bool
+
+
+# Python `int(value)` 的等价物，按四种可转形态分派。
+def coerce_int(client: any) -> int:
+    iv = client as? InFlightInt
+    if iv != null:
+        return int(iv.in_flight)
+
+    fv = client as? InFlightFloat
+    if fv != null:
+        return int(fv.in_flight)
+
+    sv = client as? InFlightStr
+    if sv != null:
+        try:
+            return int(sv.in_flight)
+        except ValueError:
+            return 0
+
+    bv = client as? InFlightBool
+    if bv != null:
+        if bv.in_flight:
+            return 1
+        return 0
+    return -1
+
+
+# 测试侧的 in_flight 独立重算：先 in_flight、再 _active_sends、最后 0。
+# 与实现里 _in_flight 是同一套规则的两份代码，互为交叉验证。
+def inflight_of(client: any) -> int:
+    v = coerce_int(client)
+    if v >= 0:
+        return v
+    av = client as? HasActiveSends
+    if av != null:
+        return int(av._active_sends)
+    return 0
+
+
+# ------------------------------------------------------------- pending --
+class FakePending:
+    """与 PendingRemoteChunk 同形：owner 是普通字段，wait() 无参。"""
+
+    owner: any
+    layer: int
+    tokens: any
+
+    def __init__(self, client: any, layer_idx: int, tokens: any):
+        self.owner = client
+        self.layer = layer_idx
+        self.tokens = tokens
+
+    def wait() -> any:
+        return self.tokens
+
+
+class SealedPending:
+    """slots 式：没有 owner 字段，赋值抛 AttributeError（Aether 里就是没有）。"""
+
+    layer: int
+    tokens: any
+
+    def __init__(self, client: any, layer_idx: int, tokens: any):
+        self.layer = layer_idx
+        self.tokens = tokens
+
+    def wait() -> any:
+        return self.tokens
+
+
+# ------------------------------------------------------------ 假 client --
+# 与 oracle 里的同名类逐形状对应。注意：Aether 没有 `del self.in_flight`
+# 这种运行期删字段的写法，所以「没有 in_flight」的变体只能靠**不声明**该字段
+# 来表达——这正是它们与原版在结构上等价的地方。
+
+class FakeClient:
+    name: str
+    in_flight: int
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+    sealed: bool
+
+    def __init__(self, name: str, sealed: bool = false):
+        self.name = name
+        self.in_flight = 0
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+        self.sealed = sealed
+
+    def _bump(self, delta: int):
+        v = self.in_flight + delta
+        if v < 0:
+            v = 0
+        self.in_flight = v
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self._bump(1)
+        if self.sealed:
+            return SealedPending(self, layer_idx, tokens)
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self._bump(-1)
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+class ActiveOnlyClient:
+    """只有 _active_sends，没有 in_flight —— 走兜底。"""
+
+    name: str
+    _active_sends: int
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self._active_sends = 0
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def _bump(self, delta: int):
+        v = self._active_sends + delta
+        if v < 0:
+            v = 0
+        self._active_sends = v
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self._bump(1)
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self._bump(-1)
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+class NoInFlightClient:
+    """既无 in_flight 也无 _active_sends —— 回退到 0。"""
+
+    name: str
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+# ------------------------------------------------- 特殊 in_flight 变体 --
+# Aether 的字段类型在类上固定，继承改不了，所以这些变体各自独立声明，
+# 只保留「池子会用到」的那几个成员，形状对应 oracle 里的同名类。
+
+class StrInFlightClient:
+    """in_flight 是字符串 "2" —— int() 转成 2。
+
+    对应 oracle 里重写过的 `_bump`：
+        self.in_flight = str(max(0, int(self.in_flight) + delta))
+    所以提交一次后变成 "3"，等待一次再退回 "2"。
+    """
+
+    name: str
+    in_flight: str
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = "2"
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def _bump(self, delta: int):
+        v = int(self.in_flight) + delta
+        if v < 0:
+            v = 0
+        self.in_flight = str(v)
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self._bump(1)
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self._bump(-1)
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+class FloatInFlightClient:
+    """in_flight 是 2.7 —— int() 截断成 2。
+
+    对应 oracle 里重写过的 `_bump`：
+        self.in_flight = max(0.0, self.in_flight - 0.5)
+    """
+
+    name: str
+    in_flight: float
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = 2.7
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def _bump(self, delta: int):
+        v = self.in_flight - 0.5
+        if v < 0.0:
+            v = 0.0
+        self.in_flight = v
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self._bump(1)
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self._bump(-1)
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+class BadStrInFlightClient:
+    """in_flight 是不可解析字符串 "n/a" —— int() 抛 ValueError 后返回 0。"""
+
+    name: str
+    in_flight: str
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = "n/a"
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        out["bytes_sent"] = self.bytes_sent
+        out["bytes_received"] = self.bytes_received
+        return out
+
+
+class MetricsAbsentClient:
+    """对应 `metrics = None`：有同名成员但不是可调用方法。
+
+    Python 侧 hasattr 为真、调用抛 TypeError("'NoneType' object is not
+    callable")，被 except Exception 收成 metrics_error。这里用 null 字段复现。
+    """
+
+    name: str
+    in_flight: int
+    metrics: any
+    submitted: int
+    requests: int
+    bytes_sent: int
+    bytes_received: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = 0
+        self.metrics = null
+        self.submitted = 0
+        self.requests = 0
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.submitted += 1
+        self.in_flight += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        if self.in_flight > 0:
+            self.in_flight -= 1
+        self.requests += 1
+        self.bytes_sent += 10
+        self.bytes_received += 20
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+
+class MetricsRaiseClient:
+    name: str
+    in_flight: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.in_flight += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        if self.in_flight > 0:
+            self.in_flight -= 1
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        raise RuntimeError("a: metrics exploded")
+
+
+class CloseRaiseClient:
+    name: str
+    in_flight: int
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = 0
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.in_flight += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        if self.in_flight > 0:
+            self.in_flight -= 1
+        return pending
+
+    def close():
+        self.close_calls += 1
+        raise RuntimeError("a: close failed")
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = 0
+        out["bytes_sent"] = 0
+        out["bytes_received"] = 0
+        return out
+
+
+class SparseMetricsClient:
+    name: str
+    in_flight: int
+    requests: int
+    closed: bool
+    close_calls: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.in_flight = 0
+        self.requests = 0
+        self.closed = false
+        self.close_calls = 0
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        self.in_flight += 1
+        return FakePending(self, layer_idx, tokens)
+
+    def wait_chunk(pending: any) -> any:
+        if self.in_flight > 0:
+            self.in_flight -= 1
+        self.requests += 1
+        return pending
+
+    def close():
+        self.close_calls += 1
+        self.closed = true
+
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = self.requests
+        return out
+
+
+# ---------------------------------------------------------------- 记录器 --
+# 对应 oracle 的 Recorder。errors 按基准形状存成 {op, kind, message}，不走
+# 拼接字符串——基准本来就是结构化的，拼了就没法逐字段比。
+class Recorder:
+    owners: list[str]
+    waits: list[str]
+    errors: list[dict[str, any]]
+    m: dict[str, any]
+
+    def __init__(self):
+        self.owners = []
+        self.waits = []
+        self.errors = []
+        m: dict[str, any] = {}
+        self.m = m
+
+    def _error(self, op: str, e: Exception):
+        row: dict[str, any] = {}
+        row["op"] = op
+        row["kind"] = type_name(e)
+        row["message"] = e.message
+        self.errors.append(row)
+
+    def submit(self, pool: expert_worker_pool.PooledExpertClient, tokens: any) -> any:
+        try:
+            pending = pool.submit_chunk(0, [1], tokens, [1])
+        except Exception as e:
+            self._error("submit", e)
+            return null
+        self.owners.append(self.owner_tag(pool, pending))
+        return pending
+
+    def submit_experts(
+        self, pool: expert_worker_pool.PooledExpertClient, tokens: any, ids: list[int]
+    ) -> any:
+        try:
+            pending = pool.submit_chunk(0, ids, tokens, [1])
+        except Exception as e:
+            self._error("submit", e)
+            return null
+        self.owners.append(self.owner_tag(pool, pending))
+        return pending
+
+    def wait(self, pool: expert_worker_pool.PooledExpertClient, pending: any) -> any:
+        try:
+            out = pool.wait_chunk(pending)
+        except Exception as e:
+            self._error("wait", e)
+            return null
+        self.waits.append(token_tag(out))
+        return out
+
+    # 把 pending.owner 映射回 client 在池里的下标；读不到给 "null"。
+    def owner_tag(self, pool: expert_worker_pool.PooledExpertClient, pending: any) -> str:
+        if pending == null:
+            return "null"
+        ro = pending as? ReadableOwner
+        if ro == null:
+            return "null"
+        owner = ro.owner
+        if owner == null:
+            return "null"
+        position = 0
+        for client in pool.clients:
+            if client == owner:
+                return str(position)
+            position += 1
+        return "unknown"
+
+    def drain(self, pool: expert_worker_pool.PooledExpertClient, pendings: list[any], rec_self: any):
+        for pending in pendings:
+            self.wait(pool, pending)
+
+
+def token_tag(value: any) -> str:
+    if value == null:
+        return "null"
+    ht = value as? HasTokens
+    if ht == null:
+        return "no-tokens"
+    tv = ht.tokens
+    if tv == null:
+        return "null"
+    s = tv as? str
+    if s != null:
+        return s
+    return str(tv)
+
+
+# ---------------------------------------------------------- metrics 快照 --
+# 把 metrics() 规整成与 oracle 同构的文本，逐段比。
+def snapshot_metrics(pool: expert_worker_pool.PooledExpertClient, tag: str, want: dict[str, any]):
+    raw = pool.metrics()
+
+    check(tag + ".keys", keys_joined(raw), enc(want["keys"]))
+    check(tag + ".strategy", enc(raw["strategy"]), enc(want["strategy"]))
+    check(tag + ".workers", enc(raw["workers"]), enc(want["workers"]))
+    check(tag + ".submitted", enc(raw["submitted"]), enc(want["submitted"]))
+    check(tag + ".assigned", enc(raw["assigned"]), enc(want["assigned"]))
+    check(tag + ".imbalance", enc(raw["imbalance"]), enc(want["imbalance"]))
+    check(tag + ".requests", enc(raw["requests"]), enc(want["requests"]))
+    check(tag + ".bytes_sent", enc(raw["bytes_sent"]), enc(want["bytes_sent"]))
+    check(tag + ".bytes_received", enc(raw["bytes_received"]), enc(want["bytes_received"]))
+
+    # per_worker 实际类型是 list[dict[str, any]]，泛型不变，直接 `as list[any]`
+    # / `as? list[any]` 都拿不到；用 to_any_list 逐元素搬一遍。
+    try:
+        workers = to_any_list(raw["per_worker"])
+        want_workers = to_any_list(want["per_worker"])
+    except TypeError as e:
+        fail(tag + ".per_worker", e.message)
+        return
+    check(tag + ".per_worker.len", str(workers.length), str(want_workers.length))
+
+    position = 0
+    for entry_any in workers:
+        entry = entry_any as? dict[str, any]
+        want_entry = want_workers[position] as? dict[str, any]
+        if entry == null or want_entry == null:
+            fail(tag + f".per_worker[{position}]", "非法形状")
+            position += 1
+            continue
+        prefix = tag + f".per_worker[{position}]"
+        check(prefix + ".index", enc(entry["index"]), enc(want_entry["index"]))
+        check(prefix + ".type", enc(entry["type"]), enc(want_entry["type"]))
+        check(prefix + ".assigned", enc(entry["assigned"]), enc(want_entry["assigned"]))
+        check(prefix + ".in_flight", enc(entry["in_flight"]), enc(want_entry["in_flight"]))
+
+        # metrics / metrics_error 二选一，按基准里有没有这个键来比
+        want_has_metrics = want_entry.contains("metrics")
+        got_has_metrics = entry.contains("metrics")
+        check(prefix + ".has_metrics", enc(got_has_metrics), enc(want_has_metrics))
+        if want_has_metrics and got_has_metrics:
+            # 不要拼成文本比：Aether 的 str(dict) 给字符串值加双引号、给 int 不加，
+            # 而基准里的值都被 oracle 的 enc() 转成了字符串，拼文本比必然对不齐。
+            # 逐键比，每个值各自过 enc()。
+            got_m = entry["metrics"] as? dict[str, any]
+            want_m = want_entry["metrics"] as? dict[str, any]
+            if got_m == null or want_m == null:
+                fail(prefix + ".metrics", "不是字典")
+            else:
+                check(prefix + ".metrics.keys", keys_joined(got_m), keys_joined(want_m))
+                for key in want_m.keys():
+                    got_has_key = got_m.contains(key)
+                    check(
+                        prefix + ".metrics." + key + ".present",
+                        enc(got_has_key),
+                        "true",
+                    )
+                    if got_has_key:
+                        check(prefix + ".metrics." + key, enc(got_m[key]), enc(want_m[key]))
+        want_has_err = want_entry.contains("metrics_error")
+        got_has_err = entry.contains("metrics_error")
+        check(prefix + ".has_metrics_error", enc(got_has_err), enc(want_has_err))
+        if want_has_err and got_has_err:
+            check(prefix + ".metrics_error", enc(entry["metrics_error"]), enc(want_entry["metrics_error"]))
+        position += 1
+
+
+def snapshot_closed(clients: list[any], tag: str, want: list[any]):
+    position = 0
+    for client_any in clients:
+        want_entry = want[position] as? dict[str, any]
+        prefix = tag + f"[{position}]"
+        if want_entry == null:
+            fail(prefix, "基准缺少该位置")
+            position += 1
+            continue
+
+        # 三条都对不上时整条记失败，避免「字段全空却比过了」的假绿灯。
+        name = "?"
+        close_calls = "?"
+        closed = "?"
+
+        hn = client_any as? HasName
+        if hn == null:
+            fail(prefix, "未识别的 client 类型 " + type_name(client_any))
+            position += 1
+            continue
+        name = hn.name
+
+        hc = client_any as? HasCloseCalls
+        if hc != null:
+            close_calls = str(hc.close_calls)
+        else:
+            close_calls = "0"
+
+        hf = client_any as? HasClosedFlag
+        if hf != null:
+            closed = enc(hf.closed)
+        else:
+            closed = "false"
+
+        check(prefix + ".name", name, enc(want_entry["name"]))
+        check(prefix + ".close_calls", close_calls, enc(want_entry["close_calls"]))
+        check(prefix + ".closed", closed, enc(want_entry["closed"]))
+        position += 1
+
+
+def check_case(
+    name: str,
+    pool: expert_worker_pool.PooledExpertClient,
+    clients: list[any],
+    rec: Recorder,
+    case: dict[str, any],
+):
+    check(name + ".owners", enc(rec.owners), enc(case["owners"]))
+    check(name + ".waits", enc(rec.waits), enc(case["waits"]))
+    check(name + ".errors", dump_any(rec.errors), dump_any(case["errors"]))
+    snapshot_metrics(pool, name + ".metrics", as_map(case["metrics"]))
+    snapshot_closed(clients, name + ".closed", as_list(case["closed"]))
+    check(name + ".extra", dump_any(rec.m), dump_any(case["extra"]))
+
+
+# ------------------------------------------------- extra 的规范化编码 --
+# 基准里的 extra 是**结构化 JSON**（字典/列表/字符串），所以不能靠 str() 比。
+# 这里写一个与 JSON 同构的紧凑编码，两侧都过一遍再逐字比；键序按插入序
+# （JSON 解析保序已实测）。
+#
+# 先把各种具体元素类型的列表统一成 list[any]。Aether 的泛型是不变的，
+# `list[dict[str, any]]` 用 `as? list[any]` 窄化会得到 null（实现里
+# metrics().per_worker 就是这种类型，Recorder.errors 也是），必须逐元素搬。
+#
+# 注：Aether 里 `list[any]` 本身不可空（不能 return null），所以这里不用
+# 「返回 null 表示不是列表」，改为抛 TypeError 由调用方 try 接。
+def to_any_list(value: any) -> list[any]:
+    direct = value as? list[any]
+    if direct != null:
+        return direct
+
+    dicts = value as? list[dict[str, any]]
+    if dicts != null:
+        out: list[any] = []
+        for item in dicts:
+            out.append(item)
+        return out
+
+    strs = value as? list[str]
+    if strs != null:
+        out2: list[any] = []
+        for item in strs:
+            out2.append(item)
+        return out2
+
+    ints = value as? list[int]
+    if ints != null:
+        out3: list[any] = []
+        for item in ints:
+            out3.append(item)
+        return out3
+
+    fails = value as? list[float]
+    if fails != null:
+        out4: list[any] = []
+        for item in fails:
+            out4.append(item)
+        return out4
+
+    raise TypeError("不是列表：" + type_name(value))
+
+
+def dump_any(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return "\"" + s + "\""
+
+    # 先试列表；不是列表就落到 dict 分支。注意 list[str] 也会被
+    # to_any_list 收进来，元素用 dump_any 递归同样得到带引号的字符串。
+    is_list = false
+    items: list[any] = []
+    try:
+        items = to_any_list(value)
+        is_list = true
+    except TypeError:
+        is_list = false
+    if is_list:
+        inner: list[str] = []
+        for item in items:
+            inner.append(dump_any(item))
+        return "[" + ",".join(inner) + "]"
+
+    m = value as? dict[str, any]
+    if m != null:
+        pairs: list[str] = []
+        for key in m.keys():
+            pairs.append("\"" + key + "\":" + dump_any(m[key]))
+        return "{" + ",".join(pairs) + "}"
+
+    return str(value)
+
+
+# 与 oracle 的 enc() 同构的编码：**所有标量都先 str() 再序列化**，于是数值在
+# JSON 文本里也带引号（`{"requests": "1"}`）。基准里 per_worker[i].metrics
+# 就是这种形状（oracle 对它做了一次 enc(entry["metrics"])），所以要单独编。
+def enc_dump(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "\"true\""
+        return "\"false\""
+
+    i = value as? int
+    if i != null:
+        return "\"" + str(i) + "\""
+
+    f = value as? float
+    if f != null:
+        return "\"" + str(f) + "\""
+
+    s = value as? str
+    if s != null:
+        return "\"" + s + "\""
+
+    is_list = false
+    items: list[any] = []
+    try:
+        items = to_any_list(value)
+        is_list = true
+    except TypeError:
+        is_list = false
+    if is_list:
+        inner: list[str] = []
+        for item in items:
+            inner.append(enc_dump(item))
+        return "[" + ",".join(inner) + "]"
+
+    m = value as? dict[str, any]
+    if m != null:
+        pairs: list[str] = []
+        for key in m.keys():
+            pairs.append("\"" + key + "\":" + enc_dump(m[key]))
+        return "{" + ",".join(pairs) + "}"
+
+    return "\"" + str(value) + "\""
+
+
+# ---------------------------------------------------------------- 构造 --
+def make_pool(
+    clients: list[any], strategy: str
+) -> expert_worker_pool.PooledExpertClient:
+    return expert_worker_pool.PooledExpertClient(clients, strategy=strategy)
+
+
+def ctor_case(name: str, clients: list[any], strategy: str, case: dict[str, any]):
+    kind = ""
+    message = ""
+    try:
+        built = make_pool(clients, strategy)
+    except Exception as e:
+        kind = type_name(e)
+        message = e.message
+
+    want = as_map(case["ctor_error"])
+    check(name + ".ctor.kind", kind, as_str(want["kind"]))
+    check(name + ".ctor.message", message, as_str(want["message"]))
+
+
+# ------------------------------------------------------------- 各用例 --
+def test_ctor(expected: dict[str, any]):
+    # 空 worker 列表：必须报 ValueError
+    empty: list[any] = []
+    ctor_case("ctor_empty", empty, "least_in_flight", as_map(expected["ctor_empty"]))
+
+    # 非法 strategy
+    bad: list[any] = []
+    bad.append(FakeClient("a"))
+    ctor_case(
+        "ctor_bad_strategy", bad, "random", as_map(expected["ctor_bad_strategy"])
+    )
+
+
+def test_least_in_flight_busy(expected: dict[str, any]):
+    case = as_map(expected["least_in_flight_busy"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    p1 = rec.submit_experts(pool, "t1", [1])
+    rec.m["in_flight_after_1"] = str(inflight_of(cs[0]))
+    p2 = rec.submit_experts(pool, "t2", [2])
+    rec.wait(pool, p1)
+    p3 = rec.submit_experts(pool, "t3", [3])
+
+    types: list[str] = []
+    pendings: list[any] = []
+    pendings.append(p1)
+    pendings.append(p2)
+    pendings.append(p3)
+    for pending in pendings:
+        if pending == null:
+            types.append("none")
+        else:
+            types.append(type_name(pending))
+    rec.m["pending_types"] = types
+
+    check_case("least_in_flight_busy", pool, cs, rec, case)
+
+
+def test_least_in_flight_tie(expected: dict[str, any]):
+    case = as_map(expected["least_in_flight_tie_rotates"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    index = 0
+    while index < 4:
+        pending = rec.submit_experts(pool, "t" + str(index), [index])
+        rec.wait(pool, pending)
+        index += 1
+
+    check_case("least_in_flight_tie_rotates", pool, cs, rec, case)
+
+
+def test_three_workers(expected: dict[str, any]):
+    case = as_map(expected["three_workers_drain"])
+    cs: list[any] = []
+    cs.append(FakeClient("x"))
+    cs.append(FakeClient("y"))
+    cs.append(FakeClient("z"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    px = rec.submit_experts(pool, "tx", [0])
+    py = rec.submit_experts(pool, "ty", [1])
+    rec.submit_experts(pool, "tz", [2])
+
+    mid: list[str] = []
+    for client in cs:
+        mid.append(str(inflight_of(client)))
+    rec.m["in_flight_mid"] = mid
+
+    rec.wait(pool, px)
+    rec.wait(pool, py)
+
+    after: list[str] = []
+    for client in cs:
+        after.append(str(inflight_of(client)))
+    rec.m["in_flight_after_drain"] = after
+
+    check_case("three_workers_drain", pool, cs, rec, case)
+
+
+def test_round_robin(expected: dict[str, any]):
+    case = as_map(expected["round_robin_odd"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "round_robin")
+    rec = Recorder()
+
+    index = 0
+    while index < 5:
+        rec.submit_experts(pool, "t" + str(index), [index])
+        index += 1
+
+    check_case("round_robin_odd", pool, cs, rec, case)
+
+
+def test_aggregate(expected: dict[str, any]):
+    case = as_map(expected["aggregate_and_close"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    index = 0
+    while index < 4:
+        rec.wait(pool, rec.submit_experts(pool, "t" + str(index), [index]))
+        index += 1
+
+    # metrics_before_close 是完整快照，单独比一遍
+    snapshot_metrics(pool, "aggregate_and_close.extra.metrics_before_close",
+                     as_map(as_map(case["extra"])["metrics_before_close"]))
+
+    # extra 里不含它（快照已单独比），其余段交给通用断言
+    check_case("aggregate_and_close", pool, cs, rec, as_extra_less(case, "metrics_before_close"))
+
+
+def as_extra_less(case: dict[str, any], drop: str) -> dict[str, any]:
+    """复制一份 case，把 extra 里的某个键摘掉（该键已单独比过）。"""
+    out: dict[str, any] = {}
+    for key in case.keys():
+        out[key] = case[key]
+    src = as_map(case["extra"])
+    trimmed: dict[str, any] = {}
+    for key in src.keys():
+        if key != drop:
+            trimmed[key] = src[key]
+    out["extra"] = trimmed
+    return out
+
+
+def test_compute(expected: dict[str, any]):
+    case = as_map(expected["compute_chunk"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    out: any = null
+    try:
+        out = pool.compute_chunk(3, [7], "tk", [1])
+    except Exception as e:
+        rec._error("compute", e)
+
+    if out != null:
+        rec.m["out_tokens"] = token_tag(out)
+        hl = out as? HasLayer
+        if hl == null:
+            rec.m["out_layer"] = "no-layer"
+        else:
+            rec.m["out_layer"] = str(hl.layer)
+        rec.m["out_owner"] = rec.owner_tag(pool, out)
+
+    check_case("compute_chunk", pool, cs, rec, case)
+
+
+def test_submit_after_close(expected: dict[str, any]):
+    case = as_map(expected["submit_after_close"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    pool.close()
+    rec.submit_experts(pool, "t", [1])
+
+    check_case("submit_after_close", pool, cs, rec, case)
+
+
+def test_close_idempotent(expected: dict[str, any]):
+    case = as_map(expected["close_idempotent_swallow"])
+    cs: list[any] = []
+    cs.append(CloseRaiseClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    pool.close()
+    # 第二次 close 必须直接返回：幂等，且不能再调 client.close()
+    pool.close()
+
+    check_case("close_idempotent_swallow", pool, cs, rec, case)
+
+
+def test_wait_without_owner(expected: dict[str, any]):
+    case = as_map(expected["wait_without_owner"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    orphan = FakePending(null, 0, "orphan")
+    rec.wait(pool, orphan)
+
+    check_case("wait_without_owner", pool, cs, rec, case)
+
+
+def test_metrics_absent(expected: dict[str, any]):
+    case = as_map(expected["metrics_absent"])
+    cs: list[any] = []
+    cs.append(MetricsAbsentClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    rec.wait(pool, rec.submit_experts(pool, "t", [1]))
+
+    check_case("metrics_absent", pool, cs, rec, case)
+
+
+def test_metrics_raises(expected: dict[str, any]):
+    case = as_map(expected["metrics_raises"])
+    cs: list[any] = []
+    cs.append(MetricsRaiseClient("a"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    check_case("metrics_raises", pool, cs, rec, case)
+
+
+def test_totals_three(expected: dict[str, any]):
+    case = as_map(expected["totals_three"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    cs.append(FakeClient("c"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    index = 0
+    while index < 3:
+        rec.wait(pool, rec.submit_experts(pool, "t" + str(index), [index]))
+        index += 1
+
+    check_case("totals_three", pool, cs, rec, case)
+
+
+def test_metrics_sparse(expected: dict[str, any]):
+    case = as_map(expected["metrics_sparse_totals"])
+    cs: list[any] = []
+    cs.append(SparseMetricsClient("s"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    rec.wait(pool, rec.submit_experts(pool, "t", [1]))
+
+    check_case("metrics_sparse_totals", pool, cs, rec, case)
+
+
+def test_stack_then_drain(expected: dict[str, any]):
+    case = as_map(expected["stack_then_drain"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    pendings: list[any] = []
+    index = 0
+    while index < 6:
+        pendings.append(rec.submit_experts(pool, "t" + str(index), [index]))
+        index += 1
+
+    stacked: list[str] = []
+    for client in cs:
+        stacked.append(str(inflight_of(client)))
+    rec.m["in_flight_stacked"] = stacked
+
+    # metrics_stacked 是完整快照，单独比
+    snapshot_metrics(pool, "stack_then_drain.extra.metrics_stacked",
+                     as_map(as_map(case["extra"])["metrics_stacked"]))
+
+    for pending in pendings:
+        rec.wait(pool, pending)
+
+    drained: list[str] = []
+    for client in cs:
+        drained.append(str(inflight_of(client)))
+    rec.m["in_flight_drained"] = drained
+
+    check_case("stack_then_drain", pool, cs, rec, as_extra_less(case, "metrics_stacked"))
+
+
+def test_least_in_flight_cursor(expected: dict[str, any]):
+    case = as_map(expected["least_in_flight_cursor"])
+    cs: list[any] = []
+    cs.append(FakeClient("a"))
+    cs.append(FakeClient("b"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    index = 0
+    while index < 3:
+        rec.submit_experts(pool, "t" + str(index), [index])
+        index += 1
+
+    check_case("least_in_flight_cursor", pool, cs, rec, case)
+
+
+# ------------------------------------------------ in_flight 各来源变体 --
+def inflight_variant(name: str, client: any, do_submit: bool, expected: dict[str, any]):
+    """四个 in_flight 来源变体共用一套骨架。"""
+    case = as_map(expected[name])
+    cs: list[any] = []
+    cs.append(client)
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    rec.m["in_flight"] = str(inflight_of(cs[0]))
+    if do_submit:
+        rec.submit_experts(pool, "t", [1])
+
+    check_case(name, pool, cs, rec, case)
+
+
+def test_active_sends_fallback(expected: dict[str, any]):
+    """这个变体多观察两次计数：提交前 / 提交后 / 等待后。"""
+    case = as_map(expected["inflight_active_sends_fallback"])
+    cs: list[any] = []
+    cs.append(ActiveOnlyClient("a"))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    rec.m["initial"] = str(inflight_of(cs[0]))
+    pending = rec.submit_experts(pool, "t", [1])
+    rec.m["after_submit"] = str(inflight_of(cs[0]))
+    rec.wait(pool, pending)
+    rec.m["after_wait"] = str(inflight_of(cs[0]))
+
+    check_case("inflight_active_sends_fallback", pool, cs, rec, case)
+
+
+def test_inflight_absent(expected: dict[str, any]):
+    inflight_variant("inflight_absent", NoInFlightClient("a"), true, expected)
+
+
+def test_inflight_str(expected: dict[str, any]):
+    inflight_variant("inflight_str_coerced", StrInFlightClient("a"), true, expected)
+
+
+def test_inflight_float(expected: dict[str, any]):
+    inflight_variant("inflight_float_truncated", FloatInFlightClient("a"), true, expected)
+
+
+def test_inflight_bad_str(expected: dict[str, any]):
+    inflight_variant("inflight_bad_str_zero", BadStrInFlightClient("a"), true, expected)
+
+
+# --------------------------------------------------- sealed_pending 分叉 --
+def test_sealed_pending(expected: dict[str, any]):
+    """slots 式 pending：**两侧行为有意不同**，这里只断言 Aether 侧语义。
+
+    基准（Python 原版）记的是：
+        errors = [wait:RuntimeError:pending chunk has no owning worker; ...]
+        waits  = []
+        extra  = {has_owner: false, layer: "0", pending_type: "SealedPending",
+                  client_requests: "0"}
+        metrics.per_worker[0].requests = "0"
+
+    原因是 `pending.owner = client` 抛 AttributeError 被 `except: pass` 吞掉，
+    之后 getattr 拿不到 owner → wait 报错，worker 的 wait_chunk 从没被调用。
+
+    Aether 版把这种 pending 包成 PooledPending（owner 记在壳上），wait 能正常
+    等回来。所以这里断言的期望是**移植侧语义**，同时把基准里那几条原版行为
+    也显式核对一遍，确保分叉是「已知且稳定」的，而不是悄悄漂移。
+    """
+    case = as_map(expected["sealed_pending"])
+    cs: list[any] = []
+    cs.append(FakeClient("a", true))
+    pool = make_pool(cs, "least_in_flight")
+    rec = Recorder()
+
+    pending = pool.submit_chunk(0, [1], "ts", [1])
+
+    # 1) 先固定基准里记录的原版行为（这些值本身是移植决策的依据）
+    want_extra = as_map(case["extra"])
+    check("sealed_pending.baseline.has_owner", enc(want_extra["has_owner"]), "false")
+    check("sealed_pending.baseline.pending_type", enc(want_extra["pending_type"]), "SealedPending")
+    check("sealed_pending.baseline.client_requests", enc(want_extra["client_requests"]), "0")
+    want_errors = as_list(case["errors"])
+    check("sealed_pending.baseline.error_count", str(want_errors.length), "1")
+    base_err = as_map(want_errors[0])
+    check(
+        "sealed_pending.baseline.error_message",
+        enc(base_err["message"]),
+        "pending chunk has no owning worker; submit it through the pool",
+    )
+
+    # 2) 再断言 Aether 侧语义：包装成壳、能正常等回来、worker 计数随之更新
+    check("sealed_pending.wrapped_type", type_name(pending), "PooledPending")
+    check("sealed_pending.has_owner", enc((pending as? ReadableOwner) != null), "true")
+
+    out = rec.wait(pool, pending)
+    check("sealed_pending.waits", enc(rec.waits), "ts")
+    check("sealed_pending.errors_empty", dump_any(rec.errors), "[]")
+
+    # 等待经过 worker 的 wait_chunk 契约，所以 requests 记了 1 次
+    fc = cs[0] as? FakeClient
+    if fc == null:
+        fail("sealed_pending.worker_requests", "client 类型异常")
+    else:
+        check("sealed_pending.worker_requests", str(fc.requests), "1")
+        check("sealed_pending.worker_in_flight_drained", str(fc.in_flight), "0")
+
+    # 3) 其余段（owners / assigned / submitted / close 状态）与原版一致，仍逐条比
+    check("sealed_pending.owners", enc(rec.owners), enc(case["owners"]))
+    empty_map: dict[str, any] = {}
+    check("sealed_pending.closed", enc(rec.m), enc(empty_map))
+    snapshot_closed(cs, "sealed_pending.closed", as_list(case["closed"]))
+
+    # 4) metrics 除 requests/totals 之外应当与原版一致
+    raw = pool.metrics()
+    want_metrics = as_map(case["metrics"])
+    check("sealed_pending.metrics.keys", keys_joined(raw), enc(want_metrics["keys"]))
+    check("sealed_pending.metrics.strategy", enc(raw["strategy"]), enc(want_metrics["strategy"]))
+    check("sealed_pending.metrics.workers", enc(raw["workers"]), enc(want_metrics["workers"]))
+    check("sealed_pending.metrics.submitted", enc(raw["submitted"]), enc(want_metrics["submitted"]))
+    check("sealed_pending.metrics.assigned", enc(raw["assigned"]), enc(want_metrics["assigned"]))
+    check("sealed_pending.metrics.imbalance", enc(raw["imbalance"]), enc(want_metrics["imbalance"]))
+    # 唯一的分叉点：真等回来了，计数就涨了
+    check("sealed_pending.metrics.requests", enc(raw["requests"]), "1")
+    check("sealed_pending.metrics.baseline_requests", enc(want_metrics["requests"]), "0")
+
+
+# ---------------------------------------------------------------- 入口 --
+def run_all():
+    with open(EXPECTED_PATH, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    # 基准的顶层是 {"cases": {...}}（oracle 把 23 个用例都收进 cases 表）
+    expected = as_map(as_map(root)["cases"])
+
+    # 数量先对一遍：少了/多了都说明两侧用例集已经不同步
+    names: list[str] = []
+    for key in expected.keys():
+        names.append(key)
+    check("cases.count", str(names.length), "23")
+
+    test_ctor(expected)
+    test_least_in_flight_busy(expected)
+    test_least_in_flight_tie(expected)
+    test_three_workers(expected)
+    test_round_robin(expected)
+    test_aggregate(expected)
+    test_compute(expected)
+    test_submit_after_close(expected)
+    test_close_idempotent(expected)
+    test_wait_without_owner(expected)
+    test_metrics_absent(expected)
+    test_metrics_raises(expected)
+    test_totals_three(expected)
+    test_metrics_sparse(expected)
+    test_stack_then_drain(expected)
+    test_least_in_flight_cursor(expected)
+    test_active_sends_fallback(expected)
+    test_inflight_absent(expected)
+    test_inflight_str(expected)
+    test_inflight_float(expected)
+    test_inflight_bad_str(expected)
+    test_sealed_pending(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

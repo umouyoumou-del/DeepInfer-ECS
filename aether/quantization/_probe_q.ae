@@ -1,0 +1,8 @@
+import json
+
+def main() -> void:
+    t: str = "{\"s\": \"gptq\", \"i\": 4, \"b\": true, \"n\": null, \"f\": 4.5, \"l\": [1]}"
+    m = json.loads_dict(t)
+    for k in ["s", "i", "b", "n", "f", "l"]:
+        v = m[k]
+        print(k + " type_name=" + type_name(v) + " isstr=" + str(v is str) + " str=" + str(v))

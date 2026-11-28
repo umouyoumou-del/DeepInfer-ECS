@@ -1,0 +1,420 @@
+# deepinfer/longctx_suite.py 的对齐验收脚本（P12）。
+#
+# 期望值来自 oracle_longctx_suite.py：exec 原版 longctx_suite.py（它唯一的项目依赖 final_answer 从原版
+# latent_reread.py 里用 ast 摘出来单独 exec，那个模块本身顶层 import torch）。分词器是注入的，两边用同一个
+# 字节级替身 ByteTok（GPT-2 的 bytes_to_unicode 片段 + 4 条贪心合并）。夹具树由基准逐字节给出，这里在
+# os.tempdir()/ae-longctx 下重建（含指向目录的符号链接），根换成 {ROOT} 比对。
+#
+# 断言标签的段名：const  header  hash  suite  haystack  line_start  doc  score  final_answer
+#
+# 入口必须叫 run_all()：Aether 会自动调用顶层 main()，若叫 main 就会跑两遍、计数翻倍。
+
+import base64
+import binpack
+import json
+import os
+import sys
+
+import longctx_suite as suite
+import moe.latent_reread as latent_reread
+
+pass_count = 0
+fail_count = 0
+
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_longctx_suite.json")
+ROOT = os.join(os.tempdir(), "ae-longctx")
+PLACEHOLDER = "{ROOT}"
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_int(value: any) -> int:
+    return value as int
+
+
+def scrub(s: str) -> str:
+    return s.replace(ROOT, PLACEHOLDER)
+
+
+def int_list(value: any) -> list[int]:
+    out: list[int] = []
+    for x in as_list(value):
+        out.append(as_int(x))
+    return out
+
+
+def str_list(value: any) -> list[str]:
+    out: list[str] = []
+    for x in as_list(value):
+        out.append(as_str(x))
+    return out
+
+
+# ------------------------------------------------------------ 规范编码 --
+def f_hex(x: float) -> str:
+    return binpack.hex_of(binpack.pack("<d", [x]))
+
+
+# 与 oracle 的 enc() 逐字同构：dict 保留键序，float 比位模式，str 用 Python repr。
+def enc(v: any) -> str:
+    if v == null:
+        return "None"
+    if v is bool:
+        if v:
+            return "True"
+        return "False"
+    if v is int:
+        return str(v)
+    if v is float:
+        return "f:" + f_hex(v)
+    if v is str:
+        return v.pyrepr()
+    d = v as? dict[str, any]
+    if d != null:
+        parts: list[str] = []
+        for k in d.keys():
+            parts.append(k.pyrepr() + ": " + enc(d[k]))
+        return "{" + ", ".join(parts) + "}"
+    xs = v as? list[any]
+    if xs != null:
+        items: list[str] = []
+        for x in xs:
+            items.append(enc(x))
+        return "[" + ", ".join(items) + "]"
+    ds = v as? list[dict[str, any]]
+    if ds != null:
+        dparts: list[str] = []
+        for x in ds:
+            dparts.append(enc(x))
+        return "[" + ", ".join(dparts) + "]"
+    ss = v as? list[str]
+    if ss != null:
+        sparts: list[str] = []
+        for x in ss:
+            sparts.append(x.pyrepr())
+        return "[" + ", ".join(sparts) + "]"
+    return "?" + type_name(v)
+
+
+def ints_text(xs: list[int]) -> str:
+    parts: list[str] = []
+    for x in xs:
+        parts.append(str(x))
+    return "[" + ", ".join(parts) + "]"
+
+
+# oracle 的 ids_digest：长度、document_hash 同款 sha256、首尾各 12 个。
+def digest(ids: list[int]) -> str:
+    head = ids[:12]
+    tail = ids[len(ids) - 12:]
+    if len(ids) < 12:
+        tail = ids
+    return "n=" + str(len(ids)) + " sha=" + suite.document_hash(ids) + " head=" + ints_text(head) + " tail=" + ints_text(tail)
+
+
+def want_digest(d: dict[str, any]) -> str:
+    return ("n=" + str(as_int(d["n"])) + " sha=" + as_str(d["sha"]) + " head=" + ints_text(int_list(d["head"]))
+            + " tail=" + ints_text(int_list(d["tail"])))
+
+
+# ------------------------------------------------------------ 分词器替身 --
+# 与 oracle 的 ByteTok 相同：一个 UTF-8 字节一个 token（id 即字节值），先按 MERGES 贪心合并；片段是 GPT-2 的
+# bytes_to_unicode 字符（"\n" 是 "Ċ"）。bos 是 256。
+class ByteTok:
+    pieces: dict[int, str]
+    merges: list[(list[int], int)]
+
+    def __init__(self):
+        bs: list[int] = []
+        i = 33
+        while i <= 126:
+            bs.append(i)
+            i += 1
+        i = 161
+        while i <= 172:
+            bs.append(i)
+            i += 1
+        i = 174
+        while i <= 255:
+            bs.append(i)
+            i += 1
+        cs: list[int] = []
+        for b in bs:
+            cs.append(b)
+        n = 0
+        b = 0
+        while b < 256:
+            if not bs.contains(b):
+                bs.append(b)
+                cs.append(256 + n)
+                n += 1
+            b += 1
+        b2u: dict[int, str] = {}
+        i = 0
+        while i < len(bs):
+            b2u[bs[i]] = chr(cs[i])
+            i += 1
+        self.pieces = {}
+        i = 0
+        while i < 256:
+            self.pieces[i] = b2u[i]
+            i += 1
+        self.pieces[256] = "<|bos|>"
+        self.merges = [([32, 32, 32, 32], 257), ([101, 10], 258), ([100, 101], 259), ([41, 10], 260)]
+        for m in self.merges:
+            seq, tid = m
+            piece = ""
+            for x in seq:
+                piece += b2u[x]
+            self.pieces[tid] = piece
+
+    def encode(self, text: str, add_special_tokens: bool) -> list[int]:
+        if add_special_tokens:
+            raise ValueError("add_special_tokens must be False")
+        data = text.bytes()
+        out: list[int] = []
+        i = 0
+        while i < len(data):
+            matched = false
+            for m in self.merges:
+                seq, tid = m
+                if i + len(seq) <= len(data):
+                    same = true
+                    k = 0
+                    while same and k < len(seq):
+                        same = int(data[i + k]) == seq[k]
+                        k += 1
+                    if same:
+                        out.append(tid)
+                        i += len(seq)
+                        matched = true
+                        break
+            if not matched:
+                out.append(int(data[i]))
+                i += 1
+        return out
+
+    def convert_ids_to_tokens(self, ids: list[int]) -> list[str]:
+        out: list[str] = []
+        for x in ids:
+            out.append(self.pieces[x])
+        return out
+
+    def bos_token_id(self) -> int:
+        return 256
+
+
+# ------------------------------------------------------------------ 夹具 --
+def build_fixtures(entries: list[any]):
+    if os.exists(ROOT):
+        os.remove(ROOT)
+    os.mkdir(ROOT)
+    for raw in entries:
+        e = as_map(raw)
+        kind = as_str(e["kind"])
+        p = ROOT + "/" + as_str(e["path"])
+        if kind == "dir":
+            os.mkdir(p)
+            continue
+        parent = os.dirname(p)
+        if not os.exists(parent):
+            os.mkdir(parent)
+        if kind == "link":
+            os.symlink(as_str(e["target"]), p)
+        else:
+            os.write_bytes(p, base64.decode_bytes(as_str(e["b64"])))
+
+
+# ------------------------------------------------------------------ 各段 --
+def test_constants(expected: dict[str, any]):
+    c = as_map(expected["constants"])
+    check("const.MK_KEYS", enc(suite.MK_KEYS), enc(c["MK_KEYS"]))
+    check("const.MV_KEY", suite.MV_KEY, as_str(c["MV_KEY"]))
+    check("const.MV_NEAR", enc(suite.MV_NEAR), enc(c["MV_NEAR"]))
+    check("const.MQ_KEYS", enc(suite.MQ_KEYS), enc(c["MQ_KEYS"]))
+    check("const.QUOTE_FIRST", suite.QUOTE_FIRST, as_str(c["QUOTE_FIRST"]))
+    check("const.CODE_ONLY", suite.CODE_ONLY, as_str(c["CODE_ONLY"]))
+    check("const.NEUTRAL_PROMPT", suite.NEUTRAL_PROMPT, as_str(c["NEUTRAL_PROMPT"]))
+    hops: list[any] = []
+    for h in suite.TWO_HOP:
+        hops.append(h.as_dict())
+    check("const.TWO_HOP", enc(hops), as_str(c["TWO_HOP"]))
+
+
+def test_header_hash(expected: dict[str, any], tok: ByteTok):
+    check("header", ints_text(suite.header_ids(tok)), ints_text(int_list(expected["header"])))
+    i = 0
+    for raw in as_list(expected["hash_cases"]):
+        c = as_map(raw)
+        check(f"hash[{i}]", suite.document_hash(int_list(c["ids"])), as_str(c["hash"]))
+        i += 1
+
+
+def test_suite(expected: dict[str, any]):
+    for raw in as_list(expected["suite"]):
+        c = as_map(raw)
+        seed = as_int(c["seed"])
+        needles, questions = suite.build_suite(seed)
+        check(f"suite[{seed}].counts", str(len(needles)) + "/" + str(len(questions)),
+              str(as_int(c["n_needles"])) + "/" + str(as_int(c["n_questions"])))
+        check(f"suite[{seed}].needles", enc(needles), as_str(c["needles"]))
+        check(f"suite[{seed}].questions", enc(questions), as_str(c["questions"]))
+
+
+def test_haystack(expected: dict[str, any], tok: ByteTok):
+    cases = as_list(expected["haystack"])
+    i = 0
+    for raw in cases[1:]:
+        c = as_map(raw)
+        root = as_str(c["root"]).replace(PLACEHOLDER, ROOT)
+        count = as_int(c["count"])
+        got = ""
+        try:
+            got = digest(suite.haystack_tokens(tok, root, count))
+        except Exception as e:
+            got = "ERR " + type_name(e) + ":" + scrub(e.message)
+        want = ""
+        if c.contains("error"):
+            want = "ERR " + as_str(c["error"])
+        else:
+            want = want_digest(as_map(c["result"]))
+        label = as_str(c["root"])
+        check(f"haystack[{i}] {label} count={count}", got, want)
+        i += 1
+
+
+def test_line_start(expected: dict[str, any], tok: ByteTok):
+    text = ""
+    k = 0
+    while k < 3:
+        text += "ab\ncde\n\nfghij e\nk)\nlmnop"
+        k += 1
+    pieces = tok.convert_ids_to_tokens(tok.encode(text, false))
+    long_pieces: list[str] = []
+    k = 0
+    while k < 5000:
+        long_pieces.append("a")
+        k += 1
+    long_pieces.append("Ċ")
+    i = 0
+    for raw in as_list(expected["line_start"]):
+        c = as_map(raw)
+        depth = c["dval"] as float
+        if "f:" + f_hex(depth) != as_str(c["depth"]):
+            check(f"line_start[{i}].depth_bits", "f:" + f_hex(depth), as_str(c["depth"]))
+        length = as_int(c["length"])
+        got = 0
+        if c.contains("long"):
+            got = suite.line_start(long_pieces, depth, length)
+        else:
+            got = suite.line_start(pieces, depth, length)
+        check(f"line_start[{i}]", str(got), str(as_int(c["cut"])))
+        i += 1
+
+
+def test_documents(expected: dict[str, any], tok: ByteTok):
+    i = 0
+    for raw in as_list(expected["documents"]):
+        c = as_map(raw)
+        seed = as_int(c["seed"])
+        target = as_int(c["target"])
+        needles, _ = suite.build_suite(seed)
+        doc: list[int] = []
+        err = ""
+        try:
+            doc = suite.build_document(tok, target, needles, ROOT + "/lib")
+        except Exception as e:
+            err = "ERR " + type_name(e) + ":" + scrub(e.message)
+        if err != "":
+            check(f"doc[{i}].doc", err, want_digest(as_map(c["doc"])))
+            i += 1
+            continue
+        check(f"doc[{i}].doc", digest(doc), want_digest(as_map(c["doc"])))
+        check(f"doc[{i}].hash", suite.document_hash(doc), as_str(c["hash"]))
+        view: list[any] = []
+        for n in needles:
+            d: dict[str, any] = {}
+            d["group"] = n["group"]
+            d["depth"] = n["depth"]
+            d["position"] = n["position"]
+            d["length"] = n["length"]
+            view.append(d)
+        check(f"doc[{i}].needles", enc(view), as_str(c["needles"]))
+        i += 1
+
+
+def test_score(expected: dict[str, any]):
+    cases = as_list(expected["score"])
+    head = as_map(cases[0])
+    _, questions = suite.build_suite(1234)
+    kinds: list[str] = ["MK", "MV", "MQ", "VT", "2H"]
+    picks: list[dict[str, any]] = []
+    for kind in kinds:
+        for q in questions:
+            if as_str(q["kind"]) == kind:
+                picks.append(q)
+                break
+    check("score.questions", enc(picks), as_str(head["questions"]))
+    answers = str_list(head["answers"])
+    for raw in cases[1:]:
+        c = as_map(raw)
+        qi = as_int(c["q"])
+        ai = as_int(c["a"])
+        got = ""
+        try:
+            got = enc(suite.score(picks[qi], answers[ai]))
+        except Exception as e:
+            got = "ERR " + type_name(e) + ":" + e.message
+        check(f"score[{kinds[qi]},{ai}]", got, as_str(c["score"]))
+
+
+def test_final_answer(expected: dict[str, any]):
+    i = 0
+    for raw in as_list(expected["final_answer"]):
+        c = as_map(raw)
+        check(f"final_answer[{i}]", latent_reread.final_answer(as_str(c["text"])).pyrepr(), as_str(c["out"]).pyrepr())
+        i += 1
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    build_fixtures(as_list(expected["fixtures"]))
+    tok = ByteTok()
+    test_constants(expected)
+    test_header_hash(expected, tok)
+    test_suite(expected)
+    test_haystack(expected, tok)
+    test_line_start(expected, tok)
+    test_documents(expected, tok)
+    test_score(expected)
+    test_final_answer(expected)
+    os.remove(ROOT)
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

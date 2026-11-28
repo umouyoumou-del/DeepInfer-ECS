@@ -1,0 +1,5 @@
+# model_spec.ae 的独立冒烟脚本（不在 run_tests.sh 的收集范围内，
+# 因为文件名不以 test_ 开头）。
+import model_spec
+
+model_spec.run_it()

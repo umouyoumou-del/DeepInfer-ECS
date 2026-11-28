@@ -1,0 +1,101 @@
+"""层布局辅助函数（对应 deepinfer/moe/layout.py）。
+
+Python 版本用 ``getattr(config, "字段", 默认值)`` 从 config 对象读属性；Aether
+没有 ``getattr``，也无法对任意对象做属性访问，因此本移植把 config 统一建模为
+``dict[str, any]``（HF config.json 经 json.loads 后正是这个形状），读取用
+``config.get(name)``。语义完全对齐：
+
+* ``getattr(cfg, k, None)`` → ``cfg.get(k)``（缺失即 null）
+* ``int(getattr(cfg, k, d) or d)`` → ``_or_int(cfg.get(k), d)``，其中 ``or`` 遵循
+  Python 真值：null / 0 / 0.0 / "" / false 都算假值，此时取默认值 d。
+"""
+
+
+def _int_of(value: any, fallback: int) -> int:
+    """尽量把 JSON 标量转成 int，失败用 fallback（对应 int(x) 的宽松版）。"""
+    if value is int:
+        return value
+    if value is u64:
+        return int(value)
+    if value is float:
+        return int(value)
+    if value is bool:
+        return 1 if value else 0
+    if value is str:
+        return int(value)
+    return fallback
+
+
+def _or_int(value: any, default: int) -> int:
+    """对应 ``int(getattr(cfg, key, default) or default)``。
+
+    value 为 null / 0 / 0.0 / "" / false 时先取 default，再 int()。
+    这里只有「已经落在 default 上」才直接返回 default（default 必为 int）。
+    """
+    if value == null:
+        return default
+    if value is bool:
+        if value:
+            return 1
+        return default
+    if value is int:
+        if value == 0:
+            return default
+        return value
+    if value is u64:
+        iv = int(value)
+        if iv == 0:
+            return default
+        return iv
+    if value is float:
+        if value == 0.0:
+            return default
+        return int(value)
+    if value is str:
+        if value == "":
+            return default
+        return int(value)
+    return default
+
+
+def routed_expert_count(config: dict[str, any]) -> int:
+    """对应 ``max(0, int(getattr(cfg, "n_routed_experts", None)))``，缺失为 0。"""
+    value = config.get("n_routed_experts")
+    if value == null:
+        return 0
+    count = _int_of(value, 0)
+    if count < 0:
+        return 0
+    return count
+
+
+def is_moe_layer(config: dict[str, any], layer_idx: int) -> bool:
+    """复刻 ``DeepseekV2DecoderLayer`` 的 dense/MoE 判定。"""
+    num_experts = routed_expert_count(config)
+    if num_experts == 0:
+        return false
+
+    first_dense = _or_int(config.get("first_k_dense_replace"), 0)
+    frequency = _or_int(config.get("moe_layer_freq"), 1)
+    if frequency < 1:
+        frequency = 1
+    return layer_idx >= first_dense and layer_idx % frequency == 0
+
+
+def split_layer_indices(config: dict[str, any]) -> (list[int], list[int]):
+    """返回 ``(dense_layer_indices, moe_layer_indices)``。
+
+    ``n_routed_experts`` 缺失或为 0 的是全 dense 模型；``first_k_dense_replace``
+    控制前导 dense 层数，``moe_layer_freq`` 支持穿插式 dense 层。
+    """
+    num_layers = _int_of(config.get("num_hidden_layers"), 0)
+    dense: list[int] = []
+    moe: list[int] = []
+    layer_idx = 0
+    while layer_idx < num_layers:
+        if is_moe_layer(config, layer_idx):
+            moe.append(layer_idx)
+        else:
+            dense.append(layer_idx)
+        layer_idx += 1
+    return (dense, moe)

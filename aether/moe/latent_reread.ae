@@ -1,0 +1,18 @@
+"""``deepinfer/moe/latent_reread.py`` 的**局部**移植（P12）：只有不碰 torch 的 ``final_answer``。
+
+原模块是 MLA 潜空间重读（顶层 ``import torch``，其余函数都在张量上），属于 §三 的数据面；``longctx_suite``
+只用到这一个纯字符串函数，所以只移它。与原版逐字符一致的前提是 Aether 标准库的 ``str.lower()`` 与
+``str.strip()`` 已按 CPython 3.12 对齐（P12 补库）：
+
+* ``lower()`` 会把 ``İ``（U+0130）变成两个码位，于是 ``rfind`` 在小写串里的下标比原串大——原版拿这个下标去
+  切**原串**，结果会少掉字符（``"İİAnswer: 4444444"`` → ``"444444"``）。这里照样复刻，不修；
+* ``strip()`` 去掉的是 Python 的 29 个空白码位（含 ``\\x1c``–``\\x1f``），不是 Go 的 ``unicode.IsSpace``。
+"""
+
+
+# 最后一个 ``Answer:`` 之后的部分（不分大小写；没有就是整段），去掉首尾空白。
+def final_answer(text: str) -> str:
+    index = text.lower().rfind("answer:")
+    if index >= 0:
+        return text[index + len("answer:"):].strip()
+    return text.strip()

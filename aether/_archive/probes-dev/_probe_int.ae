@@ -1,0 +1,16 @@
+import binpack
+
+def run_all():
+    v: u64 = (1 as u64) << 63
+    print("v =", str(v), "type", type_name(v))
+    print("int(v) =", str(int(v)))
+    raw3 = binpack.pack_ints("<q", [-9223372036854775807 - 1])
+    got3 = binpack.unpack_ints("<q", raw3, 0)
+    print("i64 -2^63 ->", got3[0], "type", type_name(got3[0]), "str", str(got3[0]))
+    b = binpack.pack_ints("<BBBBBBBB", [0, 0, 0, 0, 0, 0, 0, 128])
+    g2 = binpack.index_u64(b, 0)
+    print("index_u64 =", str(g2), type_name(g2))
+    u = binpack.unpack_ints("<Q", b, 0)[0]
+    print("unpack Q =", str(u), type_name(u))
+
+run_all()

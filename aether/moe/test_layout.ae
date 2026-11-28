@@ -1,0 +1,91 @@
+# moe/layout.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_layout.py（exec 加载 Python 原版后跑出的 dense/moe 拆分、
+# is_moe_layer 单点、routed_expert_count 单点）。本脚本把同一份 config 以
+# dict 形式喂给 Aether 的 layout.ae，逐项比对。
+#
+# config 的 dict 形状与 Python SimpleNamespace 字段一一对应；json.loads_dict
+# 会把整数读成 int、null 读成 null，正好是 layout.ae 里 _int_of / _or_int
+# 期望的类型分布。
+
+import json
+import layout
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_layout.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def cfg_of(entry: dict[str, any]) -> dict[str, any]:
+    return entry["config"] as dict[str, any]
+
+
+def section(expected: dict[str, any], name: str) -> dict[str, any]:
+    return expected[name] as dict[str, any]
+
+
+def test_split(expected: dict[str, any]):
+    block = section(expected, "split")
+    for tag in block.keys():
+        entry = block[tag] as dict[str, any]
+        dense, moe = layout.split_layer_indices(cfg_of(entry))
+        check(f"split[{tag}].dense", str(dense), str(entry["dense"]))
+        check(f"split[{tag}].moe", str(moe), str(entry["moe"]))
+
+
+def test_split_edge(expected: dict[str, any]):
+    block = section(expected, "split_edge")
+    for tag in block.keys():
+        entry = block[tag] as dict[str, any]
+        dense, moe = layout.split_layer_indices(cfg_of(entry))
+        check(f"split_edge[{tag}].dense", str(dense), str(entry["dense"]))
+        check(f"split_edge[{tag}].moe", str(moe), str(entry["moe"]))
+
+
+def test_is_moe(expected: dict[str, any]):
+    block = section(expected, "is_moe")
+    for tag in block.keys():
+        entry = block[tag] as dict[str, any]
+        layer_idx = entry["layer_idx"] as int
+        got = layout.is_moe_layer(cfg_of(entry), layer_idx)
+        check(f"is_moe[{tag}]", str(got), str(entry["result"]))
+
+
+def test_routed(expected: dict[str, any]):
+    block = section(expected, "routed")
+    for tag in block.keys():
+        entry = block[tag] as dict[str, any]
+        got = layout.routed_expert_count(cfg_of(entry))
+        check(f"routed[{tag}]", str(got), str(entry["result"]))
+
+
+def run_all():
+    expected = json.loads_dict(os.read_file(EXPECTED_PATH))
+    test_split(expected)
+    test_split_edge(expected)
+    test_is_moe(expected)
+    test_routed(expected)
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"layout 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

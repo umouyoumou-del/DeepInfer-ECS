@@ -1,0 +1,731 @@
+# moe/gguf_split.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_gguf_split.py（桩替 gguf_index 后 exec 原版 Python，
+# 产出 18 个分片名 + 16 个 discover + 9 个 index + 2 个 close + 4 个 open
+# + 异常层级）。
+#
+# 与 Python 侧的对应关系：
+#   GGUFIndex(path, use_mmap=...)  → FakeFactory.open(path, use_mmap)
+#   part.tensors（dict 的键）      → FakeIndex.tensors（dict 的键）
+#   getattr(part, "close", None)   → part as? Closable（见 gguf_split.ae）
+#   isinstance(x, SplitGGUFIndex)  → x as? SplitGGUFIndex
+#
+# 三条与 oracle 对齐的编码约定：
+#   1. 成功返回的路径一律把 "\" 换成 "/" 再比（两侧共用同一套真实夹具目录，
+#      只是分隔符写法不同）；discover 的错误消息**不做**替换——Python 的 f-string
+#      里 str(Path) 带原生分隔符，Aether 侧由 os.join 拼出来也是原生分隔符，逐字比。
+#      基准里 oracle 那台机器上的夹具路径先换成本机路径再比（见下文「路径口径」）。
+#   2. 一个「探针」被编码成 "OK:<值>" 或 "ERR:<异常类名>:<消息>"，两侧同构。
+#   3. list 用逗号连接后比（张量名与分片名里都不含逗号）。
+
+import json
+import os
+import sys
+
+import gguf_error
+import gguf_split
+
+pass_count = 0
+fail_count = 0
+
+# 与 test_formats.ae / test_pyrepr.ae 同一套：sys.argv[0] 是 __file__ 的等价物，
+# abspath + dirname 后不依赖 cwd。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_gguf_split.json")
+FIX = os.join(HERE, "_fixtures_split")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def fail(tag: str, detail: str):
+    global fail_count
+    fail_count += 1
+    print(f"FAIL {tag}")
+    print(f"     {detail}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def under(base: str, name: str) -> str:
+    """os.join 只保证两参可用，多级路径就嵌套调用。"""
+    return os.join(base, name)
+
+
+def norm(path: str) -> str:
+    return path.replace("\\", "/")
+
+
+def norm_list(paths: list[str]) -> str:
+    parts: list[str] = []
+    for item in paths:
+        parts.append(norm(item))
+    return ",".join(parts)
+
+
+# ------------------------------------------------------------ 路径口径 --
+# 基准里有 34 处路径（discover / open 的成功路径列表与错误文案），全是 oracle 那台
+# 机器上的绝对路径。断言要比的是「找到的是不是这些夹具分片」，不是「在哪台机器上跑」。
+# 做法同 test_gguf_index.ae：比对前把**基准**里 oracle 的夹具路径改写成本机路径
+# （= 原版在本机上会打印什么），实测一侧不剥根、不折叠分隔符，原样比。
+#
+# 两种呈现，两侧各按自己机器上的真实呈现改写：
+#   "norm" —— 已把 "\" 换成 "/"：成功路径列表、open 的错误文案
+#   "raw"  —— 原串：discover 的错误文案（oracle 存的就是带原生分隔符的 str(Path)）
+ORACLE_FIX = ""
+ORACLE_SEP = ""
+
+# 路径分量只由这些字符组成（全部夹具的目录名、文件名都在其内）；遇到别的字符即路径结束。
+_PATH_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
+
+
+def relocate(text: str, old_dir: str, old_sep: str, new_dir: str, new_sep: str) -> str:
+    """把 text 里每一处以 old_dir 起头的路径改写成以 new_dir 起头。
+
+    old_dir 整体换成 new_dir；其后每一段「old_sep + 路径分量」换成「new_sep + 同一
+    分量」，直到下一个字符既不是 old_sep 也不是分量字符。路径以外的文字一字不动。
+    """
+    if old_dir == "" or old_sep == "":
+        return text
+    out = ""
+    pos = 0
+    while true:
+        hit = text.find(old_dir, pos)
+        if hit < 0:
+            break
+        out += text[pos:hit] + new_dir
+        pos = hit + len(old_dir)
+        while text.find(old_sep, pos) == pos:
+            start = pos + len(old_sep)
+            stop = start
+            while stop < len(text) and _PATH_CHARS.contains(str(text[stop])):
+                stop += 1
+            if stop == start:
+                break
+            out += new_sep + text[start:stop]
+            pos = stop
+    return out + text[pos:]
+
+
+def oracle_fix_dir(expected: dict[str, any]) -> str:
+    """oracle 机器上的夹具目录（已 norm）。
+
+    discover.plain_file 的输入是 FIX/d_plain/plain.gguf，非分片文件原样返回，所以
+    它的 ok[0] 去掉 "/d_plain/plain.gguf" 即得 FIX。其余 33 处路径都按它改写；
+    哪一处若不在这个目录下，改写不会发生，那条断言照样红。
+    """
+    case: dict[str, any] = as_map(as_map(expected["discover"])["plain_file"])
+    path = as_str(as_list(case["ok"])[0])
+    suffix = "/d_plain/plain.gguf"
+    if not path.endswith(suffix):
+        raise ValueError("discover.plain_file.ok[0] 不以 " + suffix + " 结尾：" + path)
+    return path.removesuffix(suffix)
+
+
+def native_sep_of(normed_abs: str) -> str:
+    """oracle 机器的原生分隔符：POSIX 绝对路径以单个 "/" 起头；Windows 的绝对路径
+    （norm 之后）以盘符 "X:/" 或 UNC 的 "//" 起头。"""
+    if normed_abs.startswith("/") and not normed_abs.startswith("//"):
+        return "/"
+    return "\\"
+
+
+def localize(want: str, form: str) -> str:
+    """把基准文本里 oracle 机器上的夹具路径改写成本机同一呈现下的路径（form 见上）。"""
+    if form == "norm":
+        return relocate(want, ORACLE_FIX, "/", norm(FIX), "/")
+    if form == "raw":
+        return relocate(want, ORACLE_FIX.replace("/", ORACLE_SEP), ORACLE_SEP, FIX, os.path.sep)
+    raise ValueError("未知的路径呈现：" + form)
+
+
+# ---------------------------------------------------------------- 编码 --
+# bool 必须排在 int 前面（Aether 里 bool 是 int 之外的独立类型，但保守起见）。
+def enc_str(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    # list[int] / list[str] 都不是 list[any]（泛型不协变），必须逐种窄化
+    ints = value as? list[int]
+    if ints != null:
+        parts: list[str] = []
+        for item in ints:
+            parts.append(str(item))
+        return ",".join(parts)
+
+    strs = value as? list[str]
+    if strs != null:
+        return ",".join(strs)
+
+    xs = value as? list[any]
+    if xs != null:
+        any_parts: list[str] = []
+        for item in xs:
+            any_parts.append(enc_str(item))
+        return ",".join(any_parts)
+
+    return str(value)
+
+
+def enc_record(rec: dict[str, any]) -> str:
+    """{"ok": v} → "OK:v"；{"error": T, "message": m} → "ERR:T:m"。"""
+    if rec.contains("error"):
+        return "ERR:" + as_str(rec["error"]) + ":" + as_str(rec["message"])
+    return "OK:" + enc_str(rec["ok"])
+
+
+def enc_nullable(text: str) -> str:
+    if len(text) == 0:
+        return "null"
+    return text
+
+
+# ------------------------------------------------------- GGUFIndex 的替身 --
+# 一个分片的档案；closed 是「真的被 close() 了吗」的观察点。
+class Part:
+    version: int
+    metadata: dict[str, any]
+    tensors: dict[str, any]
+    tag: str
+    closable: bool
+    closed: bool
+
+    def __init__(
+        self,
+        version: int,
+        metadata: dict[str, any],
+        tensors: list[str],
+        tag: str,
+        closable: bool,
+    ):
+        self.version = version
+        self.metadata = metadata
+        inner: dict[str, any] = {}
+        for name in tensors:
+            inner[name] = tag
+        self.tensors = inner
+        self.tag = tag
+        self.closable = closable
+        self.closed = false
+
+
+PARTS: dict[str, Part] = {}
+
+
+def add_part(
+    name: str,
+    count: int?,
+    no: int?,
+    tensors: list[str],
+    tag: str,
+    closable: bool,
+):
+    metadata: dict[str, any] = {}
+    if count != null:
+        metadata["split.count"] = count
+    if no != null:
+        metadata["split.no"] = no
+    PARTS[name] = Part(3, metadata, tensors, tag, closable)
+
+
+# oracle 里未知分片名会给一份「空档案」（version=3、无 metadata、无张量、无 close）。
+def part_for(path: str) -> Part:
+    key = os.basename(path)
+    if PARTS.contains(key):
+        return PARTS[key]
+    PARTS[key] = Part(3, {}, [], "default", false)
+    return PARTS[key]
+
+
+def copy_map(source: dict[str, any]) -> dict[str, any]:
+    out: dict[str, any] = {}
+    for key in source.keys():
+        out[key] = source[key]
+    return out
+
+
+class FakeIndex:
+    """实现 GGUFIndexLike；没有 close()，所以不会窄化成 Closable。"""
+
+    metadata: dict[str, any]
+    version: int
+    tensors: dict[str, any]
+    _part: Part
+
+    def __init__(self, part: Part):
+        self._part = part
+        self.version = part.version
+        self.metadata = copy_map(part.metadata)
+        self.tensors = copy_map(part.tensors)
+
+    def _mark(self, name: str) -> str:
+        return self._part.tag + ":" + name
+
+    def tensor(self, name: str) -> any:
+        if not self.tensors.contains(name):
+            # 这条消息永远到不了调用方：SplitGGUFIndex 先用 _owner 挡掉了不存在的
+            # 张量，给出的是「不在任何分片里」。这里只要能抛就行。
+            raise KeyError("GGUF tensor " + name + " was not found")
+        return self._mark(name)
+
+    def tensor_names(self, prefix: str = "") -> list[str]:
+        out: list[str] = []
+        for name in sorted(self.tensors.keys()):
+            if name.startswith(prefix):
+                out.append(name)
+        return out
+
+    def read_tensor(self, name: str) -> any:
+        self.tensor(name)
+        return "read:" + self._mark(name)
+
+    def expert_tensor(self, name: str, expert_index: int) -> any:
+        self.tensor(name)
+        return "expert:" + str(expert_index) + ":" + self._mark(name)
+
+
+class ClosableFakeIndex(FakeIndex):
+    def close(self):
+        self._part.closed = true
+
+
+class FakeFactory:
+    def open(self, path: str, use_mmap: bool) -> gguf_split.GGUFIndexLike:
+        part = part_for(path)
+        if part.closable:
+            return ClosableFakeIndex(part)
+        return FakeIndex(part)
+
+
+# ---------------------------------------------------------------- 用例表 --
+# 逐条对应 oracle 的 INDEX_SPECS / CLOSE_SPECS。张量顺序刻意与 oracle 不同
+#（s1 先给 t.c 再给 t.a），用来钉住 tensor_names 的排序行为。
+def load_spec(tag: str) -> list[str]:
+    PARTS.clear()
+
+    if tag == "i_ok":
+        add_part("s1.gguf", 2, 0, ["blk.0.attn", "blk.1.attn"], "S1", false)
+        add_part("s2.gguf", 2, 1, ["blk.2.attn", "blk.0.feed"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_dup_tensor":
+        add_part("s1.gguf", 2, 0, ["blk.0.attn", "same"], "S1", false)
+        add_part("s3.gguf", 2, 1, ["same"], "S3", false)
+        return ["s1.gguf", "s3.gguf"]
+
+    if tag == "i_no_paths":
+        return []
+
+    if tag == "i_count_disagree":
+        add_part("s1.gguf", 2, 0, ["a"], "S1", false)
+        add_part("s2.gguf", 3, 1, ["b"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_count_wrong":
+        add_part("s1.gguf", 3, 0, ["a"], "S1", false)
+        add_part("s2.gguf", 3, 1, ["b"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_count_missing":
+        add_part("s1.gguf", null, null, ["a"], "S1", false)
+        add_part("s2.gguf", null, null, ["b"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_splitno_dup":
+        add_part("s1.gguf", 2, 0, ["a"], "S1", false)
+        add_part("s2.gguf", 2, 0, ["b"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_splitno_missing":
+        add_part("s1.gguf", 2, null, ["a"], "S1", false)
+        add_part("s2.gguf", 2, null, ["b"], "S2", false)
+        return ["s1.gguf", "s2.gguf"]
+
+    if tag == "i_three_shards":
+        add_part("s1.gguf", 3, 0, ["t.c", "t.a"], "S1", false)
+        add_part("s2.gguf", 3, 1, ["t.b"], "S2", false)
+        add_part("s4.gguf", 3, 2, ["t.z"], "S4", false)
+        return ["s1.gguf", "s2.gguf", "s4.gguf"]
+
+    if tag == "c_no_close":
+        add_part("c1.gguf", 2, 0, ["a"], "C1", false)
+        add_part("c2.gguf", 2, 1, ["b"], "C2", false)
+        return ["c1.gguf", "c2.gguf"]
+
+    if tag == "c_closable":
+        add_part("c1.gguf", 2, 0, ["a"], "C1", true)
+        add_part("c2.gguf", 2, 1, ["b"], "C2", true)
+        return ["c1.gguf", "c2.gguf"]
+
+    return []
+
+
+PROBE_KINDS: list[str] = ["owner", "tensor", "read", "expert"]
+
+# 基准里「查不存在的张量」这四个字段的键名——只有 owner 带 tensor_ 前缀。
+PROBE_MISSING_FIELDS: dict[str, str] = {
+    "owner": "tensor_owner_missing",
+    "tensor": "tensor_missing",
+    "read": "read_missing",
+    "expert": "expert_missing",
+}
+
+
+def call_probe(index: gguf_split.SplitGGUFIndex, kind: str, name: str) -> str:
+    try:
+        if kind == "owner":
+            return "OK:" + str(index.tensor_owner(name))
+        if kind == "tensor":
+            return "OK:" + enc_str(index.tensor(name))
+        if kind == "read":
+            return "OK:" + enc_str(index.read_tensor(name))
+        return "OK:" + enc_str(index.expert_tensor(name, 7))
+    except Exception as e:
+        return "ERR:" + type_name(e) + ":" + e.message
+
+
+# ---------------------------------------------------------------- 分片名 --
+def test_shard_names(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["shard_names"])
+    for key in table.keys():
+        name = as_str(key)
+        check(f"shard_names[{name}]", enc_str(gguf_split.shard_name_parts(name)), enc_str(table[key]))
+
+
+# ---------------------------------------------------------------- discover --
+def discover_paths() -> dict[str, str]:
+    return {
+        "ok_shard_middle": under(under(FIX, "d_ok"), "m-00002-of-00003.gguf"),
+        "ok_directory": under(FIX, "d_ok"),
+        "plain_file": under(under(FIX, "d_plain"), "plain.gguf"),
+        "two_models": under(under(FIX, "d_two"), "m-00001-of-00002.gguf"),
+        "two_models_dir": under(FIX, "d_two"),
+        "missing_middle": under(under(FIX, "d_gap"), "m-00001-of-00003.gguf"),
+        "missing_first": under(under(FIX, "d_gap_first"), "m-00002-of-00003.gguf"),
+        "empty_dir": under(FIX, "d_empty"),
+        "other_total_ignored": under(under(FIX, "d_othertotal"), "m-00001-of-00003.gguf"),
+        "greedy_stem": under(under(FIX, "d_greedy"), "a-b-00001-of-00002.gguf"),
+        "nested": under(under(under(FIX, "d_nested"), "n"), "n-00002-of-00002.gguf"),
+        "single_shard": under(FIX, "d_single"),
+        "unpadded": under(under(FIX, "d_unpadded"), "u-2-of-3.gguf"),
+        "noise_ignored": under(under(FIX, "d_noise"), "m-00002-of-00003.gguf"),
+        "nonexistent_file": under(under(FIX, "d_empty"), "ghost-00001-of-00002.gguf"),
+        "nonexistent_dir": under(FIX, "no_such_dir"),
+    }
+
+
+def enc_discover(want: dict[str, any]) -> str:
+    if want.contains("error"):
+        return "ERR:" + as_str(want["error"]) + ":" + localize(as_str(want["message"]), "raw")
+    parts: list[str] = []
+    for item in as_list(want["ok"]):
+        parts.append(as_str(item))
+    return "OK:" + localize(",".join(parts), "norm")
+
+
+def test_discover(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["discover"])
+    paths = discover_paths()
+
+    for key in table.keys():
+        tag = as_str(key)
+        path = paths[tag]
+        got: str = ""
+        try:
+            found = gguf_split.discover_split_shards(path)
+            got = "OK:" + norm_list(found)
+        except Exception as e:
+            # 消息不 norm：Python 侧存的就是带反斜杠的原串
+            got = "ERR:" + type_name(e) + ":" + e.message
+        check(f"discover[{tag}]", got, enc_discover(as_map(table[key])))
+
+
+# ---------------------------------------------------------------- index --
+def check_index_body(name: str, index: gguf_split.SplitGGUFIndex, case: dict[str, any], paths: list[str]):
+    check(f"index[{name}].shard_count", str(index.shard_count), enc_str(case["shard_count"]))
+    check(f"index[{name}].len", str(len(index)), enc_str(case["len"]))
+    check(f"index[{name}].version", str(index.version), enc_str(case["version"]))
+    check(
+        f"index[{name}].metadata_keys",
+        enc_str(sorted(index.metadata.keys())),
+        enc_str(case["metadata_keys"]),
+    )
+    check(f"index[{name}].tensor_names", enc_str(index.tensor_names()), enc_str(case["tensor_names"]))
+
+    stats: dict[str, any] = index.stats()
+    want_stats: dict[str, any] = as_map(case["stats"])
+    check(f"index[{name}].stats.shards", enc_str(stats["shards"]), enc_str(want_stats["shards"]))
+    check(f"index[{name}].stats.tensors", enc_str(stats["tensors"]), enc_str(want_stats["tensors"]))
+    check(
+        f"index[{name}].stats.paths",
+        enc_str(stats["paths"] as list[str]),
+        enc_str(want_stats["paths"]),
+    )
+
+    prefixes: dict[str, any] = as_map(case["prefixes"])
+    for key in prefixes.keys():
+        prefix = as_str(key)
+        check(
+            f"index[{name}].prefix[{prefix}]",
+            enc_str(index.tensor_names(prefix)),
+            enc_str(prefixes[key]),
+        )
+
+    for kind in PROBE_KINDS:
+        table: dict[str, any] = as_map(case[kind])
+        for key in table.keys():
+            tname = as_str(key)
+            check(
+                f"index[{name}].{kind}[{tname}]",
+                call_probe(index, kind, tname),
+                enc_record(as_map(table[key])),
+            )
+
+    for kind in PROBE_KINDS:
+        field = PROBE_MISSING_FIELDS[kind]
+        check(
+            f"index[{name}].{field}",
+            call_probe(index, kind, "ghost"),
+            enc_record(as_map(case[field])),
+        )
+
+    # metadata 是浅拷贝：改索引上的不影响分片
+    index.metadata["injected"] = 1
+    isolated = false
+    if not index.parts[0].metadata.contains("injected"):
+        isolated = true
+    check(
+        f"index[{name}].metadata_copy_isolated",
+        enc_str(isolated),
+        enc_str(case["metadata_copy_isolated"]),
+    )
+
+    for path in paths:
+        PARTS[path].closed = false
+    index.close()
+    want_closed = as_list(case["closed"])
+    position = 0
+    for path in paths:
+        check(
+            f"index[{name}].closed[{position}]",
+            enc_str(PARTS[path].closed),
+            enc_str(want_closed[position]),
+        )
+        position += 1
+    for path in paths:
+        PARTS[path].closed = false
+
+
+def test_index(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["index"])
+
+    for key in table.keys():
+        name = as_str(key)
+        case: dict[str, any] = as_map(table[key])
+        paths = load_spec(name)
+
+        kind = ""
+        message = ""
+        built: any = null
+        try:
+            built = gguf_split.SplitGGUFIndex(paths, FakeFactory(), false)
+        except Exception as e:
+            kind = type_name(e)
+            message = e.message
+
+        if case.contains("error"):
+            check(f"index[{name}].kind", enc_nullable(kind), as_str(case["error"]))
+            check(f"index[{name}].message", enc_nullable(message), as_str(case["message"]))
+            continue
+
+        if len(kind) > 0:
+            fail(f"index[{name}].constructed", "抛出 " + kind + ": " + message)
+            continue
+
+        index = built as gguf_split.SplitGGUFIndex
+        check_index_body(name, index, case, paths)
+
+
+# ---------------------------------------------------------------- close --
+def test_close(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["close"])
+
+    for key in table.keys():
+        name = as_str(key)
+        case: dict[str, any] = as_map(table[key])
+        paths = load_spec(name)
+
+        index = gguf_split.SplitGGUFIndex(paths, FakeFactory(), false)
+        error = ""
+        try:
+            index.close()
+        except Exception as e:
+            error = type_name(e)
+        check(
+            f"close[{name}].close_error",
+            enc_nullable(error),
+            enc_str(case["close_error"]),
+        )
+
+        want_closed = as_list(case["closed"])
+        position = 0
+        for path in paths:
+            check(
+                f"close[{name}].closed[{position}]",
+                enc_str(PARTS[path].closed),
+                enc_str(want_closed[position]),
+            )
+            position += 1
+
+
+# ---------------------------------------------------------------- open --
+def open_paths() -> dict[str, str]:
+    return {
+        "open_dir": under(FIX, "d_ok"),
+        "open_shard": under(under(FIX, "d_ok"), "m-00001-of-00003.gguf"),
+        "open_plain": under(under(FIX, "d_plain"), "plain.gguf"),
+        "open_two_models": under(FIX, "d_two"),
+    }
+
+
+def enc_open(want: dict[str, any]) -> str:
+    if want.contains("error"):
+        return "ERR:" + as_str(want["error"]) + ":" + localize(norm(as_str(want["message"])), "norm")
+    ok: dict[str, any] = as_map(want["ok"])
+    kind = as_str(ok["kind"])
+    if kind == "split":
+        return (
+            "OK:split:" + enc_str(ok["shard_count"])
+            + ":" + enc_str(ok["tensor_names"])
+            + ":" + localize(enc_str(ok["paths"]), "norm")
+        )
+    return "OK:single:" + enc_str(ok["tensor_names"])
+
+
+def test_open(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["open"])
+    paths = open_paths()
+
+    # oracle 在开测前显式注册了 plain.gguf（有张量 dense.w）；其余夹具分片走空档案
+    PARTS.clear()
+    add_part("plain.gguf", null, null, ["dense.w"], "PLAIN", false)
+
+    for key in table.keys():
+        tag = as_str(key)
+        path = paths[tag]
+        got: str = ""
+        try:
+            opened: any = gguf_split.open_gguf(path, FakeFactory(), false)
+            split = opened as? gguf_split.SplitGGUFIndex
+            if split != null:
+                got = (
+                    "OK:split:" + str(split.shard_count)
+                    + ":" + enc_str(split.tensor_names())
+                    + ":" + norm_list(split.paths)
+                )
+            else:
+                single = opened as? FakeIndex
+                if single == null:
+                    got = "OK:unknown"
+                else:
+                    got = "OK:single:" + enc_str(single.tensor_names())
+        except Exception as e:
+            # 错误消息里含目录路径，两侧都 norm 成 "/" 再比
+            got = "ERR:" + type_name(e) + ":" + norm(e.message)
+        check(f"open[{tag}]", got, enc_open(as_map(table[tag])))
+
+
+# ---------------------------------------------------------------- 异常层级 --
+def caught_as_gguf() -> bool:
+    try:
+        raise gguf_split.SplitGGUFError("boom")
+    except gguf_error.GGUFError:
+        return true
+    except:
+        return false
+
+
+def test_hierarchy(expected: dict[str, any]):
+    want: dict[str, any] = as_map(expected["user_defined_error"])
+
+    err: any = gguf_split.SplitGGUFError("boom")
+    is_gguf = err as? gguf_error.GGUFError
+    is_runtime = err as? RuntimeError
+    check(
+        "user_defined_error.split_is_gguf",
+        enc_str(is_gguf != null),
+        enc_str(want["split_is_gguf"]),
+    )
+    check(
+        "user_defined_error.gguf_is_runtime",
+        enc_str(is_runtime != null),
+        enc_str(want["gguf_is_runtime"]),
+    )
+    check(
+        "user_defined_error.caught_as_gguf",
+        enc_str(caught_as_gguf()),
+        enc_str(want["caught_as_gguf"]),
+    )
+
+
+# ---------------------------------------------------------------- 入口 --
+def run_all():
+    global ORACLE_FIX
+    global ORACLE_SEP
+    with open(EXPECTED_PATH, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    expected: dict[str, any] = as_map(root)
+
+    ORACLE_FIX = oracle_fix_dir(expected)
+    ORACLE_SEP = native_sep_of(ORACLE_FIX)
+
+    test_shard_names(expected)
+    test_discover(expected)
+    test_index(expected)
+    test_close(expected)
+    test_open(expected)
+    test_hierarchy(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

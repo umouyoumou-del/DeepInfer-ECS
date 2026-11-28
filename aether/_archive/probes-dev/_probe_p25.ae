@@ -1,0 +1,28 @@
+import json
+import model_spec
+
+print("float 1e-06 ->", str(1e-06))
+print("float 10000.0 ->", str(10000.0))
+print("float 0.0 ->", str(0.0))
+print("float 8.0 ->", str(8.0))
+
+d: dict[str, any] = {}
+print("empty dict json ->", json.dumps(d, 0))
+
+d2: dict[str, any] = {}
+d2["k"] = 1
+print("dict json ->", json.dumps(d2, 0))
+
+bools: list[bool] = []
+bools.append(true)
+bools.append(false)
+print("bool list json ->", json.dumps(bools, 0))
+
+sp = model_spec.ModelSpec(
+    "qwen2", "Qwen2ForCausalLM", "qwen2",
+    64, 128, 2, 4, 2, 16, 512, 128,
+    1e-06, 10000.0, false, 0.0, "silu", "swiglu", false,
+)
+print("dtype str ->", str(sp.dtype))
+print("kv groups ->", sp.num_key_value_groups)
+print("keys of to_dict ->", len(sp.to_dict().keys()))

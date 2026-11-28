@@ -1,0 +1,185 @@
+"""模型目录 / 量化 checkpoint 的静态能力探测（对应 ``deepinfer/model_probe.py``，P11）。
+
+只读文件、不分配权重，返回一份可 JSON 序列化的报告。与原版逐行同构，要点：
+
+* ``report`` 的**键序**就是原版 dict 的插入顺序（``update`` 对已有键原位改值、新键追加）；
+* ``str(Path(path))`` 规范化、``.suffix``、``glob("*.gguf")``（大小写敏感、点文件与目录都算、
+  排序后恰好一个才算）都按 ``pypath`` 复刻；
+* ``config.get(...)`` 取出的 JSON 值在原版里经 ``str()`` / ``bool()`` / ``(x or [""])[0]``，
+  这里用 ``pyvalue`` 的同名语义（``str(None)`` 是 ``None``、字符串取首字符、dict 按键 0 取
+  必 KeyError、标量不可下标都照原版抛出、不被吞掉）；
+* 成功分支的 ``report.update({...})`` 里有一处取不到（V4.1 的结果树没有 ``model_type``），
+  原版整个字面量都不会写进去——这里同样先把所有值算完再一次性写入。
+
+依赖：``quantization.formats``（P1）、``hugging_face.config``（本轮，含 V4.1 构建器）。
+"""
+
+import json
+import os
+
+import core.attrdict
+import hugging_face.config as hfcfg
+import pypath
+import pyvalue
+import quantization.formats as formats
+
+
+_TOKENIZER_FILES: list[str] = [
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "tokenizer.model",
+    "special_tokens_map.json",
+    "vocab.json",
+    "merges.txt",
+]
+
+
+# 原版 ``_read_json``：读不到（OSError）或不是合法 JSON（JSONDecodeError）给 {}；不是对象也给 {}。
+def _read_json(path: str) -> dict[str, any]:
+    empty: dict[str, any] = {}
+    text = ""
+    try:
+        # 原版 path.read_text(encoding="utf-8")：BOM 保留（随后解析失败给 {}）；非法 UTF-8 抛
+        # UnicodeDecodeError，原版的 except (OSError, JSONDecodeError) 不接它，这里同样不接。
+        text = os.read_text(path, "utf-8")
+    except IOError:
+        return empty
+    value: any = null
+    try:
+        value = json.loads(text)
+    except JSONError:
+        return empty
+    d = value as? dict[str, any]
+    if d == null:
+        return empty
+    return d
+
+
+# 原版 ``_find_gguf``：本身是 .gguf 文件（后缀不分大小写）；或目录下 ``glob("*.gguf")`` 恰好一个。
+def _find_gguf(path: str) -> str?:
+    if os.is_file(path) and pypath.suffix(path).lower() == ".gguf":
+        return path
+    if os.is_dir(path):
+        names: list[str] = []
+        for n in os.listdir(path):
+            if n.endswith(".gguf"):
+                names.append(n)
+        names = sorted(names)
+        if len(names) == 1:
+            return pypath.join(path, names[0])
+    return null
+
+
+def _get_or(d: dict[str, any], key: str, default: any) -> any:
+    if d.contains(key):
+        return d[key]
+    return default
+
+
+def _attr(obj: any, name: str) -> any:
+    """``obj.name``：原版拿到的是 AttrDict，缺键抛 AttributeError(name)。"""
+    return (obj as attrdict.AttrDict).get_attr(name)
+
+
+# 返回一份可 JSON 序列化的支持报告，不分配任何权重。
+def probe_model(path: str) -> dict[str, any]:
+    root = pypath.normalize(path)
+    report: dict[str, any] = {}
+    report["path"] = root
+    report["exists"] = os.exists(root)
+    report["supported"] = false
+    report["runtime_ready"] = false
+    report["reason"] = ""
+    if not os.exists(root):
+        report["reason"] = "path does not exist"
+        return report
+
+    gguf_file = _find_gguf(root)
+    if gguf_file != null:
+        report["format"] = "gguf"
+        report["gguf_file"] = gguf_file
+        report["supported"] = true
+        report["runtime_ready"] = false
+        report["reason"] = "GGUF must be converted to layered W4A16 before serving"
+        report["conversion_required"] = true
+        return report
+    if not os.is_dir(root):
+        report["reason"] = "expected an HF model directory or a single .gguf file"
+        return report
+
+    config = _read_json(pypath.join(root, "config.json"))
+    if len(config) == 0:
+        report["reason"] = "missing or invalid config.json"
+        return report
+    architecture = pyvalue.py_str(pyvalue.first_or_empty(_get_or(config, "architectures", null)))
+    model_type = pyvalue.py_str(_get_or(config, "model_type", ""))
+    report["architecture"] = architecture
+    report["model_type"] = model_type
+    report["quantization"] = _get_or(config, "quantization_config", null)
+
+    manifest = _read_json(pypath.join(root, "manifest.json"))
+    manifest_format = pyvalue.py_str(_get_or(manifest, "format", ""))
+    tokenizer_files: list[str] = []
+    for name in _TOKENIZER_FILES:
+        if os.is_file(pypath.join(root, name)):
+            tokenizer_files.append(name)
+    tokenizer_config = _read_json(pypath.join(root, "tokenizer_config.json"))
+    chat_template = _get_or(tokenizer_config, "chat_template", null)
+    report["tokenizer_files"] = tokenizer_files
+    report["has_chat_template"] = pyvalue.truthy(chat_template)
+
+    if manifest_format.startswith("deepinfer_w4a16"):
+        report["format"] = "deepinfer_w4a16"
+        report["supported"] = true
+        report["runtime_ready"] = true
+        report["reason"] = "native SM86 layered W4A16 checkpoint"
+        report["manifest"] = manifest
+        return report
+
+    try:
+        info = formats.detect_source_format(root)
+        report["format"] = info.format
+        q: dict[str, any] = {}
+        q["format"] = info.format
+        q["bits"] = info.bits
+        q["group_size"] = info.group_size
+        q["layout"] = info.layout
+        q["desc_act"] = info.desc_act
+        report["quantization"] = q
+        report["conversion_required"] = true
+        report["reason"] = "detected " + info.format + "; convert it to layered W4A16 before serving"
+    except formats.UnsupportedQuantFormatError:
+        report["format"] = "hf_dense"
+        report["reason"] = "HF dense weights; no W4A16 manifest found"
+
+    try:
+        model_cfg = hfcfg.load_hf_model_config(pypath.join(root, "config.json"))
+        gpt = _attr(model_cfg, "gpt")
+        # 原版 report.update({...}) 的字面量自左向右求值；任何一处抛出，一个键都不写。
+        model_family = _attr(model_cfg, "model_type")
+        hidden_size = pyvalue.py_int(_attr(gpt, "hidden_size"))
+        num_hidden_layers = pyvalue.py_int(_attr(gpt, "num_hidden_layers"))
+        num_attention_heads = pyvalue.py_int(_attr(gpt, "num_attention_heads"))
+        num_key_value_heads = pyvalue.py_int(_attr(gpt, "num_key_value_heads"))
+        head_dim = pyvalue.py_int(_attr(gpt, "head_dim"))
+        use_sliding_window = pyvalue.truthy(_attr(gpt, "use_sliding_window"))
+        sliding_window = _attr(gpt, "sliding_window")
+        rope_scaling = _attr(gpt, "rope_scaling")
+        report["supported"] = true
+        report["model_family"] = model_family
+        report["hidden_size"] = hidden_size
+        report["num_hidden_layers"] = num_hidden_layers
+        report["num_attention_heads"] = num_attention_heads
+        report["num_key_value_heads"] = num_key_value_heads
+        report["head_dim"] = head_dim
+        report["use_sliding_window"] = use_sliding_window
+        report["sliding_window"] = sliding_window
+        report["rope_scaling"] = rope_scaling
+        if not pyvalue.truthy(_get_or(report, "conversion_required", null)):
+            report["reason"] = ("config is supported by the source model executor; serving needs "
+                                + "a layered W4A16 conversion or a configured dense backend")
+    except Exception as exc:
+        report["supported"] = false
+        report["reason"] = exc.message
+        report["error_type"] = type_name(exc)
+    return report

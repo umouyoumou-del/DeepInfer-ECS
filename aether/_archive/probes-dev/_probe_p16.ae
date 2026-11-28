@@ -1,0 +1,34 @@
+import os
+import json
+
+def enc_str(value: any) -> str:
+    if value == null:
+        return "null"
+    b = value as? bool
+    if b != null:
+        if b: return "true"
+        return "false"
+    i = value as? int
+    if i != null: return str(i)
+    f = value as? float
+    if f != null: return str(f)
+    s = value as? str
+    if s != null: return s
+    di = value as? dict[str, any]
+    if di != null:
+        parts: list[str] = []
+        for k in di.keys():
+            parts.append(k + "=" + enc_str(di[k]))
+        return "{" + ",".join(parts) + "}"
+    xs = value as? list[any]
+    if xs != null:
+        parts2: list[str] = []
+        for item in xs:
+            parts2.append(enc_str(item))
+        return "[" + ",".join(parts2) + "]"
+    return str(value)
+
+doc: any = json.loads_dict(os.read_file("X:/DeepInfer-ECS/aether/expected_model_spec.json"))
+m = doc as dict[str, any]
+print("eos none ->", enc_str(m["single_eos"]))
+print("ok")

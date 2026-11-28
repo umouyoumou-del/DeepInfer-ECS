@@ -1,0 +1,293 @@
+# deepinfer/moe/memory_backend.py 的 Aether 移植。
+#
+# 语义一一对应：ECS 的调度器不再假设「专家激活必须先拷到 pinned host 内存」，
+# 而是通过 ExpertTransport 契约取激活值；StagedTransport 包装既有的 PCIe/NCCL
+# client（仍要拷贝），UnifiedMemoryTransport 干脆不拷（submit 原样交回）。
+#
+# 与 Python 原版的对应关系
+# ------------------------
+#   @dataclass(slots=True)          → class + 显式 __init__（字段顺序逐字对齐）
+#   threading.Lock + with self._lock → Mutex + `with self._lock:`（不可重入，与 Python 同）
+#   Protocol(runtime_checkable)     → interface（Aether 接口天然是结构化的，
+#                                     与 Go 相同：只要方法/属性签名齐全就自动实现）
+#   hasattr(x, "f") / getattr(x,"f",d) → `x as? 能力接口`，null 即「没有」
+#   type(x).__name__                → type_name(x)（实测与 Python 一致：int / dict / 类名）
+#
+# 两处已知且有意为之的差异
+# ------------------------
+# 1. 接口匹配是**签名精确**的，不像 hasattr 只认名字。因此 `supports_concurrent_submit`
+#    必须是 bool、`in_flight` 必须是 int，否则 `as?` 判定为 null（Python 会先
+#    getattr 成功再 bool()/int() 转换）。本仓库这两个属性只有这两种类型，故不影响；
+#    若将来有 client 用 0/1 当布尔，需要回来加一个 int 版本的能力接口。
+# 2. 静态类型下 `client` 是 any，方法调用前要先 `as?` 窄化；缺方法时抛 RuntimeError
+#    并带类型名，而 Python 会在这里抛 AttributeError（同样的调用点、同样的「不可用」
+#    结论，只是异常类型/文案不同）。所有既有用例喂的都是完整对象，观察不到差异。
+
+
+
+# ---------------------------------------------------------------- 契约接口 --
+# 对应 Python 的 ExpertTransport：MoE 运行时要求专家传输具备的能力。
+interface ExpertTransport:
+    prop name -> str
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any
+
+    def wait_chunk(self, pending: any) -> any
+
+    def close() -> void
+
+    def metrics() -> dict[str, any]
+
+
+# ---- 单能力接口：把 Python 里的 getattr/hasattr 拆成可判定的最小契约 ----
+interface HasName:
+    prop name -> str
+
+
+interface HasMetrics:
+    def metrics() -> dict[str, any]
+
+
+interface HasInFlight:
+    prop in_flight -> int
+
+
+interface HasConcurrentSubmit:
+    prop supports_concurrent_submit -> bool
+
+
+interface HasComputeChunk:
+    def compute_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any
+
+
+# StagedTransport 的 client 在 Python 里是 Any（duck-typing），
+# 这里拆成三个能力接口，缺哪个就报哪个。
+interface Submitter:
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any
+
+
+interface Waiter:
+    def wait_chunk(pending: any) -> any
+
+
+interface Clerk:
+    def close() -> void
+
+
+# LocalPending.wait() 的最小契约：零拷贝路径的 wait_chunk 靠它收尾。
+interface Waitable:
+    def wait() -> any
+
+
+# 已经在排队、无需搬运的 chunk（对应 Python 的 LocalPending）。
+class LocalPending:
+    tokens: any
+    layer_idx: int
+
+    def __init__(self, tokens: any, layer_idx: int = 0):
+        self.tokens = tokens
+        self.layer_idx = layer_idx
+
+    def wait(self) -> any:
+        return self.tokens
+
+
+# ------------------------------------------------------------ 零拷贝后端 --
+class UnifiedMemoryTransport:
+    name: str
+    supports_concurrent_submit: bool
+    chunks: int
+    bytes_staged: int
+    peak_inflight: int
+    _inflight: int
+    _closed: bool
+    _lock: Mutex
+
+    def __init__(self):
+        self.name = "unified_memory"
+        self.supports_concurrent_submit = true
+        self.chunks = 0
+        self.bytes_staged = 0
+        self.peak_inflight = 0
+        self._inflight = 0
+        self._closed = false
+        self._lock = Mutex()
+
+    # 把「拿到的那个张量」原样交回：统一内存设备上专家核原地读它，
+    # 因此没有 staging buffer、没有 H2D 拷贝、也没有双缓冲槽位。
+    #
+    # 返回类型写成 any 而不是 LocalPending：Aether 的接口匹配是签名精确的，
+    # ExpertTransport 里声明的是 `-> any`（Python 的 Protocol 同样写 Any），
+    # 若这里窄成 LocalPending 就不再满足契约（实测 as? ExpertTransport 变 null）。
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        if self._closed:
+            raise RuntimeError("expert transport is closed")
+        with self._lock:
+            self.chunks += 1
+            self._inflight += 1
+            self.peak_inflight = max(self.peak_inflight, self._inflight)
+        return LocalPending(tokens, layer_idx)
+
+    def wait_chunk(self, pending: any) -> any:
+        with self._lock:
+            self._inflight = max(0, self._inflight - 1)
+        w = pending as? Waitable
+        if w == null:
+            raise RuntimeError(f"pending of type {type_name(pending)} has no wait()")
+        return w.wait()
+
+    def compute_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        return self.wait_chunk(
+            self.submit_chunk(layer_idx, expert_ids, tokens, counts)
+        )
+
+    def close():
+        self._closed = true
+
+    prop in_flight -> int:
+        return self._inflight
+
+    # Python 侧关闭状态是私有字段 _closed，测试与原版同模块可以直接读；
+    # Aether 的 `_` 成员跨模块不可见，所以开一个只读观察点给对齐脚本用。
+    # 除「能读」之外不改变任何行为，也不进入 ExpertTransport 契约。
+    prop closed -> bool:
+        return self._closed
+
+    def metrics(self) -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["backend"] = self.name
+        out["chunks"] = self.chunks
+        out["bytes_staged"] = self.bytes_staged
+        out["peak_inflight"] = self.peak_inflight
+        out["staging_required"] = false
+        return out
+
+
+# ------------------------------------------------------- 拷贝式后端的包装 --
+class StagedTransport:
+    client: any
+    name: str
+
+    def __init__(self, client: any, name: str = "staged_pcie"):
+        self.client = client
+        self.name = name
+
+    prop supports_concurrent_submit -> bool:
+        c = self.client as? HasConcurrentSubmit
+        if c == null:
+            return false
+        return bool(c.supports_concurrent_submit)
+
+    def submit_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        s = self.client as? Submitter
+        if s == null:
+            raise RuntimeError(
+                f"client {type_name(self.client)} has no submit_chunk"
+            )
+        return s.submit_chunk(layer_idx, expert_ids, tokens, counts)
+
+    def wait_chunk(self, pending: any) -> any:
+        w = self.client as? Waiter
+        if w == null:
+            raise RuntimeError(f"client {type_name(self.client)} has no wait_chunk")
+        return w.wait_chunk(pending)
+
+    # client 自己有 compute_chunk 就用它；否则退回 submit + wait
+    # （对应 Python 的 hasattr(self.client, "compute_chunk") 分支）。
+    def compute_chunk(
+        self, layer_idx: int, expert_ids: list[int], tokens: any, counts: list[int]
+    ) -> any:
+        c = self.client as? HasComputeChunk
+        if c != null:
+            return c.compute_chunk(layer_idx, expert_ids, tokens, counts)
+        return self.wait_chunk(
+            self.submit_chunk(layer_idx, expert_ids, tokens, counts)
+        )
+
+    def close():
+        c = self.client as? Clerk
+        if c == null:
+            raise RuntimeError(f"client {type_name(self.client)} has no close")
+        c.close()
+
+    prop in_flight -> int:
+        f = self.client as? HasInFlight
+        if f == null:
+            return 0
+        return int(f.in_flight)
+
+    # payload.setdefault("backend", self.name) 只在 client 没给 backend 时补上；
+    # staging_required 则无条件盖成 true（这条路径就是要拷贝）。
+    def metrics(self) -> dict[str, any]:
+        payload: dict[str, any] = {}
+        m = self.client as? HasMetrics
+        if m != null:
+            payload = dict(m.metrics())
+        payload.setdefault("backend", self.name)
+        payload["staging_required"] = true
+        return payload
+
+
+# ------------------------------------------------------------ 状态用小工具 --
+# 等价 Python 的 bool(x)。
+#
+# 注意：Aether 的 bool(any) 不是 Python 的真值判断——any 装的是 Go 的接口值，
+# 只要非 nil 就为 true，所以 bool(装 false 的 any) == true（实测）。必须先用
+# as? 窄化再判。这里覆盖 metrics 里会出现的标量类型；list/dict 维度对齐不了
+# （as? 要求类型实参精确，list[int] 不匹配 list[any]），落到末尾按「非空」处理。
+def truthy(value: any) -> bool:
+    if value == null:
+        return false
+    b = value as? bool
+    if b != null:
+        return b
+    i = value as? int
+    if i != null:
+        return i != 0
+    f = value as? float
+    if f != null:
+        return f != 0.0
+    s = value as? str
+    if s != null:
+        return s.length > 0
+    return true
+
+
+# 对应 Python 的 describe()：给调度器的状态载荷用。
+def describe(transport: any) -> dict[str, any]:
+    metrics: dict[str, any] = {}
+    m = transport as? HasMetrics
+    if m != null:
+        metrics = m.metrics()
+
+    backend = type_name(transport)
+    n = transport as? HasName
+    if n != null:
+        backend = n.name
+
+    staging_required = true
+    if metrics.contains("staging_required"):
+        staging_required = truthy(metrics["staging_required"])
+
+    concurrent_submit = false
+    c = transport as? HasConcurrentSubmit
+    if c != null:
+        concurrent_submit = truthy(c.supports_concurrent_submit)
+
+    out: dict[str, any] = {}
+    out["backend"] = backend
+    out["staging_required"] = staging_required
+    out["concurrent_submit"] = concurrent_submit
+    return out

@@ -1,0 +1,373 @@
+# worker_pool 层的对齐验收脚本。
+#
+# 期望值来源：tests/ecs/test_ecs.py::test_ecs_worker_pool_queue_scheduling
+#   * pool.wait_ready(timeout=5) 为真
+#   * 连续两次 submit 分别落到设备 0、1（token_ids[0] == [0, 1]）
+#   * status()["workers"]["0"]["completed"] == 1、["1"]["completed"] == 1
+# 另外补充 Python 参考实现里的边界语义（队列满、不健康 worker、显式设备、
+# 工厂失败、close 幂等、Future 只可设置一次）。
+
+import time
+import worker_pool
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}: {got}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}: got={got} want={want}")
+
+
+# ---------- 测试用的假运行时与假工厂 ----------
+
+class FakeRuntime:
+    device: int
+    closed: bool
+    fail_times: int
+    calls: int
+    # 每次 generate 的人为延时（秒），用来把 worker 卡在队列消费上。
+    delay: float
+
+    def __init__(self, device: int):
+        self.device = device
+        self.closed = false
+        self.fail_times = 0
+        self.calls = 0
+        self.delay = 0.0
+
+    # 对应 Python 的 generate(messages, **kwargs) → SimpleNamespace(text=..., token_ids=[device])
+    def generate(
+        self, messages: list[dict[str, str]], kwargs: dict[str, any]
+    ) -> worker_pool.WorkerResult:
+        self.calls += 1
+        if self.delay > 0.0:
+            time.sleep(self.delay)
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise ValueError(f"gpu{self.device} exploded")
+        content = messages[0]["content"]
+        return worker_pool.WorkerResult(
+            f"gpu{self.device}:{content}", [self.device]
+        )
+
+    def close(self):
+        self.closed = true
+
+
+class FakeFactory:
+    made: list[FakeRuntime]
+    # 若 >= 0，则只有这张设备能造出运行时，其余抛错。
+    only_device: int
+    # 工厂调用次数（验证「每设备恰好一次」）
+    count: int
+
+    def __init__(self, only_device: int = -1):
+        self.made = []
+        self.only_device = only_device
+        self.count = 0
+
+    # 返回类型必须与 RuntimeFactory.make 完全一致（Aether 接口不做协变），
+    # 所以这里标注成接口类型而不是 FakeRuntime。
+    def make(self, device: int) -> worker_pool.WorkerRuntime:
+        self.count += 1
+        if self.only_device >= 0 and device != self.only_device:
+            raise RuntimeError(f"cannot init gpu{device}")
+        rt = FakeRuntime(device)
+        self.made.append(rt)
+        return rt
+
+
+# 把 status()["workers"]["0"] 这种 any 值收窄成可下标的字典。
+def as_table(x: any) -> dict[str, any]:
+    return x as dict[str, any]
+
+
+# ---------- 场景 1：官方验收（test_ecs_worker_pool_queue_scheduling） ----------
+def test_queue_scheduling():
+    factory = FakeFactory()
+    pool = worker_pool.ECSRuntimeWorkerPool(
+        factory, devices=[0, 1], max_queue_size=2
+    )
+    check("wait_ready(5) 为真", str(pool.wait_ready(5.0)), "true")
+
+    futures: list[worker_pool.Future] = []
+    devices: list[int] = []
+    for index in range(2):
+        future, device = pool.submit([{"role": "user", "content": str(index)}])
+        futures.append(future)
+        devices.append(device)
+
+    # 第一次落 0、第二次落 1（0.25 抢占惩罚生效）
+    check("submit 依次落到设备", str(devices), "[0, 1]")
+    check(
+        "future.result().token_ids[0] 依次",
+        str([futures[0].result(5.0).token_ids[0], futures[1].result(5.0).token_ids[0]]),
+        "[0, 1]",
+    )
+    check("future[0].result().text", futures[0].result(5.0).text, "gpu0:0")
+    check("future[1].result().text", futures[1].result(5.0).text, "gpu1:1")
+
+    status = pool.status()
+    check("devices", str(status["devices"]), "[0, 1]")
+    workers = as_table(status["workers"])
+    w0 = as_table(workers["0"])
+    w1 = as_table(workers["1"])
+    check("workers 0 completed", str(w0["completed"]), "1")
+    check("workers 1 completed", str(w1["completed"]), "1")
+    check("workers 0 failed", str(w0["failed"]), "0")
+    check("workers 1 failed", str(w1["failed"]), "0")
+    check("workers 0 healthy", str(w0["healthy"]), "true")
+    check("workers 1 healthy", str(w1["healthy"]), "true")
+    check("workers 0 queue_depth 归零", str(w0["queue_depth"]), "0")
+    check("workers 1 queue_depth 归零", str(w1["queue_depth"]), "0")
+    check("workers 0 last_error 为 null", str(w0["last_error"]), "null")
+
+    pool.close()
+    check("close 后两张卡的 runtime 都被关闭", str(len(factory.made)), "2")
+    closed = 0
+    for rt in factory.made:
+        if rt.closed:
+            closed += 1
+    check("close 关闭了全部 runtime", str(closed), "2")
+    check("工厂只被调用过两次", str(factory.count), "2")
+    # close 幂等
+    pool.close()
+    check("close 幂等（第二次不抛错）", "true", "true")
+
+
+# ---------- 场景 2：显式指定设备 + 队列容量上限 ----------
+def test_explicit_device_and_full_queue():
+    factory = FakeFactory()
+    pool = worker_pool.ECSRuntimeWorkerPool(
+        factory, devices=[0], max_queue_size=1
+    )
+    check("wait_ready", str(pool.wait_ready(5.0)), "true")
+
+    # 先用一个正常作业确认显式 worker_device 生效。
+    first, dev = pool.submit(
+        [{"role": "user", "content": "a"}], worker_device=0
+    )
+    check("显式 worker_device=0", str(dev), "0")
+    check("首包成功", first.result(5.0).text, "gpu0:a")
+
+    # 未知设备要抛 KeyError
+    raised = ""
+    try:
+        pool.submit([{"role": "user", "content": "x"}], worker_device=9)
+    except Exception as exc:
+        raised = type_name(exc)
+    check("未知设备抛 KeyError", raised, "KeyError")
+    pool.close()
+
+
+# ---------- 场景 2b：队列满 → RuntimeError（对应 queue.put_nowait + queue.Full） ----------
+def test_full_queue():
+    factory = FakeFactory()
+    # 容量 1：worker 正在跑第一个作业时，第二个才可能把队列占满。
+    pool = worker_pool.ECSRuntimeWorkerPool(
+        factory, devices=[0], max_queue_size=1
+    )
+    check("wait_ready", str(pool.wait_ready(5.0)), "true")
+    runtime = factory.made[0]
+    # 让第一次 generate 卡住 200ms，好让我们在它跑的时候把队列塞满。
+    runtime.delay = 0.2
+
+    first, _ = pool.submit([{"role": "user", "content": "a"}])
+    # 等 worker 把 first 取走（pending 归零），队列此时为空。
+    time.sleep(0.05)
+    second, _ = pool.submit([{"role": "user", "content": "b"}])
+    # 队列容量 1 已占满（worker 还在跑 first）。
+    raised = ""
+    try:
+        pool.submit([{"role": "user", "content": "c"}])
+    except Exception as exc:
+        raised = str(exc)
+    check("队列满抛 RuntimeError", raised, "ECS worker 0 queue is full")
+
+    check("first 正常返回", first.result(5.0).text, "gpu0:a")
+    check("second 正常返回", second.result(5.0).text, "gpu0:b")
+    pool.close()
+
+
+# ---------- 场景 3：生成失败 → failed + last_error，future 抛错 ----------
+def test_generate_failure():
+    factory = FakeFactory()
+    pool = worker_pool.ECSRuntimeWorkerPool(factory, devices=[0])
+    check("wait_ready", str(pool.wait_ready(5.0)), "true")
+    runtime = factory.made[0]
+    runtime.fail_times = 1
+
+    future, _ = pool.submit([{"role": "user", "content": "boom"}])
+    error = ""
+    try:
+        future.result(5.0)
+    except Exception as exc:
+        error = str(exc)
+    # Python 侧 future.set_exception(exc) 抛出的就是原异常，str() == "gpu0 exploded"；
+    # Aether 无法还原异常类型，用 RuntimeError 承载同一段消息原文。
+    check("future.result 抛 RuntimeError 且带原因", error, "gpu0 exploded")
+
+    status = pool.status()
+    w0 = as_table(as_table(status["workers"])["0"])
+    check("failed == 1", str(w0["failed"]), "1")
+    check("completed == 0", str(w0["completed"]), "0")
+    error_cell: any = w0["last_error"]
+    check("last_error 写入", str(error_cell), "ValueError: gpu0 exploded")
+    pool.close()
+
+
+# ---------- 场景 4：工厂失败 → 不健康、wait_ready 为假、submit 报错 ----------
+def test_factory_failure():
+    factory = FakeFactory(only_device=0)
+    pool = worker_pool.ECSRuntimeWorkerPool(factory, devices=[0, 1])
+    check("有设备建不起来 → wait_ready 为假", str(pool.wait_ready(5.0)), "false")
+    status = pool.status()
+    workers = as_table(status["workers"])
+    w1 = as_table(workers["1"])
+    check("workers 0 healthy", str(as_table(workers["0"])["healthy"]), "true")
+    check("workers 1 healthy", str(w1["healthy"]), "false")
+    err1: any = w1["last_error"]
+    check("workers 1 last_error", str(err1), "RuntimeError: cannot init gpu1")
+
+    # 显式指定不健康设备 → RuntimeError
+    raised = ""
+    try:
+        pool.submit([{"role": "user", "content": "x"}], worker_device=1)
+    except Exception as exc:
+        raised = type_name(exc)
+    check("不健康设备 submit 抛 RuntimeError", raised, "RuntimeError")
+    pool.close()
+
+
+# ---------- 场景 5：Future 只能设置一次 + timeout ----------
+def test_future_semantics():
+    f = worker_pool.Future()
+    check("初始未完成", str(f.done()), "false")
+    # 未完成且 timeout=0 → 立即 TimeoutError
+    raised = ""
+    try:
+        f.result(0.0)
+    except Exception as exc:
+        raised = type_name(exc)
+    check("未完成 timeout=0 抛 TimeoutError", raised, "TimeoutError")
+
+    f.set_result(worker_pool.WorkerResult("first", [1]))
+    check("set_result 后 done", str(f.done()), "true")
+    check("result 返回第一次的值", f.result(0.0).text, "first")
+    # 第二次 set_result 被忽略（同 concurrent.futures.Future）
+    f.set_result(worker_pool.WorkerResult("second", [2]))
+    check("第二次 set_result 被忽略", f.result(0.0).text, "first")
+    # set_exception 同样只在未完成时生效
+    g = worker_pool.Future()
+    g.set_exception("custom error")
+    raised = ""
+    try:
+        g.result(0.0)
+    except Exception as exc:
+        raised = str(exc)
+    check("set_exception 的消息原文", raised, "custom error")
+
+
+# ---------- 场景 6：调度器排序键（choose_worker 的 queue_depths 覆盖） ----------
+def test_choose_worker_scoring():
+    factory = FakeFactory()
+    pool = worker_pool.ECSRuntimeWorkerPool(
+        factory, devices=[0, 1], start=false
+    )
+    # 未 start 时两条 worker 都是 healthy，可以纯看打分。
+    # 空池：队列深度都 0、future 都 null → 按 device 升序取 0。
+    check("空池 → 设备 0", str(pool.choose_worker().device), "0")
+    check(
+        "覆盖 depths{0:5,1:0} → 设备 1",
+        str(pool.choose_worker(queue_depths={0: 5.0, 1: 0.0}).device),
+        "1",
+    )
+    check(
+        "覆盖 depths{0:0,1:5} → 设备 0",
+        str(pool.choose_worker(queue_depths={0: 0.0, 1: 5.0}).device),
+        "0",
+    )
+    # 平局按 device 小者优先
+    check(
+        "平局取小 device",
+        str(pool.choose_worker(queue_depths={0: 2.0, 1: 2.0}).device),
+        "0",
+    )
+    # 0.25 惩罚：设备 1 有未完成 future 且 depth 相同 → 仍然选 0（平局按 device）
+    f = worker_pool.Future()
+    pool.workers[1].future = f
+    check(
+        "1 号卡有未完成 future，depth 相同时仍取 0",
+        str(pool.choose_worker().device),
+        "0",
+    )
+    # 反过来：覆盖深度让 1 领先 0.25 以内会被惩罚翻转
+    check(
+        "1 号 depth 比 0 号低 0.2 < 0.25 惩罚 → 仍取 0",
+        str(pool.choose_worker(queue_depths={0: 1.0, 1: 0.8}).device),
+        "0",
+    )
+    check(
+        "1 号 depth 比 0 号低 0.3 > 0.25 惩罚 → 取 1",
+        str(pool.choose_worker(queue_depths={0: 1.0, 1: 0.7}).device),
+        "1",
+    )
+    f.set_result(worker_pool.WorkerResult("done", [0]))
+    check(
+        "future 完成后惩罚消失 → 取 1",
+        str(pool.choose_worker(queue_depths={0: 1.0, 1: 0.8}).device),
+        "1",
+    )
+
+    # 全部不健康 → RuntimeError
+    pool.workers[0].healthy = false
+    pool.workers[1].healthy = false
+    raised = ""
+    try:
+        pool.choose_worker()
+    except Exception as exc:
+        raised = type_name(exc)
+    check("全不健康抛 RuntimeError", raised, "RuntimeError")
+
+
+# ---------- 场景 7：设备列表校验 ----------
+def test_device_validation():
+    raised = ""
+    try:
+        worker_pool.ECSRuntimeWorkerPool(FakeFactory(), devices=[])
+    except Exception as exc:
+        raised = type_name(exc)
+    check("空设备列表抛 ValueError", raised, "ValueError")
+
+
+def run_all():
+    test_queue_scheduling()
+    print("---")
+    test_explicit_device_and_full_queue()
+    print("---")
+    test_full_queue()
+    print("---")
+    test_generate_failure()
+    print("---")
+    test_factory_failure()
+    print("---")
+    test_future_semantics()
+    print("---")
+    test_choose_worker_scoring()
+    print("---")
+    test_device_validation()
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"{fail_count} 项断言失败")
+
+
+# 注意：Aether 会自动调用模块顶层的 main()，所以入口函数必须叫别的名字，
+# 否则（定义 main + 再显式调一次）整套用例会跑两遍，计数器翻倍。
+run_all()

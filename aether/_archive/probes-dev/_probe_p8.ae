@@ -1,0 +1,20 @@
+import json
+
+class Dt:
+    name: str
+    def __init__(self, name: str):
+        self.name = name
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+def mk(name: str) -> Dt:
+    return Dt(name)
+
+const A = mk("float16")
+const B: dict[str, str] = {"fp16": "float16", "bf16": "bfloat16"}
+
+def run_p8():
+    print("A: " + str(A))
+    print("B: " + json.dumps(B, 0))
+
+run_p8()

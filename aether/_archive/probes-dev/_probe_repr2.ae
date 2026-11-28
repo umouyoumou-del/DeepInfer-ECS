@@ -1,0 +1,28 @@
+"""临时探针：repr 辅助需要的能力（str 迭代 / chr / 转义）。"""
+
+
+def run() -> void:
+    s = "g128"
+    # 1. str 是否可迭代出字符
+    parts: list[str] = []
+    for ch in s:
+        parts.append("[" + ch + "]")
+    print("iter_str: " + parts.join(","))
+
+    # 2. chr 是否存在
+    digits = "0123456789abcdef"
+    code = 65
+    print("chr: " + chr(code))
+
+    # 3. 单字符转 int
+    print("ord: " + str(ord("A")))
+
+    # 4. contains / replace
+    print("contains: " + str(s.contains("1")) + " replace: " + s.replace("1", "_"))
+
+    # 5. bytes -> chr 组合
+    raw = s.bytes()
+    print("bytes_len: " + str(len(raw)) + " first: " + str(int(raw[0])))
+
+
+run()

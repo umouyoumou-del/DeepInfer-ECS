@@ -1,0 +1,40 @@
+import json
+
+class Dt:
+    name: str
+    def __init__(self, name: str):
+        self.name = name
+    def __str__(self) -> str:
+        return "torch." + self.name
+
+def dt_f16() -> Dt:
+    return Dt("float16")
+
+class Box:
+    d: Dt
+    n: int
+    def __init__(self, n: int = 0, d: Dt = null):
+        self.n = n
+        if d == null:
+            self.d = dt_f16()
+        else:
+            self.d = d
+
+def run_p10():
+    b = Box()
+    print("default d: " + str(b.d) + " n=" + str(b.n))
+    b2 = Box(3, Dt("bfloat16"))
+    print("b2: " + str(b2.d))
+
+    d: dict[str, any] = {}
+    d["a"] = 1
+    print("contains: " + str(d.contains("a")) + " " + str(d.contains("b")))
+    print("keys: " + json.dumps(d.keys(), 0))
+    print("len: " + str(len(d)))
+    print("idx: " + str(d["a"]))
+    print("in: " + str("a" in d))
+    print("lower: " + "BF16".lower())
+    print("startswith: " + str("config.json".startswith("con")))
+    print("split: " + json.dumps("a.b".split("."), 0))
+
+run_p10()

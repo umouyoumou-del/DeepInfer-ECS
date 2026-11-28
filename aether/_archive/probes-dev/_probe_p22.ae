@@ -1,0 +1,29 @@
+import json
+import os
+
+d: dict[str, any] = {}
+d["type"] = "linear"
+d["factor"] = 2.0
+print("insert type,factor ->", d.keys())
+
+d2 = json.loads_dict("{\"type\": \"linear\", \"factor\": 2.0}")
+print("loads_dict order ->", d2.keys())
+print("d2 type ->", d2["type"])
+
+# any 的 if 真值
+x: any = false
+if x:
+    print("any(false) -> truthy")
+else:
+    print("any(false) -> falsy")
+
+y: any = d2["factor"]
+if y:
+    print("any(2.0) -> truthy")
+
+# 显式 as? bool
+z = d2.contains("nope")
+print("z=", z, type_name(z))
+
+w = json.loads_dict("{\"ok\": false}")["ok"] as? bool
+print("w=", w, type_name(w))

@@ -1,0 +1,1069 @@
+# moe/gguf_index.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_gguf_index.py（用**真实** numpy + 真实 gguf 包合成 GGUF，
+# 再用真实 GGUFIndex 解析），四段基准：
+#
+#   sizes    —— GGML_QUANT_SIZES 全表 34 条 + 可反量化集合（本脚本只验与
+#               gguf_index 直接相关的五个观察面：name / value / block_size /
+#               type_size / dequantizable；grid_shape 与 grid_delta 属
+#               gguf_table 的 G 段，留给 test_gguf_table.ae）
+#   tensors  —— 8 个场景的表头字段 + 每个张量描述符的 17 个观察面
+#   dequant  —— 26 种格式 × 4 组种子，走 read_tensor 路径，与 gguf_table 的
+#               直调路径互为交叉验证
+#   errors   —— 校验链 25 条分支 + metadata / read_raw / expert / inspect /
+#               unquantized 五组复合探针
+#
+# 四条与 oracle 对齐的编码约定（照抄 test_gguf_split.ae 与 §7.6）：
+#   1. 路径一律用本机**原生分隔符**喂给 GGUFIndex（与生产环境一致），比对时两侧
+#      都 norm 成 "/"；基准里 oracle 那台机器上的夹具路径先换成本机路径再比
+#      （见下文「路径口径」）。Windows 上 KeyError 消息经 Python repr 转义后是
+#      "X:\\...\\ok.gguf"，norm 一次就成基准里的 "X://...//ok.gguf"。
+#   2. 一个「探针」被编码成 "OK:<值>" 或 "ERR:<异常类名>:<消息>"，两侧同构。
+#   3. 字节序列一律转 hex 再比（长度最大 1152，只有 hex 才看得清差异位置）。
+#   4. float32 一律转小端位模式 hex（rtol=0、atol=0 的逐位相等）。
+#
+# 入口必须叫 run_all()：Aether 会自动调用顶层 main()，若叫 main 就会跑两遍、
+# 计数翻倍。
+
+import binpack
+import json
+import os
+import sys
+
+import gguf_index
+import gguf_table as gt
+
+pass_count = 0
+fail_count = 0
+
+# 与 test_gguf_split.ae 同一套：sys.argv[0] 是 __file__ 的等价物，
+# abspath + dirname 后不依赖 cwd。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_gguf_index.json")
+FIX = os.join(HERE, "_fixtures_gguf_index")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def fail(tag: str, detail: str):
+    global fail_count
+    fail_count += 1
+    print(f"FAIL {tag}")
+    print(f"     {detail}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    """dict[str,int] / dict[str,str] 都不是 dict[str,any]（泛型不协变），逐项复制。
+
+    JSON 解析出来的 dict 通常是 dict[str,any]，直接窄化即可；但
+    ``inspect_gguf`` 返回的 ``quantization_types`` 在实现侧是 dict[str, int]，
+    这里统一走复制路径（值本来就都是 any，复制不丢信息）。
+    """
+    direct = value as? dict[str, any]
+    if direct != null:
+        return direct
+    out: dict[str, any] = {}
+    other = value as? dict[str, int]
+    if other != null:
+        for key in other.keys():
+            out[as_str(key)] = other[key]
+        return out
+    # 兜底：当作任意键值对逐项读（order 无关，键都按 as_str 处理）
+    fallback = value as? dict[str, str]
+    if fallback != null:
+        for key in fallback.keys():
+            out[as_str(key)] = fallback[key]
+        return out
+    return out
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_int(value: any, tag: str) -> int:
+    got = value as? int
+    if got == null:
+        fail(tag, "expected an int in the baseline")
+        return 0
+    return got
+
+
+def norm(path: str) -> str:
+    return path.replace("\\", "/")
+
+
+def norm_list(paths: list[str]) -> str:
+    parts: list[str] = []
+    for item in paths:
+        parts.append(norm(item))
+    return ",".join(parts)
+
+
+# ------------------------------------------------------------ 路径口径 --
+# 基准里有 17 处路径（8 个 tensors 场景的 .path、inspect 的 path、6 条
+# GGUFError / GGUFTruncatedError / FileNotFoundError 文案、2 条 KeyError 文案），
+# 全是 oracle 那台机器上的绝对路径。断言要比的是「回显的是不是测试传进去的那个
+# 夹具文件」，不是「在哪台机器上跑」。
+#
+# 做法：比对前把**基准**里 oracle 的夹具路径改写成本机路径（= 原版在本机上会
+# 打印什么），实测一侧原样只做 norm，再逐字节比。不在实测一侧剥根或折叠分隔符：
+#   * 剥根（只比 aether/ 之后的部分）看不见「实现回显成相对路径」；
+#   * 把 "//" 折叠成 "/" 看不见「实现把分隔符写重」，在 Windows 上还会放过
+#     KeyError 少做一次反斜杠转义。
+# 这两类改错各有一条常驻变异钉住（mutation_check.py 的 M6 / M7）。
+#
+# 同一个路径在消息里有两种呈现，两侧各按自己机器上的真实呈现改写：
+#   "norm" —— str(path) 再 norm：index.path、inspect、GGUFError 等文案
+#   "repr" —— KeyError：Python 的 str(KeyError(m)) 是 repr(m)，每个 "\" 翻倍；
+#             Windows oracle 的 "\\" 再经 _normed 成了 "//"。POSIX 路径里没有
+#             "\"，repr 不改它。
+ORACLE_FIX = ""
+ORACLE_SEP = ""
+
+# 路径分量只由这些字符组成（全部夹具的目录名、文件名都在其内）；遇到别的字符即路径结束。
+_PATH_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
+
+
+def relocate(text: str, old_dir: str, old_sep: str, new_dir: str, new_sep: str) -> str:
+    """把 text 里每一处以 old_dir 起头的路径改写成以 new_dir 起头。
+
+    old_dir 整体换成 new_dir；其后每一段「old_sep + 路径分量」换成「new_sep + 同一
+    分量」，直到下一个字符既不是 old_sep 也不是分量字符。路径以外的文字一字不动。
+    """
+    if old_dir == "" or old_sep == "":
+        return text
+    out = ""
+    pos = 0
+    while true:
+        hit = text.find(old_dir, pos)
+        if hit < 0:
+            break
+        out += text[pos:hit] + new_dir
+        pos = hit + len(old_dir)
+        while text.find(old_sep, pos) == pos:
+            start = pos + len(old_sep)
+            stop = start
+            while stop < len(text) and _PATH_CHARS.contains(str(text[stop])):
+                stop += 1
+            if stop == start:
+                break
+            out += new_sep + text[start:stop]
+            pos = stop
+    return out + text[pos:]
+
+
+def py_repr_escape(text: str) -> str:
+    """Python repr 对路径唯一会改的字符是反斜杠：每个 "\" 翻倍。"""
+    return text.replace("\\", "\\\\")
+
+
+def oracle_fix_dir(expected: dict[str, any]) -> str:
+    """oracle 机器上的夹具目录（已 _normed）。
+
+    tensors.<tag>.path 由 oracle 的 norm(FIX / f"{tag}.gguf") 生成，去掉
+    "/<tag>.gguf" 即得 FIX。其余 16 处路径都按它改写；哪一处若不在这个目录下，
+    改写不会发生，那条断言照样红。
+    """
+    table: dict[str, any] = as_map(expected["tensors"])
+    for tag in table.keys():
+        path = as_str(as_map(table[tag])["path"])
+        suffix = "/" + tag + ".gguf"
+        if not path.endswith(suffix):
+            raise ValueError("tensors." + tag + ".path 不以 " + suffix + " 结尾：" + path)
+        return path.removesuffix(suffix)
+    raise ValueError("基准里没有 tensors 场景，推不出 oracle 的夹具目录")
+
+
+def native_sep_of(normed_abs: str) -> str:
+    """oracle 机器的原生分隔符：POSIX 绝对路径以单个 "/" 起头；Windows 的绝对路径
+    （_normed 之后）以盘符 "X:/" 或 UNC 的 "//" 起头。"""
+    if normed_abs.startswith("/") and not normed_abs.startswith("//"):
+        return "/"
+    return "\\"
+
+
+def localize(want: str, form: str) -> str:
+    """把基准文本里 oracle 机器上的夹具路径改写成本机同一呈现下的路径（form 见上）。"""
+    if form == "norm":
+        return relocate(want, ORACLE_FIX, "/", norm(FIX), "/")
+    if form == "repr":
+        oracle_native = ORACLE_FIX.replace("/", ORACLE_SEP)
+        return relocate(
+            want,
+            norm(py_repr_escape(oracle_native)),
+            norm(py_repr_escape(ORACLE_SEP)),
+            norm(py_repr_escape(FIX)),
+            norm(py_repr_escape(os.path.sep)),
+        )
+    raise ValueError("未知的路径呈现：" + form)
+
+
+# ---------------------------------------------------------------- 编码 --
+# bool 必须排在 int 前面（Aether 里 bool 是 int 之外的独立类型，但保守起见）。
+# u64 必须排在 int 之后、float 之前：meta.u64 = 2**63 超出 int64，as? int 会给 null，
+# 只能靠 as? u64 接住。
+def enc_str(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    u = value as? u64
+    if u != null:
+        return str(u)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    # list[int] / list[str] / list[u8] 都不是 list[any]（泛型不协变），必须逐种窄化
+    ints = value as? list[int]
+    if ints != null:
+        parts: list[str] = []
+        for item in ints:
+            parts.append(str(item))
+        return ",".join(parts)
+
+    strs = value as? list[str]
+    if strs != null:
+        return ",".join(strs)
+
+    xs = value as? list[any]
+    if xs != null:
+        any_parts: list[str] = []
+        for item in xs:
+            any_parts.append(enc_str(item))
+        return ",".join(any_parts)
+
+    return str(value)
+
+
+def enc_record(rec: dict[str, any]) -> str:
+    """{"ok": v} → "OK:v"；{"error": T, "message": m} → "ERR:T:m"。"""
+    if rec.contains("error"):
+        return "ERR:" + as_str(rec["error"]) + ":" + as_str(rec["message"])
+    return "OK:" + enc_str(rec["ok"])
+
+
+def enc_record_local(rec: dict[str, any]) -> str:
+    """同 enc_record，但消息侧 norm 成 "/"，再把 oracle 的夹具路径换成本机的。
+
+    KeyError 的 str() 是 repr(消息)，路径按 "repr" 呈现改写；其余异常按 "norm"。
+    """
+    if rec.contains("error"):
+        kind = as_str(rec["error"])
+        form = "norm"
+        if kind == "KeyError":
+            form = "repr"
+        return "ERR:" + kind + ":" + localize(norm(as_str(rec["message"])), form)
+    return "OK:" + enc_str(rec["ok"])
+
+
+def enc_caught(e: Exception) -> str:
+    """异常 → "ERR:T:消息"，消息不做分隔符替换（调用方按需 norm）。"""
+    return "ERR:" + type_name(e) + ":" + e.message
+
+
+def enc_caught_norm(e: Exception) -> str:
+    return "ERR:" + type_name(e) + ":" + norm(e.message)
+
+
+# ------------------------------------------------------------- 字节 ↔ hex --
+# binpack.pack_ints 支持 "<NB" 这种重复次数前缀，"<1152B" 一次成串，比逐字节
+# 手工拼快得多，也不会踩到 Aether 字符串下标的坑。
+def hex_of_ints(values: list[int]) -> str:
+    n = values.length
+    if n == 0:
+        return ""
+    payload: list[int] = []
+    for item in values:
+        payload.append(item & 255)
+    return binpack.hex_of(binpack.pack_ints("<" + str(n) + "B", payload))
+
+
+def hex_of_u8(values: list[u8]) -> str:
+    return binpack.hex_of(values)
+
+
+def to_ints(values: list[any], tag: str) -> list[int]:
+    """JSON 里的整数数组只能拿到 list[any]；逐项窄化后才喂给 hex_of_ints。"""
+    out: list[int] = []
+    for item in values:
+        got = item as? int
+        if got == null:
+            fail(tag, "expected an int array in the baseline")
+            return out
+        out.append(got)
+    return out
+
+
+def hex2(n: int) -> str:
+    return binpack.hex_of(binpack.pack_ints("<B", [n & 255]))
+
+
+def hex_le_u32(bits: int) -> str:
+    return binpack.hex_of(binpack.pack_ints("<I", [bits & 0xFFFFFFFF]))
+
+
+def hex_of_f32(value: float) -> str:
+    """float → float32 小端位模式 hex，等价 oracle 的 f32_hex。"""
+    return hex_le_u32(gt.u32_of(value))
+
+
+def hexes_of_floats(values: list[float]) -> list[str]:
+    parts: list[str] = []
+    for item in values:
+        parts.append(hex_of_f32(item))
+    return parts
+
+
+# -------------------------------------------------------------- 元数据编码 --
+# 基准里的元数据值有三种非常规形状，都要先归一成同一套文本再比：
+#   float      → {"float_hex": "0000c03f"}（oracle 的 _plain 把 f32/f64 都压成 f32 位）
+#   大数组     → {"array_element_type": 0, "array_length": 40}
+#   其余       → 原样
+def enc_meta_got(value: any) -> str:
+    f = value as? float
+    if f != null:
+        return "hex:" + hex_of_f32(f)
+
+    d = value as? dict[str, any]
+    if d != null:
+        if d.contains("array_element_type"):
+            return (
+                "arr:"
+                + enc_str(d["array_element_type"])
+                + ","
+                + enc_str(d["array_length"])
+            )
+        return "dict:" + str(d.length)
+
+    xs = value as? list[any]
+    if xs != null:
+        parts: list[str] = []
+        for item in xs:
+            parts.append(enc_meta_got(item))
+        return "[" + ",".join(parts) + "]"
+
+    return enc_str(value)
+
+
+def enc_meta_want(value: any) -> str:
+    d = value as? dict[str, any]
+    if d != null:
+        if d.contains("float_hex"):
+            return "hex:" + as_str(d["float_hex"])
+        if d.contains("array_element_type"):
+            return (
+                "arr:"
+                + enc_str(d["array_element_type"])
+                + ","
+                + enc_str(d["array_length"])
+            )
+        return "dict:" + str(d.length)
+
+    xs = value as? list[any]
+    if xs != null:
+        parts: list[str] = []
+        for item in xs:
+            parts.append(enc_meta_want(item))
+        return "[" + ",".join(parts) + "]"
+
+    return enc_str(value)
+
+
+# =================================================================== sizes ==
+def test_sizes(expected: dict[str, any]):
+    block: dict[str, any] = as_map(expected["sizes"])
+    table: dict[str, any] = as_map(block["table"])
+
+    check(
+        "sizes.count",
+        str(gt.GGML_QUANT_SIZES.length),
+        enc_str(block["count"]),
+    )
+    check(
+        "sizes.table_rows",
+        str(table.length),
+        enc_str(block["count"]),
+    )
+
+    for key in table.keys():
+        name = as_str(key)
+        qtype = int(name)
+        want: dict[str, any] = as_map(table[key])
+
+        if not gt.GGML_QUANT_SIZES.contains(qtype):
+            fail("sizes.row[" + name + "]", "qtype " + name + " missing from GGML_QUANT_SIZES")
+            continue
+
+        check(
+            "sizes[" + name + "].value",
+            enc_str(qtype),
+            enc_str(want["value"]),
+        )
+        check("sizes[" + name + "].name", gt.qtype_name(qtype), as_str(want["name"]))
+        check(
+            "sizes[" + name + "].block_size",
+            str(gt.block_size_of(qtype)),
+            enc_str(want["block_size"]),
+        )
+        check(
+            "sizes[" + name + "].type_size",
+            str(gt.type_size_of(qtype)),
+            enc_str(want["type_size"]),
+        )
+        # 注意口径：基准的 ``dequantizable`` 是「该类型有没有 dequantize_blocks 实现」
+        # （oracle: hasattr(trait, "dequantize_blocks")），F32/F16 在基准里是 false。
+        # gt.is_dequantizable 是另一语义（gguf.dequantize 直调用，含 F32/F16 view 分支），
+        # 会给出 true，故此处必须用 DEQUANTIZABLE.contains 这个 24 项口径。
+        check(
+            "sizes[" + name + "].dequantizable",
+            enc_str(gt.DEQUANTIZABLE.contains(qtype)),
+            enc_str(want["dequantizable"]),
+        )
+
+    # 可反量化集合：从实现侧重新算一遍，再按**字符串**排序（基准是 sorted 的键名）。
+    # 口径同上：用 DEQUANTIZABLE（24 项），不用 is_dequantizable（会把 F32/F16 算进来）。
+    names: list[str] = []
+    for qtype in gt.GGML_QUANT_SIZES.keys():
+        if gt.DEQUANTIZABLE.contains(qtype):
+            names.append(str(qtype))
+    names.sort()
+    check(
+        "sizes.dequantizable_names",
+        ",".join(names),
+        ",".join(as_str_list(block["dequantizable_names"], "sizes.dequantizable_names")),
+    )
+
+
+def as_str_list(value: any, tag: str) -> list[str]:
+    """JSON 的字符串数组只能拿到 list[any]；逐项窄化。"""
+    out: list[str] = []
+    for item in as_list(value):
+        got = item as? str
+        if got == null:
+            fail(tag, "expected a str array in the baseline")
+            return out
+        out.append(got)
+    return out
+
+
+# ================================================================= tensors ==
+
+def enc_byte_shape(value: any) -> str:
+    """byte_shape 有两种基准形状：量化时是 list[int]，非量化时是错误记录。"""
+    d = value as? dict[str, any]
+    if d != null:
+        return enc_record(d)
+    return "OK:" + enc_str(value)
+
+
+def byte_shape_of(info: gguf_index.TENSORINFO) -> str:
+    try:
+        return "OK:" + enc_str(info.byte_shape)
+    except Exception as e:
+        return enc_caught(e)
+
+
+def check_tensor_field(tag: str, info: gguf_index.TENSORINFO, want: dict[str, any]):
+    check(tag + ".name", info.name, as_str(want["name"]))
+    check(tag + ".dims", enc_str(info.dims), enc_str(want["dims"]))
+    check(tag + ".qtype_value", str(info.qtype), enc_str(want["qtype_value"]))
+    check(tag + ".qtype_name", info.qtype_name, as_str(want["qtype_name"]))
+    check(tag + ".offset", str(info.offset), enc_str(want["offset"]))
+    check(tag + ".nbytes", str(info.nbytes), enc_str(want["nbytes"]))
+    check(tag + ".element_count", str(info.element_count), enc_str(want["element_count"]))
+    check(tag + ".block_size", str(info.block_size), enc_str(want["block_size"]))
+    check(tag + ".type_size", str(info.type_size), enc_str(want["type_size"]))
+    check(tag + ".is_quantized", enc_str(info.is_quantized), enc_str(want["is_quantized"]))
+
+    # byte_shape 对非量化类型**必须**抛 ValueError（BF16 也算非量化）
+    check(tag + ".byte_shape", byte_shape_of(info), enc_byte_shape(want["byte_shape"]))
+
+    check(tag + ".numpy_shape", enc_str(info.numpy_shape), enc_str(want["numpy_shape"]))
+
+
+def tensors_case(tag: str, case: dict[str, any]):
+    # 用本机原生分隔符的路径构造，与生产环境一致（见文件头约定 1）
+    path = os.join(FIX, tag + ".gguf")
+    index = gguf_index.GGUFIndex(path)
+
+    check(tag + ".path", norm(index.path), localize(as_str(case["path"]), "norm"))
+    check(tag + ".version", str(index.version), enc_str(case["version"]))
+    check(tag + ".alignment", str(index.alignment), enc_str(case["alignment"]))
+    check(tag + ".data_start", str(index.data_start), enc_str(case["data_start"]))
+    check(tag + ".file_size", str(index.file_size), enc_str(case["file_size"]))
+    check(
+        tag + ".tensor_data_bytes",
+        str(index.tensor_data_bytes),
+        enc_str(case["tensor_data_bytes"]),
+    )
+    # file_size 来自 os.file_size，index.file_size 来自同一处；两边都核一次，
+    # 防止有人把它写成「表头 + 张量数据」的推算值。
+    check(tag + ".file_size_disk", str(os.file_size(path)), enc_str(case["file_size"]))
+
+    check(tag + ".tensor_names", enc_str(index.tensor_names()), enc_str(case["tensor_names"]))
+
+    prefixes: dict[str, any] = as_map(case["tensor_names_prefix"])
+    for key in prefixes.keys():
+        prefix = as_str(key)
+        check(
+            tag + ".prefix[" + prefix + "]",
+            enc_str(index.tensor_names(prefix)),
+            enc_str(prefixes[key]),
+        )
+
+    meta_want: dict[str, any] = as_map(case["metadata"])
+    check(tag + ".metadata.count", str(index.metadata.length), str(meta_want.length))
+    for key in meta_want.keys():
+        name = as_str(key)
+        if not index.metadata.contains(name):
+            fail(tag + ".metadata[" + name + "]", "missing key")
+            continue
+        check(
+            tag + ".metadata[" + name + "]",
+            enc_meta_got(index.metadata[name]),
+            enc_meta_want(meta_want[key]),
+        )
+
+    tn: dict[str, any] = as_map(case["tensors"])
+    check(tag + ".tensors.count", str(index.tensors.length), str(tn.length))
+    for key in tn.keys():
+        name = as_str(key)
+        want: dict[str, any] = as_map(tn[key])
+        if not index.tensors.contains(name):
+            fail(tag + ".t[" + name + "]", "missing tensor")
+            continue
+        info = index.tensor(name)
+        check_tensor_field(tag + ".t[" + name + "]", info, want)
+
+        # raw 三视图：整段 hex / 头 4 字节 / 尾 4 字节
+        whole = index.read_raw(info)
+        check(
+            tag + ".t[" + name + "].raw_whole_u8",
+            hex_of_u8(whole),
+            hex_of_ints(to_ints(as_list(want["raw_whole_u8"]), tag + ".t[" + name + "].raw_whole_u8")),
+        )
+        # 基准的 raw_whole 是 f32 视图的前 0 项，恒空；保留断言以对齐字段数
+        check(
+            tag + ".t[" + name + "].raw_whole",
+            "",
+            enc_str(want["raw_whole"]),
+        )
+
+        span = info.nbytes
+        if span < 4:
+            span = 4
+        head = index.read_raw(info, 4, 0, false)
+        check(
+            tag + ".t[" + name + "].raw_head_u8",
+            hex_of_u8(head),
+            hex_of_ints(to_ints(as_list(want["raw_head_u8"]), tag + ".t[" + name + "].raw_head_u8")),
+        )
+        tail_at = info.nbytes - 4
+        if tail_at < 0:
+            tail_at = 0
+        tail = index.read_raw(info, 4, tail_at, false)
+        check(
+            tag + ".t[" + name + "].raw_tail_u8",
+            hex_of_u8(tail),
+            hex_of_ints(to_ints(as_list(want["raw_tail_u8"]), tag + ".t[" + name + "].raw_tail_u8")),
+        )
+        check(
+            tag + ".t[" + name + "].tensor_by_string",
+            str(index.tensor(name).nbytes),
+            enc_str(want["tensor_by_string"]),
+        )
+
+    index.close()
+
+
+def test_tensors(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["tensors"])
+    for key in table.keys():
+        tag = as_str(key)
+        tensors_case(tag, as_map(table[key]))
+
+
+# ================================================================= dequant ==
+def dequant_case(tag: str, position: int, case: dict[str, any]):
+    seed = as_int(case["seed"], tag + ".seed")
+    label = tag + "[" + str(position) + "]"
+    path = os.join(FIX, "dq_" + tag + "_" + str(seed) + ".gguf")
+    index = gguf_index.GGUFIndex(path)
+    info = index.tensor("w")
+
+    check(label + ".qtype_value", str(info.qtype), enc_str(case["qtype_value"]))
+    check(label + ".qtype_name", info.qtype_name, as_str(case["qtype_name"]))
+    check(label + ".block_size", str(info.block_size), enc_str(case["block_size"]))
+    check(label + ".type_size", str(info.type_size), enc_str(case["type_size"]))
+    check(label + ".numpy_shape", enc_str(info.numpy_shape), enc_str(case["numpy_shape"]))
+    check(label + ".nbytes", str(info.nbytes), enc_str(case["nbytes"]))
+    check(label + ".is_quantized", enc_str(info.is_quantized), enc_str(case["is_quantized"]))
+
+    check(label + ".byte_shape", byte_shape_of(info), enc_byte_shape(case["byte_shape"]))
+
+    raw = index.read_raw(info)
+    check(label + ".raw_u8", hex_of_u8(raw), hex_of_ints(to_ints(as_list(case["raw_u8"]), label + ".raw_u8")))
+
+    # 路径 1：read_tensor（走 index 的 view / 反量化分支）
+    got_read = ""
+    try:
+        got_read = "OK:" + for_join(hexes_of_floats(index.read_tensor("w").data))
+    except Exception as e:
+        got_read = enc_caught(e)
+    check(label + ".read_tensor", got_read, enc_record_hexes(as_map(case["read_tensor"])))
+
+    # 路径 2：gguf.dequantize 直调（与 read_tensor 互为交叉验证）
+    ints: list[int] = []
+    for b in raw:
+        ints.append(int(b))
+    got_direct = ""
+    try:
+        got_direct = "OK:" + for_join(hexes_of_floats(gt.dequantize(ints, info.qtype)))
+    except Exception as e:
+        got_direct = enc_caught(e)
+    check(
+        label + ".dequantize_direct",
+        got_direct,
+        enc_record_hexes(as_map(case["dequantize_direct"])),
+    )
+
+    index.close()
+
+
+def for_join(parts: list[str]) -> str:
+    return ",".join(parts)
+
+
+def enc_record_hexes(rec: dict[str, any]) -> str:
+    """{"ok": ["0000c03f", ...]} → "OK:hex,hex,..."；错误照 enc_record。"""
+    if rec.contains("error"):
+        return "ERR:" + as_str(rec["error"]) + ":" + as_str(rec["message"])
+    return "OK:" + for_join(as_str_list(rec["ok"], "dequant hexes"))
+
+
+def test_dequant(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["dequant"])
+    for key in table.keys():
+        tag = as_str(key)
+        cases: list[any] = as_list(table[key])
+        check("dequant[" + tag + "].seed_count", str(cases.length), "4")
+        position = 0
+        for item in cases:
+            dequant_case(tag, position, as_map(item))
+            position += 1
+
+
+# ================================================================== errors ==
+def error_file(tag: str) -> str:
+    """基准 tag → 夹具文件名（oracle 里 tag 与文件名并不总相同）。"""
+    if tag == "ok_mmap" or tag == "ok_nommap":
+        return "ok.gguf"
+    if tag == "missing_file":
+        return "no_such_file.gguf"
+    if tag == "bad_metadata_type":
+        return "meta_unknown_type.gguf"
+    if tag == "bad_array_element_type":
+        return "meta_bad_elem.gguf"
+    if tag == "bad_array_element_small":
+        return "meta_bad_elem_small.gguf"
+    if tag == "bad_scalar_type":
+        return "meta_bad_scalar.gguf"
+
+    # bad_version_0 → ver_0.gguf；bad_align_3 → align_3.gguf；
+    # bad_rank_0 → rank_0.gguf；bad_qtype_5 → qtype_5.gguf；
+    # truncated_1 → trunc_1.gguf
+    parts = tag.split("_")
+    prefix = parts[0]
+    suffix = parts[1]
+    if prefix == "bad" and suffix == "version":
+        return "ver_" + parts[2] + ".gguf"
+    if prefix == "bad" and suffix == "align":
+        return "align_" + parts[2] + ".gguf"
+    if prefix == "bad" and suffix == "rank":
+        return "rank_" + parts[2] + ".gguf"
+    if prefix == "bad" and suffix == "qtype":
+        return "qtype_" + parts[2] + ".gguf"
+    if prefix == "truncated":
+        return "trunc_" + suffix + ".gguf"
+    return tag + ".gguf"
+
+
+def enc_open_ok(value: any) -> str:
+    """{"version": v, "data_start": d, "tensor_names": [...]} → "OK:v|d|n1,n2"。"""
+    rec: dict[str, any] = as_map(value)
+    return (
+        "OK:"
+        + enc_str(rec["version"])
+        + "|"
+        + enc_str(rec["data_start"])
+        + "|"
+        + enc_str(rec["tensor_names"])
+    )
+
+
+SIMPLE_ERRORS: list[str] = [
+    "ok_mmap",
+    "ok_nommap",
+    "bad_magic",
+    "bad_version_0",
+    "bad_version_1",
+    "bad_version_4",
+    "bad_version_99",
+    "bad_align_0",
+    "bad_align_3",
+    "bad_align_6",
+    "bad_align_100",
+    "bad_rank_0",
+    "bad_rank_9",
+    "not_multiple",
+    "bad_qtype_5",
+    "bad_qtype_999",
+    "truncated_1",
+    "truncated_16",
+    "truncated_64",
+    "truncated_4096",
+    "missing_file",
+    "bad_metadata_type",
+    "bad_array_element_type",
+    "bad_array_element_small",
+    "bad_scalar_type",
+]
+
+
+def run_simple_error(tag: str, case: dict[str, any]):
+    path = os.join(FIX, error_file(tag))
+    use_mmap = tag != "ok_nommap"
+    got = ""
+    try:
+        index = gguf_index.GGUFIndex(path, use_mmap)
+        got = (
+            "OK:"
+            + str(index.version)
+            + "|"
+            + str(index.data_start)
+            + "|"
+            + enc_str(index.tensor_names())
+        )
+        index.close()
+    except Exception as e:
+        got = enc_caught_norm(e)
+
+    if case.contains("error"):
+        check(tag, got, enc_record_local(case))
+    else:
+        check(tag, got, enc_open_ok(case["ok"]))
+
+
+def test_simple_errors(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    for tag in SIMPLE_ERRORS:
+        if not table.contains(tag):
+            fail("errors[" + tag + "]", "missing from baseline")
+            continue
+        run_simple_error(tag, as_map(table[tag]))
+
+
+def test_metadata_ok(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    case: dict[str, any] = as_map(table["metadata_ok"])
+    want_meta: dict[str, any] = as_map(as_map(case["ok"])["metadata"])
+    path = os.join(FIX, "metadata.gguf")
+
+    index = gguf_index.GGUFIndex(path)
+    check("metadata_ok.count", str(index.metadata.length), str(want_meta.length))
+    for key in want_meta.keys():
+        name = as_str(key)
+        if not index.metadata.contains(name):
+            fail("metadata_ok[" + name + "]", "missing key")
+            continue
+        check(
+            "metadata_ok[" + name + "]",
+            enc_meta_got(index.metadata[name]),
+            enc_meta_want(want_meta[key]),
+        )
+    index.close()
+
+
+def test_read_raw_bounds(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    case: dict[str, any] = as_map(table["read_raw_bounds"])
+    want: dict[str, any] = as_map(as_map(case["ok"]))
+
+    path = os.join(FIX, "ok.gguf")
+    index = gguf_index.GGUFIndex(path, false)
+    info = index.tensor("w")
+
+    # neg_offset：**不给 count**（Python 侧 count=None → nbytes - relative_offset
+    # = 289），所以消息里的区间右端是 288 而不是 -1。
+    got_neg_offset = ""
+    try:
+        got_neg_offset = "OK:" + str(index.read_raw(info, null, -1, false).length)
+    except Exception as e:
+        got_neg_offset = enc_caught(e)
+    check(
+        "read_raw_bounds[neg_offset]",
+        got_neg_offset,
+        enc_record(as_map(want["neg_offset"])),
+    )
+
+    # neg_count / past_end / offset_past：显式给 count
+    probes: dict[str, list[int]] = {}
+    probes["neg_count"] = [0, -1]
+    probes["past_end"] = [0, info.nbytes + 1]
+    probes["offset_past"] = [info.nbytes + 1, -1]
+
+    for key in probes.keys():
+        pair = probes[key]
+        got = ""
+        try:
+            span = index.read_raw(info, pair[1], pair[0], false)
+            got = "OK:" + str(span.length)
+        except Exception as e:
+            got = enc_caught(e)
+        check(
+            "read_raw_bounds[" + key + "]",
+            got,
+            enc_record(as_map(want[key])),
+        )
+
+    # missing_tensor：KeyError 的 Python 语义（双层 repr → Windows 上是双斜杠）
+    got_missing = ""
+    try:
+        got_missing = "OK:" + str(index.tensor("nope").nbytes)
+    except Exception as e:
+        got_missing = enc_caught_norm(e)
+    check(
+        "read_raw_bounds[missing_tensor]",
+        got_missing,
+        enc_record_local(as_map(want["missing_tensor"])),
+    )
+
+    index.close()
+
+
+def test_expert_paths(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    case: dict[str, any] = as_map(table["expert_paths"])
+    want: dict[str, any] = as_map(as_map(case["ok"]))
+
+    path = os.join(FIX, "experts.gguf")
+    path2 = os.join(FIX, "not3d.gguf")
+    index = gguf_index.GGUFIndex(path)
+    index2 = gguf_index.GGUFIndex(path2)
+
+    # ok_expert1：反量化第 1 个专家，观察 shape
+    got_ok = ""
+    try:
+        single = index.expert_tensor("e", 1)
+        got_ok = "OK:" + enc_str(single.shape)
+    except Exception as e:
+        got_ok = enc_caught(e)
+    want_ok = as_list(as_map(want["ok_expert1"])["ok"])
+    check(
+        "expert_paths[ok_expert1]",
+        got_ok,
+        "OK:" + enc_str(want_ok[1]),
+    )
+
+    # 三条拒绝路径：越界 / 负数 / 数量不符 / 非 3-D / 张量不存在
+    got_range = ""
+    try:
+        got_range = "OK:" + enc_str(index.expert_tensor("e", 3).shape)
+    except Exception as e:
+        got_range = enc_caught(e)
+    check(
+        "expert_paths[expert_out_of_range]",
+        got_range,
+        enc_record(as_map(want["expert_out_of_range"])),
+    )
+
+    got_neg = ""
+    try:
+        got_neg = "OK:" + enc_str(index.expert_tensor("e", -1).shape)
+    except Exception as e:
+        got_neg = enc_caught(e)
+    check(
+        "expert_paths[expert_negative]",
+        got_neg,
+        enc_record(as_map(want["expert_negative"])),
+    )
+
+    got_count = ""
+    try:
+        got_count = "OK:" + enc_str(index.expert_tensor("e", 0, 4).shape)
+    except Exception as e:
+        got_count = enc_caught(e)
+    check(
+        "expert_paths[expert_count_mismatch]",
+        got_count,
+        enc_record(as_map(want["expert_count_mismatch"])),
+    )
+
+    got_rank = ""
+    try:
+        got_rank = "OK:" + enc_str(index2.expert_tensor("e", 0).shape)
+    except Exception as e:
+        got_rank = enc_caught(e)
+    check(
+        "expert_paths[expert_needs_3d]",
+        got_rank,
+        enc_record(as_map(want["expert_needs_3d"])),
+    )
+
+    got_missing = ""
+    try:
+        got_missing = "OK:" + enc_str(index.expert_tensor("nope", 0).shape)
+    except Exception as e:
+        got_missing = enc_caught_norm(e)
+    check(
+        "expert_paths[expert_missing]",
+        got_missing,
+        enc_record_local(as_map(want["expert_missing"])),
+    )
+
+    index.close()
+    index2.close()
+
+
+def test_inspect(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    case: dict[str, any] = as_map(table["inspect_gguf"])
+    want: dict[str, any] = as_map(as_map(case["ok"]))
+
+    path = os.join(FIX, "inspect.gguf")
+    summary: dict[str, any] = gguf_index.inspect_gguf(path)
+
+    check("inspect.path", norm(as_str(summary["path"])), localize(as_str(want["path"]), "norm"))
+    check("inspect.file_size", str(summary["file_size"]), enc_str(want["file_size"]))
+    check("inspect.data_start", str(summary["data_start"]), enc_str(want["data_start"]))
+    check("inspect.tensor_count", str(summary["tensor_count"]), enc_str(want["tensor_count"]))
+    check(
+        "inspect.tensor_data_bytes",
+        str(summary["tensor_data_bytes"]),
+        enc_str(want["tensor_data_bytes"]),
+    )
+
+    # quantization_types 的键序不可依赖，两边都按 sorted 拼
+    qt_got: dict[str, any] = as_map(summary["quantization_types"])
+    qt_want: dict[str, any] = as_map(want["quantization_types"])
+    got_names: list[str] = []
+    for key in qt_got.keys():
+        got_names.append(as_str(key))
+    got_names.sort()
+    want_names: list[str] = []
+    for key in qt_want.keys():
+        want_names.append(as_str(key))
+    want_names.sort()
+    check(
+        "inspect.quantization_types.order",
+        ",".join(got_names),
+        ",".join(want_names),
+    )
+    for name in want_names:
+        if not qt_got.contains(name):
+            fail("inspect.quantization_types[" + name + "]", "missing")
+            continue
+        check(
+            "inspect.quantization_types[" + name + "]",
+            enc_str(qt_got[name]),
+            enc_str(qt_want[name]),
+        )
+
+    meta_got: dict[str, any] = as_map(summary["metadata"])
+    meta_want: dict[str, any] = as_map(want["metadata"])
+    check("inspect.metadata.count", str(meta_got.length), str(meta_want.length))
+    for key in meta_want.keys():
+        name = as_str(key)
+        if not meta_got.contains(name):
+            fail("inspect.metadata[" + name + "]", "missing key")
+            continue
+        check(
+            "inspect.metadata[" + name + "]",
+            enc_meta_got(meta_got[name]),
+            enc_meta_want(meta_want[key]),
+        )
+
+
+def test_unquantized_read(expected: dict[str, any]):
+    table: dict[str, any] = as_map(expected["errors"])
+    case: dict[str, any] = as_map(table["unquantized_read"])
+    want: dict[str, any] = as_map(as_map(case["ok"]))
+
+    path = os.join(FIX, "unquant.gguf")
+    index = gguf_index.GGUFIndex(path)
+
+    f16 = index.read_tensor("f16")
+    check("unquant.f16_shape", enc_str(f16.shape), enc_str(want["f16_shape"]))
+    check("unquant.f16_dtype", f16.dtype, as_str(want["f16_dtype"]))
+
+    got_bf16 = ""
+    try:
+        got_bf16 = "OK:" + enc_str(index.read_tensor("bf16").shape)
+    except Exception as e:
+        got_bf16 = enc_caught(e)
+    check("unquant.bf16", got_bf16, enc_record(as_map(want["bf16"])))
+
+    index.close()
+
+
+def test_errors(expected: dict[str, any]):
+    test_simple_errors(expected)
+    test_metadata_ok(expected)
+    test_read_raw_bounds(expected)
+    test_expert_paths(expected)
+    test_inspect(expected)
+    test_unquantized_read(expected)
+
+
+# ------------------------------------------------------------------ 入口 --
+def run_all():
+    global ORACLE_FIX
+    global ORACLE_SEP
+    with open(EXPECTED_PATH, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    expected: dict[str, any] = as_map(root)
+
+    ORACLE_FIX = oracle_fix_dir(expected)
+    ORACLE_SEP = native_sep_of(ORACLE_FIX)
+
+    test_sizes(expected)
+    test_tensors(expected)
+    test_dequant(expected)
+    test_errors(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

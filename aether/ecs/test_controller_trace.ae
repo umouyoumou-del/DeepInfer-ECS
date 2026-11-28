@@ -1,0 +1,323 @@
+# controller.ae 的**轨迹级**对拍脚本（P0 验收：tier/LRU 决策逐条一致）。
+#
+# 与 test_controller.ae 的分工：
+#   * test_controller.ae  —— 断言级，复刻 tests/ecs/test_ecs.py 的 19 条断言，
+#     证明「结论对」；
+#   * 本脚本 —— 轨迹级，把同一条 47 步的长序列在 Python 原版与 Aether 版上各
+#     重放一遍，每一步的可观测状态压成一行规范文本逐行比对，证明「过程也对」。
+#
+# 期望值来自 oracle_controller.py：它**直接 exec 仓库里的 controller.py 源码**
+# （只把 `deepinfer.ecs.core` 那行 import 换成注入的直译核），因此不是手抄的近似
+# 实现，而是原文件本身跑出来的结果。两条轨迹都在里面：
+#   * `cored_lines`    —— use_cpp=True，controller.py 走策略核；
+#   * `fallback_lines` —— use_cpp=False，controller.py 走纯 Python 回退。
+# Aether 侧的 use_core=true/false 分别对应这两条，都必须逐行命中。
+#
+# 关于两侧必然存在的 7 处分叉（oracle 已在报告里列出，这里如实复刻而非抹平）：
+#   1) `backend` 一行：Python 报 "cpp"（它跑的是 C++ 共享库），Aether 报 "aether"
+#      （策略核编译期已链进二进制）。规范文本在这一行只记语义标签 core/inline。
+#   2) 4 处 lookup 的 last_tick 与末尾的 snapshot_tick：controller.py 的
+#      `evict()` 里只有「有核」分支才调 `self._next_tick()`，回退分支不调，
+#      于是两条路径的内部 tick 计数从第一次淘汰起就分叉了。这是原实现固有的
+#      行为，Aether 版照抄同一处条件，所以两侧各自的 tick 都与各自基准一致。
+#   淘汰决策本身（5 次 evict 的成败 + 每次的 victim key）两条路径完全相同，
+#   本脚本对这部分单独再做一次交叉断言。
+#
+# 浮点一律用 double 位模式 hex 比对，与 oracle 的 `struct.pack("<d", x).hex()`
+# 逐位相同。
+
+import binpack
+import controller
+import json
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_controller.json")
+# profile 往返只需要一个可写的临时位置；os.tempdir() 在 Windows 上即 %TEMP%，Linux 上即 $TMPDIR 或 /tmp。
+# 轨迹里只记 load_profile 的布尔结果，不记路径，所以换位置不影响逐行比对。
+PROFILE_PATH = os.join(os.tempdir(), "ae-ecs-trace", "controller_profile.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def bits(x: float) -> str:
+    return binpack.hex_of(binpack.pack("<d", [x]))
+
+
+def lower(b: bool) -> str:
+    if b:
+        return "true"
+    return "false"
+
+
+def plan_line(tag: str, chunks: list[(int, int)]) -> str:
+    parts: list[str] = []
+    for pair in chunks:
+        parts.append(f"({pair[0]}, {pair[1]})")
+    return f"plan_chunks|{tag}|[" + ", ".join(parts) + "]"
+
+
+# ---------------------------------------------------------------- 事件记录
+
+
+class Trace:
+    lines: list[str] = []
+
+    def __init__(self):
+        self.lines = []
+
+    def add(self, line: str):
+        self.lines.append(line)
+
+    def backend(self, value: str):
+        if value == "python":
+            self.add("backend|inline")
+        else:
+            # "aether" 与 "cpp" 在此层同义：都表示「有策略核」。
+            self.add("backend|core")
+
+    def place(self, key: u64, tier: int, nbytes: int, heat: float, result: bool):
+        self.add(
+            f"place|key={str(key)}|tier={tier}|bytes={nbytes}"
+            f"|heat={bits(heat)}|result={lower(result)}"
+        )
+
+    def lookup(self, key: u64, placement: controller.Placement?):
+        if placement == null:
+            self.add(f"lookup|key={str(key)}|null")
+            return
+        self.add(
+            f"lookup|key={str(key)}|tier={placement.tier.value}"
+            f"|device={placement.device}|bytes={placement.nbytes}"
+            f"|heat={bits(placement.heat)}|last_tick={placement.last_tick}"
+        )
+
+    def metric(self, name: str, value: float):
+        self.add(f"metric|{name}={value}")
+
+    def restored_metric(self, label: str, name: str, value: float):
+        # oracle 侧把 profile 恢复后的指标记成 restored_metric / restored_metric2
+        # （两次取样用不同标签，避免同一行字符串出现两遍难以定位）。
+        self.add(f"{label}|{name}={value}")
+
+    def evicted(self, keys: list[u64]):
+        parts: list[str] = []
+        for k in keys:
+            parts.append(str(k))
+        self.add("evicted|" + ",".join(parts))
+
+    def tier_bytes(self, l1: int, l2: int):
+        self.add(f"tier_bytes|l1={l1}|l2={l2}")
+
+    def evict(self, tier: int, device: int, required: int, result: bool):
+        self.add(
+            f"evict|tier={tier}|device={device}|required={required}"
+            f"|result={lower(result)}"
+        )
+
+    def chunks(self, tag: str, chunks: list[(int, int)]):
+        self.add(plan_line(tag, chunks))
+
+    def heat_list(self, name: str, values: list[float]):
+        parts: list[str] = []
+        for v in values:
+            parts.append(bits(v))
+        self.add(name + "|" + ",".join(parts))
+
+    def ints(self, name: str, values: list[int]):
+        parts: list[str] = []
+        for v in values:
+            parts.append(str(v))
+        self.add(name + "|" + ",".join(parts))
+
+    def one(self, name: str, value: str):
+        self.add(f"{name}|{value}")
+
+
+class Recorder:
+    seen: list[u64] = []
+
+    def on_evict(self, key: u64):
+        self.seen.append(key)
+
+
+# ---------------------------------------------------------------- 轨迹重放
+
+
+def run_trace(use_core: bool) -> Trace:
+    t = Trace()
+    rec = Recorder()
+
+    c = controller.ECSController(
+        l1_capacity_bytes=100, l2_capacity_bytes=200, use_core=use_core
+    )
+    t.backend(c.backend)
+    c.register_evictor(controller.Tier.L1, rec)
+    c.register_evictor(controller.Tier.L2, rec)
+
+    # --- 1) L1 超容：60 + 60 > 100 → 淘汰一次，heat 高者存活 ---
+    hot = controller.ExpertKey(1, "gate", 1)
+    cold = controller.ExpertKey(1, "gate", 2)
+    t.place(hot.stable_id, 0, 60, 10.0,
+            c.place(hot.stable_id, tier=controller.Tier.L1, nbytes=60, heat_delta=10.0))
+    t.place(cold.stable_id, 0, 60, 1.0,
+            c.place(cold.stable_id, tier=controller.Tier.L1, nbytes=60, heat_delta=1.0))
+    t.lookup(hot.stable_id, c.lookup(hot.stable_id))
+    t.lookup(cold.stable_id, c.lookup(cold.stable_id))
+    t.metric("evictions", c.metric("evictions"))
+    t.evicted(rec.seen)
+
+    # --- 2) L2 多条目，heat 递增 → 制造 heat 主导的淘汰序 ---
+    ids: list[int] = [10, 11, 12, 13]
+    heats: list[float] = [5.0, 2.0, 9.0, 1.0]
+    l2_keys: list[u64] = []
+    i = 0
+    while i < len(ids):
+        k = controller.ExpertKey(2, "down", ids[i]).stable_id
+        l2_keys.append(k)
+        t.place(k, 1, 80, heats[i],
+                c.place(k, tier=controller.Tier.L2, nbytes=80, heat_delta=heats[i]))
+        i += 1
+    t.metric("evictions", c.metric("evictions"))
+    for k in l2_keys:
+        t.lookup(k, c.lookup(k))
+
+    # --- 3) 再 touch 已存在条目：heat 累加、放置字节改账 ---
+    k10 = controller.ExpertKey(2, "down", 10).stable_id
+    t.place(k10, 1, 40, 20.0,
+            c.place(k10, tier=controller.Tier.L2, nbytes=40, heat_delta=20.0))
+    t.lookup(k10, c.lookup(k10))
+    snap = c.snapshot()
+    tb = snap["tier_bytes"] as dict[str, any]
+    t.tier_bytes(tb["L1"] as int, tb["L2"] as int)
+
+    # --- 4) 显式 evict：device 过滤、required_bytes 空操作 ---
+    t.evict(1, -1, 0, c.evict(tier=controller.Tier.L2, device=-1))
+    t.evict(1, 1, 0, c.evict(tier=controller.Tier.L2, device=1))
+    t.evict(1, -1, 1000, c.evict(tier=controller.Tier.L2, device=-1, required_bytes=1000))
+    t.metric("evictions", c.metric("evictions"))
+    for k in l2_keys:
+        t.lookup(k, c.lookup(k))
+
+    # --- 5) 空 tier 上 evict 必须返回 false ---
+    t.evict(1, 99, 0, c.evict(tier=controller.Tier.L2, device=99))
+
+    # --- 6) plan_chunks 七种形态 ---
+    t.chunks("normal", c.plan_chunks([1, 2, 3], [4, 4, 4], max_experts=2, max_tokens=8))
+    t.chunks("single_over", c.plan_chunks([7], [1000], max_experts=8, max_tokens=16))
+    t.chunks("empty", c.plan_chunks([], [], max_experts=8, max_tokens=64))
+    t.chunks("one_each", c.plan_chunks([1, 2, 3, 4], [1, 1, 1, 1], max_experts=1, max_tokens=64))
+    t.chunks("zeros", c.plan_chunks([1, 2, 3], [0, 0, 0], max_experts=8, max_tokens=16))
+    t.chunks("negatives", c.plan_chunks([1, 2], [-5, 3], max_experts=8, max_tokens=16))
+    t.chunks("exact_fit", c.plan_chunks([1, 2], [4, 4], max_experts=8, max_tokens=8))
+    t.metric("chunk_plans", c.metric("chunk_plans"))
+
+    # --- 7) observe_routes / heat / choose_cold_experts ---
+    c.observe_routes(5, [1, 2, 3], [10, 1, 5])
+    heats_now: list[float] = [c.heat(5, 1), c.heat(5, 2), c.heat(5, 3)]
+    t.heat_list("heat", heats_now)
+    cold_set = c.choose_cold_experts(5, [1, 2, 3], count=2)
+    cold_list: list[int] = []
+    for v in cold_set:
+        cold_list.append(v)
+    cold_list.sort()
+    t.ints("cold", cold_list)
+
+    # --- 8) choose_device：挑设备字节数最小者 ---
+    t.one("choose_device", str(c.choose_device(controller.ExpertKey(9, "gate", 1).stable_id)))
+
+    # --- 9) profile 往返（heat_only=False，连放置一起恢复）---
+    c.save_profile(PROFILE_PATH)
+    restored = controller.ECSController(
+        l1_capacity_bytes=100, l2_capacity_bytes=200, use_core=use_core
+    )
+    t.one("load_profile", lower(restored.load_profile(PROFILE_PATH, heat_only=false)))
+    r_heats: list[float] = [restored.heat(5, 1), restored.heat(5, 2), restored.heat(5, 3)]
+    t.heat_list("restored_heat", r_heats)
+    t.one("restored_snapshot_entries", str(restored.snapshot()["entries"] as int))
+    t.restored_metric("restored_metric", "evictions", restored.metric("evictions"))
+    # 恢复后再淘汰一次：确认重建的条目能被核正确找回。
+    t.add(
+        "restored_evict|tier=0|result="
+        + lower(restored.evict(tier=controller.Tier.L1))
+    )
+    t.restored_metric("restored_metric2", "evictions", restored.metric("evictions"))
+
+    t.one("snapshot_entries", str(c.snapshot()["entries"] as int))
+    t.one("snapshot_tick", str(c.snapshot()["tick"] as int))
+    return t
+
+
+# ---------------------------------------------------------------- 比对
+
+
+def compare_trace(label: str, got: list[str], want: list[str]):
+    check(f"{label}.line_count", str(len(got)), str(len(want)))
+    i = 0
+    limit = min(len(got), len(want))
+    while i < limit:
+        check(f"{label}[{i}]", got[i], want[i])
+        i += 1
+
+
+def strings_of(raw: list[any]) -> list[str]:
+    out: list[str] = []
+    for item in raw:
+        out.append(item as str)
+    return out
+
+
+def decisions_only(lines: list[str]) -> list[str]:
+    """只留下淘汰相关的行，用于两条路径的交叉一致性断言。"""
+    out: list[str] = []
+    for line in lines:
+        if line.startswith("evict|") or line.startswith("evicted|"):
+            out.append(line)
+    return out
+
+
+def run_all():
+    raw = json.loads_dict(os.read_file(EXPECTED_PATH))
+
+    # use_core=true ↔ controller.py 的 use_cpp=True 轨迹
+    cored = run_trace(true)
+    want_cored = strings_of(raw["cored_lines"] as list[any])
+    compare_trace("cored", cored.lines, want_cored)
+
+    # use_core=false ↔ controller.py 的 use_cpp=False 轨迹
+    fallback = run_trace(false)
+    want_fallback = strings_of(raw["fallback_lines"] as list[any])
+    compare_trace("fallback", fallback.lines, want_fallback)
+
+    # 两条路径的**淘汰决策**必须完全相同 —— P0 唯一不可让步的指标。
+    d_cored = decisions_only(cored.lines)
+    d_fallback = decisions_only(fallback.lines)
+    check("decisions.count", str(len(d_cored)), str(len(d_fallback)))
+    i = 0
+    limit = min(len(d_cored), len(d_fallback))
+    while i < limit:
+        check(f"decisions.cross[{i}]", d_cored[i], d_fallback[i])
+        i += 1
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"controller 轨迹对齐失败：{fail_count} 条不一致")
+
+
+# 注意：Aether 会自动调用模块顶层的 main()，入口函数必须换个名字。
+run_all()

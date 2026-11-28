@@ -1,0 +1,413 @@
+# ECS 多设备运行时工作池（ECS-managed multi-device runtime worker pool）的 Aether 移植。
+#
+# 与 deepinfer/ecs/worker_pool.py 一一对应：每张 GPU 拥有一个独立的运行时，
+# 池子按队列深度把请求派给最空闲的健康 worker。
+#
+# 对齐说明：
+#   * Python 用 threading.Thread + queue.Queue + concurrent.futures.Future；
+#     Aether 用 go 协程 + chan（作业队列）+ AtomicInt 标志（完成/就绪信号），
+#     调度语义（先入先出、队列满报错、depth + 0.25 抢占惩罚）保持一致。
+#   * choose_worker 的排序键逐字对齐：
+#       (depth + (0.25 if 上一个 future 未完成 else 0.0), worker.device)
+#   * runtime_factory 在 worker 自己的协程里懒调用，保证 CUDA 上下文/运行时
+#     状态留在各自线程（同 Python 注释里的理由）。
+#   * 工厂调用被一把互斥锁串行化：Transformers 的动态模块/meta 初始化不能在
+#     同一进程里并发跑（Python 侧的 _factory_lock 就是为此存在）。
+#   * chan 没有 len()，所以队列深度用 AtomicInt 自己记账（submit 时 +1、
+#     worker 取走时 -1），语义与 queue.qsize() 相同。
+#   * select 的 case 只接受 ch.recv() / ch.send()，因此「完成信号」不用“关闭通道”
+#     表达，而用 AtomicInt 0/1 + 短轮询；这样 Future 可以重复 result()。
+#   * Python 的 `generate(messages, **kwargs)` 在 Aether 里落成
+#     `generate(messages, kwargs)`（Aether 无 ** 展开），kwargs 原样传字典。
+
+import time
+
+
+# 轮询间隔。1ms 的粒度远小于测试里的超时（5s / 30s），不影响判定。
+POLL_SECONDS: float = 0.001
+
+
+# 生成结果。工作池只负责搬运，text / token_ids 由运行时填充。
+class WorkerResult:
+    text: str
+    token_ids: list[int]
+
+    def __init__(self, text: str, token_ids: list[int]):
+        self.text = text
+        self.token_ids = token_ids
+
+    def __str__(self) -> str:
+        return f"WorkerResult(text={self.text}, token_ids={self.token_ids})"
+
+
+# 每张 GPU 上的推理运行时（Python 侧标注为 Any，靠 duck-typing）。
+# Aether 是静态类型，用结构化接口把契约写明；字段直接标成 WorkerRuntime?，
+# 调用点就不需要再 as 转换。
+interface WorkerRuntime:
+    def generate(
+        self, messages: list[dict[str, str]], kwargs: dict[str, any]
+    ) -> WorkerResult
+    def close(self)
+
+
+# Python 侧是 Callable[[int], Any]；Aether 没有 Callable，用结构化接口表达。
+interface RuntimeFactory:
+    def make(self, device: int) -> WorkerRuntime
+
+
+# 在 flag 变成非 0 之前等待，最多 timeout 秒。
+# timeout <= 0 时只做一次立即检查（对应 Future.result(timeout=0) 的语义）。
+def wait_flag(flag: AtomicInt, timeout: float) -> bool:
+    if flag.get() != 0:
+        return true
+    if timeout <= 0.0:
+        return false
+    deadline = time.monotonic() + timeout
+    while flag.get() == 0:
+        if time.monotonic() >= deadline:
+            return false
+        time.sleep(POLL_SECONDS)
+    return true
+
+
+# 一次提交的结果句柄（对应 concurrent.futures.Future 的只读部分）。
+class Future:
+    state: int
+    value: WorkerResult?
+    error: str
+    _flag: AtomicInt
+    _mu: Mutex
+
+    def __init__(self):
+        # 内部状态：0 = 未完成，1 = 成功，2 = 失败
+        self.state = 0
+        self.value = null
+        self.error = ""
+        self._flag = AtomicInt(0)
+        self._mu = Mutex()
+
+    # 与 Python 的 Future.set_result 一致：只能设置一次，第二次调用被忽略。
+    def set_result(self, value: WorkerResult):
+        with self._mu:
+            if self.state != 0:
+                return
+            self.value = value
+            self.state = 1
+        self._flag.set(1)
+
+    def set_exception(self, message: str):
+        with self._mu:
+            if self.state != 0:
+                return
+            self.error = message
+            self.state = 2
+        self._flag.set(1)
+
+    def done(self) -> bool:
+        return self._flag.get() != 0
+
+    # 对应 Future.result(timeout=...)：已完成立即返回/抛错，未完成最多等 timeout。
+    def result(self, timeout: float = 30.0) -> WorkerResult:
+        if not wait_flag(self._flag, timeout):
+            raise TimeoutError(f"worker result timeout after {timeout}s")
+        with self._mu:
+            state = self.state
+            value = self.value
+            error = self.error
+        if state == 2:
+            raise RuntimeError(error)
+        if value == null:
+            raise RuntimeError("worker returned no result")
+        return value
+
+
+# 待执行的作业：future + messages + kwargs（对应 Python 的 (future, messages, kwargs) 三元组）。
+class Job:
+    future: Future
+    messages: list[dict[str, str]]
+    kwargs: dict[str, any]
+
+    def __init__(
+        self,
+        future: Future,
+        messages: list[dict[str, str]],
+        kwargs: dict[str, any],
+    ):
+        self.future = future
+        self.messages = messages
+        self.kwargs = kwargs
+
+
+# 单个设备的工作协程状态。
+class ECSWorker:
+    device: int
+    queue: chan[any]
+    runtime: WorkerRuntime?
+    future: Future?
+    ready_flag: AtomicInt
+    healthy: bool
+    completed: int
+    failed: int
+    last_error: str?
+    last_latency_seconds: float
+    # 队列里还没被取走的作业数（等价于 queue.qsize()）。
+    pending: AtomicInt
+
+    def __init__(self, device: int, max_queue_size: int = 16):
+        self.device = device
+        # 容量与 Python 的 queue.Queue(maxsize=...) 一致：满则拒绝入队。
+        self.queue = chan[any](max_queue_size)
+        self.runtime = null
+        self.future = null
+        # 就绪信号：worker 初始化完毕（成功或失败）后置 1。
+        self.ready_flag = AtomicInt(0)
+        self.healthy = true
+        self.completed = 0
+        self.failed = 0
+        self.last_error = null
+        self.last_latency_seconds = 0.0
+        self.pending = AtomicInt(0)
+
+
+# 每张 GPU 一个运行时的工作池：按队列深度调度。
+class ECSRuntimeWorkerPool:
+    devices: list[int]
+    max_queue_size: int
+    workers: dict[int, ECSWorker]
+    _lock: Mutex
+    _factory_lock: Mutex
+    _factory: RuntimeFactory
+    _stopped: AtomicInt
+    _wg: WaitGroup
+    _started: bool
+
+    def __init__(
+        self,
+        factory: RuntimeFactory,
+        devices: list[int],
+        *,
+        max_queue_size: int = 16,
+        start: bool = true,
+    ):
+        if len(devices) == 0:
+            raise ValueError("at least one ECS device is required")
+        self._factory = factory
+        ds: list[int] = []
+        for device in devices:
+            ds.append(int(device))
+        self.devices = ds
+        self.max_queue_size = max(1, max_queue_size)
+        self.workers = {}
+        self._lock = Mutex()
+        self._factory_lock = Mutex()
+        self._stopped = AtomicInt(0)
+        self._wg = WaitGroup()
+        self._started = false
+
+        for device in self.devices:
+            self.workers[device] = ECSWorker(device, self.max_queue_size)
+        if start:
+            self.start()
+
+    def start(self):
+        if self._started:
+            return
+        self._started = true
+        for device in self.devices:
+            self._wg.add(1)
+            go self._worker_loop(self.workers[device])
+
+    # ---------- 工作协程 ----------
+
+    def _worker_loop(self, worker: ECSWorker):
+        defer self._wg.done()
+        runtime: WorkerRuntime?
+        try:
+            # 串行化运行时创建：两个运行时的动态模块初始化不能并发。
+            with self._factory_lock:
+                runtime = self._factory.make(worker.device)
+        except Exception as exc:
+            worker.healthy = false
+            worker.last_error = f"{type_name(exc)}: {exc}"
+            worker.ready_flag.set(1)
+            return
+        worker.runtime = runtime
+        worker.ready_flag.set(1)
+
+        # 与 Python 的 `while not self._stop.is_set()` 一致：
+        # 停止信号一到就退出主循环，队列里残留的作业不再处理（Python 同样丢弃）。
+        while not self.is_stopped():
+            task: any = null
+            got_sth = false
+            select:
+                case task = worker.queue.recv():
+                    got_sth = true
+                case _ = time.after(0.5).recv():
+                    # 0.5 秒没活干就回到循环顶部复查停止信号
+                    # （对应 Python 的 queue.get(timeout=0.5) + Empty）。
+                    got_sth = false
+
+            if not got_sth:
+                continue
+            if task == null:
+                # 哨兵（Python 的 None）：直接跳出，跳过收尾前的处理逻辑。
+                break
+
+            job = task
+            if job is not Job:
+                continue
+            worker.pending.add(-1)
+            started = time.monotonic()
+            # Python 用 try/except/finally；这里最后一行统一刷新 latency，
+            # 等价于 finally 里 `last_latency_seconds = perf_counter() - started`。
+            try:
+                # runtime! 是安全的断言：工厂抛错时上面已经 return，
+                # 能走到循环里说明 runtime 一定已就绪。
+                result = runtime!.generate(job.messages, job.kwargs)
+                job.future.set_result(result)
+                worker.completed += 1
+            except Exception as exc:
+                worker.failed += 1
+                worker.last_error = f"{type_name(exc)}: {exc}"
+                # Python 是 future.set_exception(exc)（传对象，str() 只有消息原文）；
+                # Aether 无法把字符串还原成原异常类型，所以抛 RuntimeError，
+                # 但消息正文严格对齐 str(exc)，不含类型名。
+                job.future.set_exception(str(exc))
+            worker.last_latency_seconds = time.monotonic() - started
+
+        rt = worker.runtime
+        if rt != null:
+            try:
+                rt.close()
+            except Exception:
+                # 收尾异常不影响状态（同 Python 的 except: pass）。
+                pass
+
+    # ---------- 停止信号 ----------
+
+    def is_stopped(self) -> bool:
+        return self._stopped.get() != 0
+
+    # ---------- 就绪 ----------
+
+    def wait_ready(self, timeout: float = 300.0) -> bool:
+        deadline = time.monotonic() + timeout
+        for device in self.devices:
+            worker = self.workers[device]
+            remaining = max(0.0, deadline - time.monotonic())
+            if not wait_flag(worker.ready_flag, remaining):
+                return false
+        for device in self.devices:
+            if not self.workers[device].healthy:
+                return false
+        return true
+
+    def _queue_depth(self, worker: ECSWorker) -> int:
+        return worker.pending.get()
+
+    # ---------- 调度 ----------
+
+    def choose_worker(self, *, queue_depths: dict[int, float] = {}) -> ECSWorker:
+        with self._lock:
+            return self._choose_locked(queue_depths)
+
+    # 与 choose_worker 相同，但要求调用方已持有 _lock（Mutex 不可重入）。
+    def _choose_locked(self, queue_depths: dict[int, float] = {}) -> ECSWorker:
+        healthy: list[ECSWorker] = []
+        for device in self.devices:
+            worker = self.workers[device]
+            if worker.healthy:
+                healthy.append(worker)
+        if len(healthy) == 0:
+            raise RuntimeError("no healthy ECS GPU workers")
+
+        # 排序键与 Python 逐字相同：
+        #   (depth + 0.25 if 上一个 future 未完成 else +0.0, worker.device)
+        # 0.25 的惩罚避免连续两次把请求压到同一张 GPU 上。
+        def key(worker: ECSWorker) -> (float, int):
+            override = queue_depths.get(worker.device)
+            depth = 0.0
+            if override != null:
+                depth = override
+            else:
+                depth = float(self._queue_depth(worker))
+            penalty = 0.0
+            f = worker.future
+            if f != null and not f.done():
+                penalty = 0.25
+            return (depth + penalty, worker.device)
+
+        return min(healthy, key=w => key(w))
+
+    # ---------- 提交 ----------
+
+    def submit(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        worker_device: int? = null,
+        kwargs: dict[str, any] = {},
+    ) -> (Future, int):
+        with self._lock:
+            # Python 的 submit 在持锁状态下直接调 choose_worker（RLock 可重入）；
+            # Aether 的 Mutex 是不可重入的 Go sync.Mutex，所以走 _choose_locked。
+            worker: ECSWorker
+            if worker_device != null:
+                found = self.workers.get(worker_device)
+                if found == null:
+                    raise KeyError(f"没有设备 {worker_device} 的 worker")
+                worker = found
+            else:
+                worker = self._choose_locked()
+            if not worker.healthy:
+                raise RuntimeError(f"ECS worker {worker.device} is unhealthy")
+
+            future = Future()
+            worker.future = future
+            job = Job(future, messages, kwargs)
+            # 先记账再入队：让 depth 在入队瞬间就可见（Python 的 qsize() 也是
+            # 入队即变），失败则回滚。
+            worker.pending.add(1)
+            # 对应 queue.put_nowait：队列满时报错而不是阻塞。
+            if not worker.queue.try_send(job):
+                worker.pending.add(-1)
+                raise RuntimeError(f"ECS worker {worker.device} queue is full")
+            return future, worker.device
+
+    # ---------- 观测 ----------
+
+    def status(self) -> dict[str, any]:
+        with self._lock:
+            workers: dict[str, any] = {}
+            for device in self.devices:
+                w = self.workers[device]
+                # 显式标注 dict[str, any]，否则混合值会被推断成别的类型。
+                item: dict[str, any] = {
+                    "healthy": w.healthy,
+                    "queue_depth": self._queue_depth(w),
+                    "completed": w.completed,
+                    "failed": w.failed,
+                    "last_error": w.last_error,
+                    "last_latency_seconds": w.last_latency_seconds,
+                }
+                workers[str(w.device)] = item
+            out: dict[str, any] = {
+                "devices": self.devices,
+                "workers": workers,
+            }
+            return out
+
+    # ---------- 关闭 ----------
+
+    def close(self, timeout: float = 30.0):
+        if self._stopped.get() != 0:
+            return
+        self._stopped.set(1)
+        # 给每个 worker 塞一个哨兵唤醒阻塞的 recv。队列满时哨兵进不去，
+        # worker 会在 0.5s 轮询后回到循环顶部靠 is_stopped() 自行退出。
+        for device in self.devices:
+            self.workers[device].queue.try_send(null)
+        # 对应 thread.join(timeout)：等所有 worker 协程收尾。
+        # Python 的 join 超时不会报错（线程只是留在 daemon 里），这里保持一致：
+        # 返回值给出提示但默认不抛，避免调用方在关闭路径上被迫处理异常。
+        self._wg.wait_for(timeout)

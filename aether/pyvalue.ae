@@ -1,0 +1,245 @@
+"""JSON 值上的 Python 语义（P11，model_probe / hugging_face.config 共用）。
+
+原版对 ``json.loads`` 出来的值直接做 ``str(x)``、``f"{x!r}"``、``bool(x)``、``x == y``、
+``list(x)``、``(x or [""])[0]``。这些在 Aether 里没有同名同义的内建：``str(true)`` 是 ``true``、
+``str(null)`` 不是 ``None``、``==`` 不跨 bool / int / float 比、list 的 ``str()`` 是 JSON 形态。
+所以按 CPython 3.12 的规则逐条复刻，作用域只到 JSON 能产生的类型（None / bool / int /
+float / str / list / dict）——``quantization/pyrepr.ae`` 只覆盖标量、``model_spec.ae`` 的
+``py_repr`` 是它自己的报错用的，这里给一份完整的、两个新模块共用的。
+"""
+
+
+# Python ``repr(str)``：交给 Aether 标准库的 ``str.pyrepr()``（P11 补库，CPython 3.12 unicode_repr 逐字节：
+# 引号选择、\t\n\r、ASCII 控制符 \xhh、非 ASCII 不可打印字符 \xhh / \uhhhh / \Uhhhhhhhh）。
+# 以前这里是手写的逐字符循环，非 ASCII 的不可打印字符（C1、U+2028、U+00AD……）原样输出，与 Python 不一致。
+def repr_str(value: str) -> str:
+    return value.pyrepr()
+
+
+# Python 的 ``type(x).__name__``（JSON 类型范围内）。
+def type_name_py(value: any) -> str:
+    if value == null:
+        return "NoneType"
+    if value is bool:
+        return "bool"
+    if value is int:
+        return "int"
+    if value is float:
+        return "float"
+    if value is str:
+        return "str"
+    if (value as? dict[str, any]) != null:
+        return "dict"
+    if as_any_list(value) != null:
+        return "list"
+    return type_name(value)
+
+
+# list 的各种具体泛型统一成 list[any]（泛型不协变：list[str] 不是 list[any]）；不是列表给 null。
+def as_any_list(value: any) -> list[any]?:
+    xs = value as? list[any]
+    if xs != null:
+        return xs
+    out: list[any] = []
+    strs = value as? list[str]
+    if strs != null:
+        for s in strs:
+            out.append(s)
+        return out
+    ints = value as? list[int]
+    if ints != null:
+        for i in ints:
+            out.append(i)
+        return out
+    floats = value as? list[float]
+    if floats != null:
+        for f in floats:
+            out.append(f)
+        return out
+    bools = value as? list[bool]
+    if bools != null:
+        for b in bools:
+            out.append(b)
+        return out
+    return null
+
+
+# Python ``repr(x)``。
+def py_repr(value: any) -> str:
+    if value == null:
+        return "None"
+    if value is bool:
+        if value:
+            return "True"
+        return "False"
+    if value is int:
+        return str(value)
+    if value is float:
+        return str(value)
+    if value is str:
+        return repr_str(value)
+    d = value as? dict[str, any]
+    if d != null:
+        parts: list[str] = []
+        for k in d.keys():
+            parts.append(repr_str(k) + ": " + py_repr(d[k]))
+        return "{" + ", ".join(parts) + "}"
+    xs = as_any_list(value)
+    if xs != null:
+        items: list[str] = []
+        for item in xs:
+            items.append(py_repr(item))
+        return "[" + ", ".join(items) + "]"
+    return str(value)
+
+
+# Python ``str(x)``：与 repr 只差在 str 不加引号。
+def py_str(value: any) -> str:
+    s = value as? str
+    if s != null:
+        return s
+    return py_repr(value)
+
+
+# Python ``bool(x)``。
+def truthy(value: any) -> bool:
+    if value == null:
+        return false
+    if value is bool:
+        return value
+    if value is int:
+        return value != 0
+    if value is float:
+        return value != 0.0
+    if value is str:
+        return len(value) > 0
+    d = value as? dict[str, any]
+    if d != null:
+        return len(d) > 0
+    xs = as_any_list(value)
+    if xs != null:
+        return len(xs) > 0
+    return true
+
+
+def _is_num(value: any) -> bool:
+    return value is bool or value is int or value is float
+
+
+def _as_float(value: any) -> float:
+    if value is bool:
+        if value:
+            return 1.0
+        return 0.0
+    if value is int:
+        return float(value)
+    return value as float
+
+
+def _as_int_exact(value: any) -> int:
+    if value is bool:
+        if value:
+            return 1
+        return 0
+    return value as int
+
+
+# Python ``a == b``（JSON 值）：bool / int / float 互相按数值比，list 逐项、dict 按键集合与值。
+def py_eq(a: any, b: any) -> bool:
+    if a == null or b == null:
+        return a == null and b == null
+    if _is_num(a) and _is_num(b):
+        if a is float or b is float:
+            return _as_float(a) == _as_float(b)
+        return _as_int_exact(a) == _as_int_exact(b)
+    if a is str or b is str:
+        if a is str and b is str:
+            return a == b
+        return false
+    da = a as? dict[str, any]
+    db = b as? dict[str, any]
+    if da != null or db != null:
+        if da == null or db == null:
+            return false
+        if len(da) != len(db):
+            return false
+        for k in da.keys():
+            if not db.contains(k):
+                return false
+            if not py_eq(da[k], db[k]):
+                return false
+        return true
+    la = as_any_list(a)
+    lb = as_any_list(b)
+    if la != null and lb != null:
+        if len(la) != len(lb):
+            return false
+        i = 0
+        while i < len(la):
+            if not py_eq(la[i], lb[i]):
+                return false
+            i += 1
+        return true
+    return false
+
+
+# ``x in (a, b, ...)``：按 Python == 逐个比。
+def py_in(value: any, options: list[any]) -> bool:
+    for opt in options:
+        if py_eq(value, opt):
+            return true
+    return false
+
+
+# Python ``list(x)``：列表复制一份、字符串拆成字符、dict 取键；其余类型不可迭代。
+def py_list(value: any) -> list[any]:
+    xs = as_any_list(value)
+    if xs != null:
+        out: list[any] = []
+        for item in xs:
+            out.append(item)
+        return out
+    if value is str:
+        chars: list[any] = []
+        for ch in value:
+            chars.append(str(ch))
+        return chars
+    d = value as? dict[str, any]
+    if d != null:
+        keys: list[any] = []
+        for k in d.keys():
+            keys.append(k)
+        return keys
+    raise TypeError("'" + type_name_py(value) + "' object is not iterable")
+
+
+# ``(x or [""])[0]``：假值落到 [""]；list 取首项、str 取首字符、dict 按键 0 取（必 KeyError）、标量不可下标。
+def first_or_empty(value: any) -> any:
+    if not truthy(value):
+        return ""
+    xs = as_any_list(value)
+    if xs != null:
+        return xs[0]
+    if value is str:
+        return str(value[0])
+    if (value as? dict[str, any]) != null:
+        raise KeyError("0")
+    raise TypeError("'" + type_name_py(value) + "' object is not subscriptable")
+
+
+# Python ``int(x)``（JSON 数值范围）：bool → 0/1，float 向零截断，None 等是 TypeError。
+def py_int(value: any) -> int:
+    if value is bool:
+        return _as_int_exact(value)
+    if value is int:
+        return value
+    if value is float:
+        return int(value)
+    if value is str:
+        s = value
+        try:
+            return int(s)
+        except ValueError:
+            raise ValueError("invalid literal for int() with base 10: " + repr_str(s))
+    raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '"
+                    + type_name_py(value) + "'")

@@ -1,0 +1,262 @@
+# moe/olmoe_spec.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_olmoe_spec.py（exec 加载 Python 原版、用桩替掉 gguf_index
+# 后跑出的 23 组 spec + 16 组错误 + 8 组纯属性用例）。
+#
+# 与 Python 侧的对应关系：
+#   OLMoESpec(**fields)            → olmoe_spec.OLMoESpec(...)（同名关键字参数）
+#   spec.moe_layer_indices (tuple) → list[int]，比内容与顺序
+#   spec.kv_group_size 抛 ValueError → 同样抛 ValueError，比 message
+#   index.metadata                 → FakeIndex.metadata（dict[str, any]）
+#   index.tensor_names(prefix="")   → FakeIndex.tensor_names()（无参，已排序）
+#
+# 数值编码：oracle 把 int/float 写成 str() 串、list 展开成 str() 串的列表。
+# 本脚本的 enc_str 对两边的 list 都做「元素 enc_str 后用逗号连接」，
+# 这样 JSON 的 ["0","1"] 与 Aether 的 [0, 1] 都会归一成 "0,1"。
+
+import json
+import olmoe_spec
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_olmoe_spec.json")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_bool(value: any) -> bool:
+    return value as bool
+
+
+# ---------------------------------------------------------------- 编码 --
+# 与 oracle_olmoe_spec.enc 对应。bool 必须排在 int 前面。
+def enc_str(value: any) -> str:
+    if value == null:
+        return "null"
+
+    b = value as? bool
+    if b != null:
+        if b:
+            return "true"
+        return "false"
+
+    i = value as? int
+    if i != null:
+        return str(i)
+
+    f = value as? float
+    if f != null:
+        return str(f)
+
+    s = value as? str
+    if s != null:
+        return s
+
+    # list[int] / list[str] 都不是 list[any]（泛型不协变），必须逐种窄化
+    ints = value as? list[int]
+    if ints != null:
+        parts: list[str] = []
+        for item in ints:
+            parts.append(str(item))
+        return ",".join(parts)
+
+    strs = value as? list[str]
+    if strs != null:
+        return ",".join(strs)
+
+    xs = value as? list[any]
+    if xs != null:
+        any_parts: list[str] = []
+        for item in xs:
+            any_parts.append(enc_str(item))
+        return ",".join(any_parts)
+
+    return str(value)
+
+
+def str_list(value: any) -> list[str]:
+    out: list[str] = []
+    for item in as_list(value):
+        out.append(as_str(item))
+    return out
+
+
+# ------------------------------------------------------- GGUFIndex 的替身 --
+class FakeIndex:
+    metadata: dict[str, any]
+    _names: list[str]
+
+    def __init__(self, metadata: dict[str, any], names: list[str]):
+        self.metadata = metadata
+        self._names = names
+
+    def tensor_names() -> list[str]:
+        return sorted(self._names)
+
+
+# ---------------------------------------------------------------- 用例 --
+
+def build_index(inputs: any) -> FakeIndex:
+    case: dict[str, any] = as_map(inputs)
+    return FakeIndex(as_map(case["metadata"]), str_list(case["names"]))
+
+
+def check_kv(tag: str, spec: olmoe_spec.OLMoESpec, want: dict[str, any]):
+    kind = as_str(want["kind"])
+    try:
+        got = spec.kv_group_size
+    except Exception as e:
+        check(f"{tag}.kv.kind", type_name(e), kind)
+        if kind != "int":
+            check(f"{tag}.kv.message", e.message, as_str(want["message"]))
+        return
+    check(f"{tag}.kv.kind", "int", kind)
+    if kind == "int":
+        check(f"{tag}.kv.value", str(got), as_str(want["value"]))
+
+
+def test_specs(expected: dict[str, any]):
+    specs: dict[str, any] = as_map(expected["specs"])
+    inputs: dict[str, any] = as_map(expected["inputs"])
+
+    for tag in specs.keys():
+        name = as_str(tag)
+        case: dict[str, any] = as_map(specs[tag])
+        spec = olmoe_spec.spec_from_gguf(build_index(inputs[tag]))
+
+        got_fields: dict[str, any] = spec.to_dict()
+        want_fields: dict[str, any] = as_map(case["fields"])
+        for field in want_fields.keys():
+            fname = as_str(field)
+            check(
+                f"specs[{name}].{fname}",
+                enc_str(got_fields[fname]),
+                enc_str(want_fields[fname]),
+            )
+
+        if as_bool(case["is_multi_head"]):
+            check(f"specs[{name}].is_multi_head", "true", "true")
+        else:
+            check(f"specs[{name}].is_multi_head", "false", "false")
+
+        check_kv(f"specs[{name}]", spec, as_map(case["kv_group_size"]))
+
+
+def test_errors(expected: dict[str, any]):
+    global fail_count
+    errors: dict[str, any] = as_map(expected["errors"])
+    inputs: dict[str, any] = as_map(expected["inputs"])
+
+    for tag in errors.keys():
+        name = as_str(tag)
+        case: dict[str, any] = as_map(errors[tag])
+        want_kind = as_str(case["kind"])
+        try:
+            olmoe_spec.spec_from_gguf(build_index(inputs[tag]))
+        except Exception as e:
+            check(f"errors[{name}].kind", type_name(e), want_kind)
+            check(f"errors[{name}].message", e.message, as_str(case["message"]))
+        else:
+            fail_count += 1
+            print(f"FAIL errors[{name}].raised")
+            print("     got =no exception")
+            print(f"     want={want_kind}")
+
+
+BASE_DIRECT: dict[str, int] = {
+    "block_count": 4,
+    "hidden_size": 64,
+    "head_count": 16,
+    "head_count_kv": 16,
+    "head_dim": 4,
+    "expert_count": 64,
+    "expert_used_count": 8,
+    "context_length": 4096,
+    "vocab_size": 50304,
+}
+
+
+def build_direct(overrides: dict[str, any]) -> olmoe_spec.OLMoESpec:
+    heads = BASE_DIRECT["head_count"]
+    heads_kv = BASE_DIRECT["head_count_kv"]
+    h = overrides.get("head_count")
+    if h != null:
+        heads = h as int
+    kv = overrides.get("head_count_kv")
+    if kv != null:
+        heads_kv = kv as int
+    layers: list[int] = [0, 1, 2, 3]
+    return olmoe_spec.OLMoESpec(
+        block_count=BASE_DIRECT["block_count"],
+        hidden_size=BASE_DIRECT["hidden_size"],
+        head_count=heads,
+        head_count_kv=heads_kv,
+        head_dim=BASE_DIRECT["head_dim"],
+        expert_count=BASE_DIRECT["expert_count"],
+        expert_used_count=BASE_DIRECT["expert_used_count"],
+        context_length=BASE_DIRECT["context_length"],
+        rope_base=10000.0,
+        rms_eps=1e-05,
+        vocab_size=BASE_DIRECT["vocab_size"],
+        moe_layer_indices=layers,
+    )
+
+
+def test_direct(expected: dict[str, any]):
+    direct: dict[str, any] = as_map(expected["direct"])
+
+    for tag in direct.keys():
+        name = as_str(tag)
+        case: dict[str, any] = as_map(direct[tag])
+        spec = build_direct(as_map(case["kwargs"]))
+
+        if as_bool(case["is_multi_head"]):
+            check(f"direct[{name}].is_multi_head", "true", "true")
+        else:
+            check(f"direct[{name}].is_multi_head", "false", "false")
+
+        check_kv(f"direct[{name}]", spec, as_map(case["kv_group_size"]))
+
+
+def run_all():
+    with open(EXPECTED_PATH, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    expected: dict[str, any] = as_map(root)
+
+    test_specs(expected)
+    test_errors(expected)
+    test_direct(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

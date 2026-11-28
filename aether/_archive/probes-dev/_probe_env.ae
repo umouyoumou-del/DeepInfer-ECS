@@ -1,0 +1,130 @@
+# environ 移植前的语言探针
+#
+# 待确认的 8 个问题：
+#   1. 函数类型别名 fn(str?) -> any 能否作为字段类型、存入字典
+#   2. 类里能否定义名为 int / float / bool / str 的静态方法
+#   3. 装饰器形态（@EnvVar 修饰函数）—— 已确认不支持，改用显式 EnvVar(f)
+#   4. timedelta 装进 any 后能否 as? timedelta 取出，type_name 是什么
+#   5. Mutex 能否作为字段并用 with 加锁
+#   6. 非 const 字段能否在方法里赋值（模拟 __set_name__ 写 self.name）
+#   7. os.getenv 未设置时返回 null 吗；int("1_000") 与 Python 是否一致
+#   8. dict 缺键取值抛什么异常；`in` 判定是否存在
+
+import os
+from datetime import timedelta
+
+type Parser = fn(str?) -> any
+
+class EnvVar:
+    _init: Parser
+    _name: str = ""
+
+    def __init__(self, init: Parser):
+        self._init = init
+
+    prop init -> Parser => self._init
+
+    prop name -> str => self._name
+
+    def bind(self, name: str) -> void:
+        self._name = name
+
+    static def int(default: int = 0) -> EnvVar:
+        return EnvVar(v => _int(v, default))
+
+    static def float(default: float = 0.0) -> EnvVar:
+        return EnvVar(v => _float(v, default))
+
+    static def bool(default: bool = false) -> EnvVar:
+        return EnvVar(v => _bool(v, "1" if default else "0"))
+
+    static def str(default: str = "") -> EnvVar:
+        return EnvVar(v => _str(v, default))
+
+
+def _bool(v: str?, default: str = "0") -> bool:
+    return (v if v != null else default) not in ["0", "", "false", "False"]
+
+
+def _int(v: str?, default: int = 0) -> int:
+    return int(v if v != null else str(default))
+
+
+def _float(v: str?, default: float = 0.0) -> float:
+    return float(v if v != null else str(default))
+
+
+def _str(v: str?, default: str = "") -> str:
+    return v if v != null else default
+
+
+# 3. 显式构造（Aether 不支持装饰器）
+def _confidence(v: str?) -> float:
+    raw = v if v != null else "1.0"
+    return float(raw)
+
+
+TEMP_LIKE = EnvVar(_confidence)
+
+
+class Holder:
+    mutex: Mutex = Mutex()
+    table: dict[str, EnvVar] = {}
+
+    def bind_all(self) -> void:
+        with self.mutex:
+            self.table["A"] = EnvVar.int(default = 32)
+            self.table["B"] = EnvVar.str(default = "x")
+
+    def look(self, name: str) -> str:
+        with self.mutex:
+            if name in self.table:
+                out = self.table[name].init(os.getenv(name)) as? str
+                if out != null:
+                    return out
+            return "miss"
+
+
+def main():
+    # 1 + 2
+    h = Holder()
+    h.bind_all()
+    print(f"1/2 A.name=[{h.table["A"].name}] B.init(hello)=[{h.look("B")}]")
+
+    # 3
+    print(f"3 TEMP_LIKE type_name = {type_name(TEMP_LIKE)}")
+    print(f"3 TEMP_LIKE.init(null) = {TEMP_LIKE.init(null)}")
+    TEMP_LIKE.bind("ZZZ")
+    print(f"3 after bind name = {TEMP_LIKE.name}")
+
+    # 4
+    td: any = timedelta(seconds = 14400.0)
+    print(f"4 type_name(td) = {type_name(td)}")
+    back = td as? timedelta
+    print(f"4 as? timedelta ok = {back != null}")
+    if back != null:
+        print(f"4 total_seconds = {back.total_seconds()}")
+
+    # 5 已由 Holder 覆盖
+    print("5 mutex with-block ok = true")
+
+    # 7
+    print(f"7 getenv(unset) = {os.getenv("DEEPINFER_PROBE_NOT_SET_XYZ")}")
+    print(f"7 int('1_000') = {int("1_000")}")
+    print(f"7 int(' 5 ') = {int(" 5 ")}")
+    print(f"7 int('+5') = {int("+5")}")
+    try:
+        print(f"7 int('0x10') = {int("0x10")}")
+    except ValueError as e:
+        print(f"7 int('0x10') -> ValueError: {e}")
+
+    # 8
+    d: dict[str, int] = {}
+    print(f"8 'k' in d = {"k" in d}")
+    try:
+        print(d["k"])
+    except KeyError as e:
+        print(f"8 d['k'] -> KeyError: {e}")
+
+
+main()

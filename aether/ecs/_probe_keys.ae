@@ -1,0 +1,7 @@
+import controller
+
+k = controller.ExpertKey(1, "gate", 1)
+sid = k.stable_id
+print("str(u64):", str(sid))
+print("int(sid):", str(int(sid)))
+print("fmt:", f"{sid}")

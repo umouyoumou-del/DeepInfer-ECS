@@ -1,0 +1,94 @@
+"""``pathlib.PurePosixPath`` 的字符串语义复刻（P11，model_probe / hugging_face.config 共用）。
+
+原版到处写 ``Path(path)``、``str(path)``、``path.suffix``、``root / "config.json"``、
+``hf_path.parent``——这些都会**规范化**路径字符串，而 Aether 的 ``os`` 函数收什么串就用什么串。
+P9 已经记下这条潜在分叉（GGUFIndex 回显原串）；``probe_model`` 的报告里 ``path`` /
+``gguf_file`` 直接就是 ``str(Path(...))``，所以这里把规则逐条补齐（规则由 oracle 对 Python
+3.12 实测，见 ``expected_model_probe.json`` 的 ``path`` / ``suffix`` 两段）：
+
+* 连续分隔符折叠成一个；**开头恰好两个** ``//`` 保留（POSIX 的实现定义），三个及以上折成一个；
+* ``.`` 段去掉（单独的 ``.`` 除外），``..`` **不**解析；末尾分隔符去掉；空串给 ``.``；
+* ``suffix``：最后一段里最后一个 ``.`` 之后（含点），且该点不能在开头、也不能在末尾。
+
+只实现 POSIX 规则：Windows 的盘符 / UNC / 反斜杠规则没有复刻，也没有在 Windows 上验证过。
+"""
+
+
+# ``str(Path(raw))``。
+def normalize(raw: str) -> str:
+    if raw == "":
+        return "."
+    lead = ""
+    if raw.startswith("/"):
+        n = 0
+        while n < len(raw) and str(raw[n]) == "/":
+            n += 1
+        if n == 2:
+            lead = "//"
+        else:
+            lead = "/"
+    parts: list[str] = []
+    for part in raw.split("/"):
+        if part == "" or part == ".":
+            continue
+        parts.append(part)
+    body = "/".join(parts)
+    if lead != "":
+        return lead + body
+    if body == "":
+        return "."
+    return body
+
+
+# ``str(Path(base) / name)``：name 是绝对路径时取代 base；base 以 / 结尾（"/"、"//"）时不再补一个 /——否则
+# "/" + "/" + "x" 会被当成「开头恰好两个 /」保留下来（P13 修正：Path("/") / ".cache" 是 "/.cache"）。
+def join(base: str, name: str) -> str:
+    if name.startswith("/") or base == "":
+        return normalize(name)
+    if base.endswith("/"):
+        return normalize(base + name)
+    return normalize(base + "/" + name)
+
+
+# ``Path(p).name``：规范化后的最后一段（根目录给空串）。
+def name(p: str) -> str:
+    s = normalize(p)
+    if s == "/" or s == "//" or s == ".":      # "." 没有名字（P13 修正：Path(".").name == ""）
+        return ""
+    i = s.rfind("/")
+    if i < 0:
+        return s
+    return s[i + 1:]
+
+
+# ``str(Path(p).parent)``。
+def parent(p: str) -> str:
+    s = normalize(p)
+    if s == "/" or s == "//" or s == ".":
+        return s
+    i = s.rfind("/")
+    if i < 0:
+        return "."
+    if i == 0:
+        return "/"
+    if i == 1 and s.startswith("//"):
+        return "//"
+    return s[:i]
+
+
+# ``Path(p).suffix``。
+def suffix(p: str) -> str:
+    n = name(p)
+    i = n.rfind(".")
+    if 0 < i and i < len(n) - 1:
+        return n[i:]
+    return ""
+
+
+# ``Path(p).stem``：名字去掉 suffix（没有 suffix 就是整个名字，``.gguf`` 的 stem 是 ``.gguf``）。P13。
+def stem(p: str) -> str:
+    n = name(p)
+    sfx = suffix(p)
+    if sfx == "":
+        return n
+    return n[:len(n) - len(sfx)]

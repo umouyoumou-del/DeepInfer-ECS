@@ -1,0 +1,45 @@
+import json
+
+def truthy(v: any) -> bool:
+    if v == null:
+        return false
+    if v is bool:
+        return v
+    if v is int:
+        return v != 0
+    if v is float:
+        return v != 0.0
+    if v is str:
+        return v != ""
+    xs = v as? list[any]
+    if xs != null:
+        return len(xs) > 0
+    d = v as? dict[str, any]
+    if d != null:
+        return len(d) > 0
+    return true
+
+def empty_any_list() -> list[any]:
+    xs: list[any] = []
+    return xs
+
+def empty_any_map() -> dict[str, any]:
+    d: dict[str, any] = {}
+    return d
+
+def run_p14():
+    t = (1, 2)
+    print("t[0]: " + str(t[0]) + " t.0: " + str(t.0))
+    print("strcmp: " + str("a" < "b"))
+    print("tern: " + ("y" if 1 == 1 else "n"))
+    print("truthy null: " + str(truthy(null)))
+    print("truthy 0: " + str(truthy(0)))
+    print("truthy 0.0: " + str(truthy(0.0)))
+    print("truthy '': " + str(truthy("")))
+    print("truthy emptylist: " + str(truthy(empty_any_list())))
+    print("truthy emptymap: " + str(truthy(empty_any_map())))
+    print("truthy 1: " + str(truthy(1)))
+    print("truthy false: " + str(truthy(false)))
+    print("truthy x: " + str(truthy("x")))
+
+run_p14()

@@ -1,0 +1,14 @@
+import gguf_table as gt
+
+ORDER: list[int] = [16, 17, 18, 19, 21, 22, 29]
+for q in ORDER:
+    g = gt.grid_of(q)
+    s = gt.GRID_SHAPE[q]
+    v = gt.grid_delta(q)
+    summ = 0.0
+    for x in g:
+        summ = summ + x
+    print(str(q), "len=" + str(g.length), "shape=" + str(s[0]) + "x" + str(s[1]),
+          "first4=" + str(g[0:4]), "last2=" + str(g[g.length - 2 : g.length]),
+          "sum=" + str(summ), "delta=" + str(v))
+print("ksigns len", gt.ksigns().length, "first8", gt.ksigns()[0:8])

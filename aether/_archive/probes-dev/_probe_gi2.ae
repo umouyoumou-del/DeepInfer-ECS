@@ -1,0 +1,43 @@
+import os
+import sys
+import gguf_index
+
+def norm(p: str) -> str:
+    return p.replace("\\", "/")
+
+def run_all():
+    here = os.dirname(os.path.abspath(sys.argv[0]))
+    fix = os.join(here, "_fixtures_gguf_index")
+    # bad magic
+    try:
+        gguf_index.GGUFIndex(os.join(fix, "bad_magic.gguf"), false)
+    except Exception as e:
+        print("bad_magic:", type_name(e), "|", norm(e.message))
+    # truncated 4096
+    try:
+        gguf_index.GGUFIndex(os.join(fix, "trunc_4096.gguf"), false)
+    except Exception as e:
+        print("trunc4096:", type_name(e), "|", norm(e.message))
+    # truncated 16
+    try:
+        gguf_index.GGUFIndex(os.join(fix, "trunc_16.gguf"), false)
+    except Exception as e:
+        print("trunc16:", type_name(e), "|", norm(e.message))
+    # missing tensor
+    idx = gguf_index.GGUFIndex(os.join(fix, "ok.gguf"), false)
+    try:
+        idx.tensor("nope")
+    except Exception as e:
+        print("missing:", type_name(e), "|", norm(e.message))
+    # missing file
+    try:
+        gguf_index.GGUFIndex(os.join(fix, "no_such_file.gguf"), false)
+    except Exception as e:
+        print("missing_file:", type_name(e), "|", norm(e.message))
+    # align 3
+    try:
+        gguf_index.GGUFIndex(os.join(fix, "align_3.gguf"), false)
+    except Exception as e:
+        print("align3:", type_name(e), "|", norm(e.message))
+
+run_all()

@@ -1,0 +1,94 @@
+import json
+
+# 语言探针 4：接口能否声明私有名；in_flight 的多种类型如何分派；int() 的异常。
+
+interface ActiveSendsPrivate:
+    prop _active_sends -> int
+
+
+interface ActiveSendsPublic:
+    prop active_sends -> int
+
+
+interface InFlightInt:
+    prop in_flight -> int
+
+
+interface InFlightStr:
+    prop in_flight -> str
+
+
+interface InFlightFloat:
+    prop in_flight -> float
+
+
+class HasPrivate:
+    _active_sends: int
+
+    def __init__(self):
+        self._active_sends = 3
+
+
+class HasPublic:
+    active_sends: int
+
+    def __init__(self):
+        self.active_sends = 4
+
+
+class StrFlight:
+    in_flight: str
+
+    def __init__(self):
+        self.in_flight = "2"
+
+
+class FloatFlight:
+    in_flight: float
+
+    def __init__(self):
+        self.in_flight = 2.7
+
+
+class IntFlight:
+    in_flight: int
+
+    def __init__(self):
+        self.in_flight = 5
+
+
+def probe():
+    print("== 1. private name in interface ==")
+    hp: any = HasPrivate()
+    print(f"private_iface_null={(hp as? ActiveSendsPrivate) == null}")
+    print(f"public_iface_on_private_null={(hp as? ActiveSendsPublic) == null}")
+
+    print("== 2. public read of a private field ==")
+    hpp: any = HasPublic()
+    a = hpp as? ActiveSendsPublic
+    print(f"public_read_null={a == null}")
+    av = a!
+    print(f"public_read={av.active_sends}")
+
+    print("== 3. in_flight variants ==")
+    si: any = StrFlight()
+    print(f"str_as_int_null={(si as? InFlightInt) == null}")
+    print(f"str_as_str_null={(si as? InFlightStr) == null}")
+    fi: any = FloatFlight()
+    print(f"float_as_int_null={(fi as? InFlightInt) == null}")
+    print(f"float_as_float_null={(fi as? InFlightFloat) == null}")
+    ii: any = IntFlight()
+    print(f"int_as_int_null={(ii as? InFlightInt) == null}")
+    print(f"int_as_float_null={(ii as? InFlightFloat) == null}")
+
+    print("== 4. int() of bad str ==")
+    try:
+        print(f"int_bad={int("xy")}")
+    except Exception as e:
+        print(f"int_bad_error={type_name(e)}")
+
+    print("== 5. int() of str with int arg ==")
+    print(f"int_good={int(" 2 ")}")
+
+
+probe()

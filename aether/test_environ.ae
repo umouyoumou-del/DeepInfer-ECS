@@ -1,0 +1,403 @@
+# environ.py 的对齐验收脚本。
+#
+# 期望值来自 oracle_environ.py（exec 加载 Python 原版后跑出的八组用例）。
+# 本脚本重放同一批用例，逐条比对。
+#
+# 与 Python 侧的对应关系：
+#   envs.NAME                    → environ.envs.value("NAME")（或 int_value 等）
+#   _descriptors[name].init(raw) → environ.envs.entry(name).init(raw)
+#   name in envs.__dict__ 已解析  → environ.envs.is_resolved(name)
+#   rearm / rearm_all            → environ.rearm / environ.rearm_all
+#
+# 数值编码：oracle 把 int/float 都写成 str() 串、timedelta 写成 total_seconds()
+# 的 str() 串、tuple 展开成 {kind: "tuple", value: [...]}。Aether 侧用同一套
+# 编码，避免 json 对浮点的格式化差异（Python 写 14400.0，Go 侧可能写 14400）。
+
+import environ
+import json
+import os
+import sys
+from datetime import timedelta
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_environ.json")
+
+
+# ------------------------------------------------------------ 断言小工具 --
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+def jd(value: any) -> str:
+    return json.dumps(value)
+
+
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_bool(value: any) -> bool:
+    return value as bool
+
+
+# ---------------------------------------------------------------- 编码 --
+# 与 oracle_environ.enc 逐分支对应。顺序不能变：bool 必须排在 int 前面。
+def enc(value: any) -> str:
+    out: dict[str, any] = {}
+    if value == null:
+        out["kind"] = "None"
+        out["value"] = null
+        return jd(out)
+
+    b = value as? bool
+    if b != null:
+        out["kind"] = "bool"
+        out["value"] = b
+        return jd(out)
+
+    i = value as? int
+    if i != null:
+        out["kind"] = "int"
+        out["value"] = str(i)
+        return jd(out)
+
+    f = value as? float
+    if f != null:
+        out["kind"] = "float"
+        out["value"] = str(f)
+        return jd(out)
+
+    s = value as? str
+    if s != null:
+        out["kind"] = "str"
+        out["value"] = s
+        return jd(out)
+
+    td = value as? timedelta
+    if td != null:
+        out["kind"] = "timedelta"
+        out["value"] = str(td.total_seconds())
+        return jd(out)
+
+    xs = value as? list[float]
+    if xs != null:
+        # Python 侧是 tuple[float, ...]，Aether 侧是 list[float]（语言没有可
+        # 动态长度的元组）。这里统一按 "tuple" 编码，比的是元素内容与顺序。
+        items: list[any] = []
+        for x in xs:
+            item: dict[str, any] = {}
+            item["kind"] = "float"
+            item["value"] = str(x)
+            items.append(item)
+        out["kind"] = "tuple"
+        out["value"] = items
+        return jd(out)
+
+    out["kind"] = type_name(value)
+    out["value"] = str(value)
+    return jd(out)
+
+
+def enc_failure(e: Exception) -> str:
+    out: dict[str, any] = {}
+    out["kind"] = type_name(e)
+    out["value"] = null
+    return jd(out)
+
+
+def enc_outcome(entry: environ.EnvVar, raw: str?) -> str:
+    try:
+        return enc(entry.init(raw))
+    except Exception as e:
+        return enc_failure(e)
+
+
+# ------------------------------------------------------------ 用例各分块 --
+def test_meta(expected: dict[str, any]):
+    meta = as_map(expected["meta"])
+
+    want_names = as_list(meta["names"])
+    got_names = environ.envs.names()
+    check("meta.names", jd(got_names), jd(want_names))
+    check("meta.count", str(environ.envs.count()), str(meta["count"]))
+    check(
+        "meta.const.DEFAULT_PREFILL_MAX_SUM_SEQLEN_K",
+        str(environ.DEFAULT_PREFILL_MAX_SUM_SEQLEN_K),
+        as_str(meta["const_default_prefill_max_sum_seqlensk"]),
+    )
+
+
+def test_parsers(expected: dict[str, any]):
+    """条目级矩阵：59 个定义 × 17 种原始输入，直接调 entry.init(raw)。"""
+    environ.rearm_all()
+    parsers = as_map(expected["parsers"])
+    for name in parsers.keys():
+        entry = environ.envs.entry(name)
+        cases = as_list(parsers[name])
+        for k in range(cases.length):
+            case = as_map(cases[k])
+            raw_any = case["raw"]
+            raw: str? = null
+            if raw_any != null:
+                raw = as_str(raw_any)
+            got = enc_outcome(entry, raw)
+
+            want: dict[str, any] = {}
+            want["kind"] = case["kind"]
+            want["value"] = case["value"]
+            check(f"parsers[{name}][{k}] raw={raw_any}", got, jd(want))
+
+
+def test_defaults(expected: dict[str, any]):
+    """干净环境下逐个读取，记录默认值。必须在任何 setenv 之前跑。"""
+    environ.rearm_all()
+    defaults = as_map(expected["defaults"])
+    for name in defaults.keys():
+        got = enc(environ.envs.value(name))
+        check(f"defaults[{name}]", got, jd(defaults[name]))
+
+
+def test_resolve_set(expected: dict[str, any]):
+    """每个条目设一个代表值后重新读取。"""
+    set_raws = as_map(expected["set_raws"])
+    for name in set_raws.keys():
+        os.setenv(name, as_str(set_raws[name]))
+    environ.rearm_all()
+    resolve_set = as_map(expected["resolve_set"])
+    for name in resolve_set.keys():
+        got = enc(environ.envs.value(name))
+        check(f"resolve_set[{name}]", got, jd(resolve_set[name]))
+
+
+def test_cache(expected: dict[str, any]):
+    """缓存 / rearm / rearm(未知名字) 的语义。"""
+    cache = as_map(expected["cache"])
+    name = "DEEPINFER_NCCL_NUM_SMS"
+
+    environ.rearm_all()
+    os.setenv(name, "11")
+    check("cache.first", enc(environ.envs.value(name)), jd(cache["first"]))
+
+    os.setenv(name, "22")
+    check(
+        "cache.second_after_env_change",
+        enc(environ.envs.value(name)),
+        jd(cache["second_after_env_change"]),
+    )
+    check(
+        "cache.resolved_before_rearm",
+        str(environ.envs.is_resolved(name)),
+        str(as_bool(cache["resolved_before_rearm"])),
+    )
+
+    environ.rearm(name)
+    check(
+        "cache.resolved_after_rearm",
+        str(environ.envs.is_resolved(name)),
+        str(as_bool(cache["resolved_after_rearm"])),
+    )
+    check(
+        "cache.third_after_rearm",
+        enc(environ.envs.value(name)),
+        jd(cache["third_after_rearm"]),
+    )
+
+    # rearm(未知名字)：Python 抛 KeyError（_descriptors[name] 取值失败）
+    unknown_kind = "no-error"
+    try:
+        environ.rearm("DEEPINFER_DOES_NOT_EXIST")
+    except Exception as e:
+        unknown_kind = type_name(e)
+    check("cache.unknown_rearm", unknown_kind, as_str(as_map(cache["unknown_rearm"])["kind"]))
+
+    # rearm 一个从未解析过的条目：不报错，下次读取照常解析
+    fresh = "DEEPINFER_MULTIMODAL_POOL_SIZE_GB"
+    environ.rearm(fresh)
+    check("cache.rearm_unresolved_ok", "true", str(as_bool(cache["rearm_unresolved_ok"])))
+    check(
+        "cache.rearm_unresolved_value",
+        enc(environ.envs.value(fresh)),
+        jd(cache["rearm_unresolved_value"]),
+    )
+
+
+def test_cross_dep(expected: dict[str, any]):
+    """跨条目依赖：读取时才求值，or 短路（用 is_resolved 观测）。"""
+    dep = as_map(expected["cross_dep"])
+    nxt = "DEEPINFER_USE_NEXTN_DECODE"
+    acc = "DEEPINFER_ACCELERATOR"
+    bt = "DEEPINFER_MAX_BACKTRACKING_TOKENS"
+    conf = "DEEPINFER_DFLASH_CONFIDENCE_HEAD_TEMPERATURE"
+    eng = "DEEPINFER_ENGRAM_FORCE_GPU_STORAGE"
+
+    # 1) raw 低于 nextn+1 时被抬高
+    environ.rearm_all()
+    os.setenv(nxt, "3")
+    os.setenv(bt, "2")
+    check(
+        "cross_dep.backtracking_raised",
+        enc(environ.envs.value(bt)),
+        jd(dep["backtracking_raised"]),
+    )
+    check(
+        "cross_dep.nextn_resolved_by_backtracking",
+        str(environ.envs.is_resolved(nxt)),
+        str(as_bool(dep["nextn_resolved_by_backtracking"])),
+    )
+
+    # 2) raw 高于 nextn+1 时保持原值
+    environ.rearm_all()
+    os.setenv(bt, "9")
+    check(
+        "cross_dep.backtracking_kept",
+        enc(environ.envs.value(bt)),
+        jd(dep["backtracking_kept"]),
+    )
+
+    # 3) confidence 的元素个数必须等于 nextn
+    environ.rearm_all()
+    os.setenv(conf, "0.5,0.6,0.7")
+    check(
+        "cross_dep.confidence_tuple",
+        enc(environ.envs.value(conf)),
+        jd(dep["confidence_tuple"]),
+    )
+
+    # 4) or 短路：raw 为真时不去读 ACCELERATOR
+    environ.rearm_all()
+    os.setenv(eng, "1")
+    check(
+        "cross_dep.engram_truthy",
+        enc(environ.envs.value(eng)),
+        jd(dep["engram_truthy"]),
+    )
+    check(
+        "cross_dep.accelerator_resolved_when_truthy",
+        str(environ.envs.is_resolved(acc)),
+        str(as_bool(dep["accelerator_resolved_when_truthy"])),
+    )
+
+    # 5) raw 为假时才去读 ACCELERATOR（此时它已是 ascend）
+    environ.rearm_all()
+    os.setenv(acc, "ascend")
+    os.setenv(eng, "0")
+    check(
+        "cross_dep.engram_falsy_with_ascend",
+        enc(environ.envs.value(eng)),
+        jd(dep["engram_falsy_with_ascend"]),
+    )
+    check(
+        "cross_dep.accelerator_resolved_when_falsy",
+        str(environ.envs.is_resolved(acc)),
+        str(as_bool(dep["accelerator_resolved_when_falsy"])),
+    )
+
+    # 6) raw 为假且 ACCELERATOR 不是 ascend
+    environ.rearm_all()
+    os.setenv(acc, "nvidia")
+    os.setenv(eng, "0")
+    check(
+        "cross_dep.engram_falsy_with_nvidia",
+        enc(environ.envs.value(eng)),
+        jd(dep["engram_falsy_with_nvidia"]),
+    )
+
+
+def test_parsers_dep(expected: dict[str, any]):
+    """依赖型条目在 accelerator=ascend、nextn=3 下的解析矩阵。"""
+    os.setenv("DEEPINFER_ACCELERATOR", "ascend")
+    os.setenv("DEEPINFER_USE_NEXTN_DECODE", "3")
+    environ.rearm_all()
+    parsers_dep = as_map(expected["parsers_dep"])
+    for name in parsers_dep.keys():
+        entry = environ.envs.entry(name)
+        cases = as_list(parsers_dep[name])
+        for k in range(cases.length):
+            case = as_map(cases[k])
+            raw_any = case["raw"]
+            raw: str? = null
+            if raw_any != null:
+                raw = as_str(raw_any)
+            got = enc_outcome(entry, raw)
+
+            want: dict[str, any] = {}
+            want["kind"] = case["kind"]
+            want["value"] = case["value"]
+            check(f"parsers_dep[{name}][{k}] raw={raw_any}", got, jd(want))
+
+
+def test_errors(expected: list[any]):
+    """注册表级读取的异常包装。
+
+    exact_message=False 的用例：消息尾段来自内建 int()/float()，两种语言文本
+    不同，只比较异常类型与 "<名字>: " 前缀。
+    exact_message=True 的用例：消息是本模块自己的文案，逐字符比对。
+    """
+    os.setenv("DEEPINFER_USE_NEXTN_DECODE", "3")
+    for k in range(expected.length):
+        case = as_map(expected[k])
+        name = as_str(case["name"])
+        environ.rearm_all()
+        os.setenv(name, as_str(case["raw"]))
+
+        kind = "no-error"
+        message = ""
+        try:
+            environ.envs.value(name)
+        except Exception as e:
+            kind = type_name(e)
+            message = e.message
+
+        check(f"errors[{k}].kind", kind, as_str(case["kind"]))
+        if as_bool(case["exact_message"]):
+            check(f"errors[{k}].message", message, as_str(case["message"]))
+        else:
+            prefix = name + ": "
+            check(f"errors[{k}].prefix", str(message.startswith(prefix)), "true")
+        # 失败不缓存
+        check(
+            f"errors[{k}].resolved_after_error",
+            str(environ.envs.is_resolved(name)),
+            str(as_bool(case["resolved_after_error"])),
+        )
+
+
+def run_all():
+    with open(EXPECTED_PATH, "r", encoding="utf-8") as fh:
+        root: any = json.loads(fh.read())
+    expected: dict[str, any] = as_map(root)
+
+    # 顺序有讲究：defaults 要求环境干净，必须排在所有 setenv 之前。
+    test_meta(expected)
+    test_parsers(expected)
+    test_defaults(expected)
+    test_resolve_set(expected)
+    test_cache(expected)
+    test_cross_dep(expected)
+    test_parsers_dep(expected)
+    test_errors(as_list(expected["errors"]))
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+run_all()

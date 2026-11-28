@@ -1,0 +1,91 @@
+# 探针：prop 接口能不能识别「有 metrics 字段但值是 null」？
+#
+# 目标：Python 的 MetricsAbsentClient 是 `metrics = None`，`hasattr` 为真、
+# 调用抛 TypeError("'NoneType' object is not callable")。要让移植侧复现这个
+# metrics_error，就得先能分辨「有 null 字段」与「什么都没有」。
+#
+# 同时验证 prop 接口会不会误匹配一个「只有 metrics() 方法」的类——如果会误匹配，
+# 这条路就不能用。
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+interface HasMetricsProp:
+    prop metrics -> any
+
+
+interface HasMetricsMethod:
+    def metrics() -> dict[str, any]
+
+
+class NullField:
+    metrics: any
+
+    def __init__(self):
+        self.metrics = null
+
+
+class RealMethod:
+    def metrics() -> dict[str, any]:
+        out: dict[str, any] = {}
+        out["requests"] = 3
+        return out
+
+
+class Neither:
+    name: str
+
+    def __init__(self):
+        self.name = "x"
+
+
+# 1. null 字段匹配 prop 接口吗？
+a = NullField()
+p1 = a as? HasMetricsProp
+if p1 == null:
+    check("null_field_matches_prop", "null", "matched")
+else:
+    v = p1.metrics
+    check("null_field_matches_prop", "matched", "matched")
+    check("null_field_value_is_null", str(v == null), "true")
+
+# 2. null 字段匹配 method 接口吗？（已知不匹配，这里固化成回归）
+p2 = a as? HasMetricsMethod
+check("null_field_rejects_method", str(p2 == null), "true")
+
+# 3. 只有方法、没有字段：prop 接口会不会误匹配？
+b = RealMethod()
+p3 = b as? HasMetricsProp
+check("method_only_rejects_prop", str(p3 == null), "true")
+
+# 4. 只有方法：method 接口当然匹配
+p4 = b as? HasMetricsMethod
+if p4 == null:
+    check("method_only_matches_method", "null", "3")
+else:
+    d = p4.metrics()
+    check("method_only_matches_method", str(d["requests"]), "3")
+
+# 5. 两者都没有
+c = Neither()
+p5 = c as? HasMetricsProp
+p6 = c as? HasMetricsMethod
+check("neither_rejects_prop", str(p5 == null), "true")
+check("neither_rejects_method", str(p6 == null), "true")
+
+
+print(f"---- pass={pass_count} fail={fail_count}")

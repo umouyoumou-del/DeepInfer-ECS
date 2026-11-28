@@ -1,0 +1,99 @@
+--- test_kernels.orig.py	2026-11-27 17:41:32.682625622 -0800
++++ test_kernels.py	2026-11-27 17:43:23.054618437 -0800
+@@ -1,4 +1,4 @@
+-"""Q4_K / Q6_K / IQ4_XS / Q8_0 GEMV + dequant kernels of the fast Qwen3.5 path vs. gguf-py."""
++"""Q4_K / Q5_K / Q6_K / IQ4_XS / Q8_0 GEMV + dequant kernels of the fast Qwen3.5 path vs. gguf-py."""
+ 
+ from __future__ import annotations
+ 
+@@ -25,6 +25,16 @@
+     return raw.reshape(rows, cols // 256 * 144)
+ 
+ 
++def _random_q5k(rows: int, cols: int, rng: np.random.Generator) -> np.ndarray:
++    nsb = rows * cols // 256
++    raw = rng.integers(0, 256, size=(nsb, 176), dtype=np.uint8)
++    d = (rng.random(nsb, dtype=np.float32) * 0.005 + 1e-4).astype(np.float16)
++    dmin = (rng.random(nsb, dtype=np.float32) * 0.005).astype(np.float16)
++    raw[:, 0:2] = d.view(np.uint8).reshape(nsb, 2)
++    raw[:, 2:4] = dmin.view(np.uint8).reshape(nsb, 2)
++    return raw.reshape(rows, cols // 256 * 176)
++
++
+ def _random_q6k(rows: int, cols: int, rng: np.random.Generator) -> np.ndarray:
+     nsb = rows * cols // 256
+     raw = rng.integers(0, 256, size=(nsb, 210), dtype=np.uint8)
+@@ -49,9 +59,9 @@
+     return raw.reshape(rows, cols // 32 * 34)
+ 
+ 
+-_RANDOM = {K.GGML_Q4_K: _random_q4k, K.GGML_Q6_K: _random_q6k, K.GGML_IQ4_XS: _random_iq4xs,
+-           K.GGML_Q8_0: _random_q8_0}
+-ALL_TYPES = [K.GGML_Q4_K, K.GGML_Q6_K, K.GGML_IQ4_XS, K.GGML_Q8_0]
++_RANDOM = {K.GGML_Q4_K: _random_q4k, K.GGML_Q5_K: _random_q5k, K.GGML_Q6_K: _random_q6k,
++           K.GGML_IQ4_XS: _random_iq4xs, K.GGML_Q8_0: _random_q8_0}
++ALL_TYPES = [K.GGML_Q4_K, K.GGML_Q5_K, K.GGML_Q6_K, K.GGML_IQ4_XS, K.GGML_Q8_0]
+ 
+ 
+ def _raw(qtype: int, rows: int, cols: int, rng) -> np.ndarray:
+@@ -90,9 +100,24 @@
+     np.testing.assert_allclose(out.cpu().numpy(), ref[[3, 0, 19, 3]], rtol=1e-6, atol=1e-7)
+ 
+ 
+-def test_quant_a8_modes():
++def test_embed_q6k_rows():
++    """Tied embeddings (Qwen3.5-4B: token_embd is Q6_K and is also the LM head)."""
++    rng = np.random.default_rng(6)
++    rows, cols = 20, 2560
++    raw = _random_q6k(rows, cols, rng)
++    ref = gguf.quants.dequantize(raw, gguf.GGMLQuantizationType.Q6_K).astype(np.float32)
++    w = torch.from_numpy(raw.reshape(-1).copy()).cuda()
++    ids = torch.tensor([3, 0, 19, 3, 7], dtype=torch.int64, device="cuda")
++    out = torch.empty(5, cols, device="cuda")
++    K.launch("embed_q6k", 5, 256, (K.ptr(w), K.ptr(ids), np.int32(cols), K.ptr(out)))
++    np.testing.assert_allclose(out.cpu().numpy(), ref[[3, 0, 19, 3, 7]], rtol=1e-6, atol=1e-7)
++
++
++@pytest.mark.parametrize("k", [2048, 2560, 256, 1280])
++def test_quant_a8_modes(k):
++    """k not a multiple of 1024 (Qwen3.5-4B: 2560): the last block of a row covers fewer super-blocks."""
+     rng = np.random.default_rng(1)
+-    T, k = 3, 2048
++    T = 3
+     x = torch.from_numpy(rng.standard_normal((T, k)).astype(np.float32)).cuda()
+     w = torch.from_numpy(rng.random(k).astype(np.float32) + 0.5).cuda()
+     act = K.Act8(T, k, "cuda")
+@@ -143,6 +168,33 @@
+         assert np.abs(got - exact).max() < 0.05 * np.abs(exact).max()
+ 
+ 
++@pytest.mark.parametrize("rpl", [1, 2, 4])
++@pytest.mark.parametrize("T", [1, 2, 3, 4])
++def test_q5k_gemv_k2560(T, rpl):
++    """Q5_K (Qwen3.5-4B attn_qkv / ssm_out) next to Q4_K / Q6_K / Q8_0 at K = 2560."""
++    rng = np.random.default_rng(70 + T + 10 * rpl)
++    k = 2560
++    shapes = [(K.GGML_Q5_K, 96), (K.GGML_Q4_K, 32), (K.GGML_Q6_K, 48), (K.GGML_Q8_0, 16)]
++    mats, refs, outs = [], [], []
++    for qtype, rows in shapes:
++        raw = _raw(qtype, rows, k, rng)
++        refs.append(gguf.quants.dequantize(raw, gguf.GGMLQuantizationType(qtype)).astype(np.float64))
++        mats.append(_qtensor(qtype, raw, rows, k))
++        outs.append(torch.full((T, rows), 0.25, dtype=torch.float32, device="cuda"))
++    x = torch.from_numpy(rng.standard_normal((T, k)).astype(np.float32)).cuda()
++    act = K.Act8(4, k, "cuda")
++    K.quant_a8(x, act, n=T)
++    accumulate = [False, True, True, False]
++    plan = K.GemvPlan([(m, o, a) for m, o, a in zip(mats, outs, accumulate)], act, T, rows_per_lane=rpl)
++    plan()
++    torch.cuda.synchronize()
++    xq = act.dequant(T).double().cpu().numpy()
++    for ref, out, acc in zip(refs, outs, accumulate):
++        want = xq @ ref.T + (0.25 if acc else 0.0)
++        got = out.double().cpu().numpy()
++        np.testing.assert_allclose(got, want, rtol=2e-4, atol=2e-4 * np.abs(want).max())
++
++
+ @pytest.mark.parametrize("T", [1, 2])
+ def test_wide_gemv_uses_512_thread_blocks(T):
+     """K = 17408 (Qwen3.8-27B ffn_down): at T = 2 one 256-thread block fills an SM's shared memory."""

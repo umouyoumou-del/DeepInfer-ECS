@@ -1,0 +1,44 @@
+--- ops.orig.py	2026-11-27 12:33:17.596825845 -0800
++++ ops.py	2026-11-27 12:33:36.705825894 -0800
+@@ -627,9 +627,12 @@
+       for (int i = 0; i < keep; ++i) { prob[i] = __expf((topv[i] - topv[0]) / temp); zz += prob[i]; }
+       for (int i = 0; i < keep; ++i) prob[i] /= zz;
+       const unsigned long long seed = ((unsigned long long)__float_as_uint(params[4]) << 32) | __float_as_uint(params[3]);
+-      const unsigned long long ctr = (unsigned long long)(unsigned)ctl[2];
+-      const float u = (float)(splitmix64(seed ^ (ctr * 0xD1B54A32D192ED03ull) ^ (unsigned long long)t) >> 40)
+-                      * (1.f / 16777216.f);
++      // one counter value per sampled token: row t draws counter ctl[2] + t, and the counter advances by the
++      // number of tokens a step emits (advance_ctl: T, mtp_verify: 1 + accepted, prefill: 1).  So the n-th
++      // generated token draws the same u whether it came from a plain or a speculative step, and a seeded
++      // request samples the same text either way (row 0 is unchanged: seed ^ ctr * C).
++      const unsigned long long ctr = (unsigned long long)(unsigned)ctl[2] + (unsigned long long)t;
++      const float u = (float)(splitmix64(seed ^ (ctr * 0xD1B54A32D192ED03ull)) >> 40) * (1.f / 16777216.f);
+       float acc = 0.f;
+       pick = keep - 1;
+       for (int i = 0; i < keep; ++i) { acc += prob[i]; if (u < acc) { pick = i; break; } }
+@@ -640,7 +643,8 @@
+     out_ids[t] = (i64)topi[pick];
+   }
+   __syncthreads();
+-  if (threadIdx.x == 0 && t == gridDim.x - 1) ctl[2] += 1;
++  // (no ctl[2] update here: with T > 1 another block could still be reading it; the caller's next kernel
++  // advances it, see above)
+   if (out_prob != nullptr && threadIdx.x < TOPK_MAX) {
+     out_prob[t * TOPK_MAX + threadIdx.x] = threadIdx.x < kk ? prob[threadIdx.x] : 0.f;
+     out_tok[t * TOPK_MAX + threadIdx.x] = threadIdx.x < kk ? topi[threadIdx.x] : -1;
+@@ -651,6 +655,7 @@
+ extern "C" __global__ void advance_ctl(int* ctl, int T, int cyc) {
+   ctl[0] = (ctl[0] + T) % cyc;
+   ctl[1] += T;
++  ctl[2] += T;                                  // sampler counter: one value per sampled token
+ }
+ 
+ __device__ __forceinline__ void block_argmax(float& v, int& i, float* rv, int* ri) {
+@@ -690,6 +695,7 @@
+   ids[0] = acc ? y1 : y0;
+   ctl[0] = (ctl[0] + 1 + acc) % cyc;
+   ctl[1] = P + 1 + acc;
++  ctl[2] += 1 + acc;                            // sampler counter: one value per emitted token
+   step_out[0] = 1 + acc;
+   step_out[1] = y0;
+   step_out[2] = y1;

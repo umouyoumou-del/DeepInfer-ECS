@@ -1,0 +1,322 @@
+# moe/span_index.py 的对齐验收脚本。
+#
+# 期望值来自 ../../deepinfer/moe/span_index.py（Python 原版，经
+# oracle_span_index.py 注入 torch 桩后整份 exec，导出 expected_span_index.json）。
+# 本脚本把同一串场景在 Aether 的 span_index.ae 上重放，逐条比对。
+#
+# 比对口径：score 一律用 str() 编码（绕开 JSON 浮点格式化差异），容器压成
+# "a,b,c" 或 "id:score" 规范串，provenance 压成 "kind:idx"。
+
+import json
+import span_index
+import os
+import sys
+
+pass_count = 0
+fail_count = 0
+
+# sys.argv[0] 是 __file__ 的等价物：abspath + dirname 后既不依赖 cwd，也不依赖检出位置。
+HERE = os.dirname(os.path.abspath(sys.argv[0]))
+EXPECTED_PATH = os.join(HERE, "expected_span_index.json")
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+    else:
+        fail_count += 1
+        print("FAIL " + tag)
+        print("     got =" + got)
+        print("     want=" + want)
+
+
+# ---------------------------------------------------------------- any 拆箱
+def as_map(value: any) -> dict[str, any]:
+    return value as dict[str, any]
+
+
+def as_list(value: any) -> list[any]:
+    return value as list[any]
+
+
+def as_str(value: any) -> str:
+    return value as str
+
+
+def as_int(value: any) -> int:
+    return value as int
+
+
+# ---------------------------------------------------------------- 编码器
+def enc_ints(values: list[int]) -> str:
+    parts: list[str] = []
+    for v in values:
+        parts.append(str(v))
+    return ",".join(parts)
+
+
+def enc_ranked(ranked: list[(int, float)]) -> str:
+    parts: list[str] = []
+    for pair in ranked:
+        parts.append(str(pair[0]) + ":" + str(pair[1]))
+    return "|".join(parts)
+
+
+def enc_ranked_expected(raw: any) -> str:
+    """expected 的 ranked 是 [[id, "score"], ...]。"""
+    parts: list[str] = []
+    for item in as_list(raw):
+        pair = as_list(item)
+        parts.append(str(as_int(pair[0])) + ":" + as_str(pair[1]))
+    return "|".join(parts)
+
+
+def enc_prov(prov: list[(str, int)]) -> str:
+    parts: list[str] = []
+    for pair in prov:
+        parts.append(pair[0] + ":" + str(pair[1]))
+    return ",".join(parts)
+
+
+def enc_prov_expected(raw: any) -> str:
+    parts: list[str] = []
+    for item in as_list(raw):
+        parts.append(as_str(item))
+    return ",".join(parts)
+
+
+def enc_spans(spans: list[span_index.Span]) -> str:
+    parts: list[str] = []
+    for s in spans:
+        parts.append(
+            str(s.span_id)
+            + "/" + enc_ints(s.token_ids)
+            + "/" + str(s.start)
+            + "/" + str(s.length)
+        )
+    return "|".join(parts)
+
+
+def enc_spans_expected(raw: any) -> str:
+    parts: list[str] = []
+    for item in as_list(raw):
+        m = as_map(item)
+        parts.append(
+            str(as_int(m["span_id"]))
+            + "/" + enc_ints_expected(m["token_ids"])
+            + "/" + str(as_int(m["start"]))
+            + "/" + str(as_int(m["length"]))
+        )
+    return "|".join(parts)
+
+
+def enc_ints_expected(raw: any) -> str:
+    parts: list[str] = []
+    for v in as_list(raw):
+        parts.append(str(as_int(v)))
+    return ",".join(parts)
+
+
+def enc_set(values: set[int]) -> str:
+    """把 set 排成 "a,b,c"（sorted 去不确定性）。"""
+    ordered = sorted(values)
+    parts: list[str] = []
+    for v in ordered:
+        parts.append(str(v))
+    return ",".join(parts)
+
+
+def enc_ctx(ctx: span_index.AssembledContext) -> str:
+    return (
+        enc_ints(ctx.token_ids)
+        + " ; " + enc_ints(ctx.positions)
+        + " ; " + enc_prov(ctx.provenance)
+        + " ; " + str(ctx.length())
+    )
+
+
+def enc_ctx_expected(raw: any) -> str:
+    m = as_map(raw)
+    return (
+        enc_ints_expected(m["token_ids"])
+        + " ; " + enc_ints_expected(m["positions"])
+        + " ; " + enc_prov_expected(m["provenance"])
+        + " ; " + str(as_int(m["len"]))
+    )
+
+
+# ---------------------------------------------------------------- 场景重放
+def build_two_docs() -> span_index.SpanIndex:
+    idx = span_index.SpanIndex()
+    idx.add_document([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4)
+    idx.add_document([1, 1, 2, 2, 3], 2)
+    return idx
+
+
+def test_add_document(expected: dict[str, any]):
+    # add_exact
+    idx = span_index.SpanIndex()
+    added = idx.add_document([10, 20, 30, 40, 50, 60, 70, 80, 90], 4)
+    exp = as_map(expected["add_exact"])
+    check("add_exact.added", enc_ints(added), enc_ints_expected(exp["added"]))
+    check("add_exact.num_spans", str(len(idx.spans)), str(as_int(exp["num_spans"])))
+    check("add_exact.spans", enc_spans(idx.spans), enc_spans_expected(exp["spans"]))
+
+    # add_remainder
+    idx2 = span_index.SpanIndex()
+    added2 = idx2.add_document([1, 2, 3], 2)
+    exp2 = as_map(expected["add_remainder"])
+    check("add_remainder.added", enc_ints(added2), enc_ints_expected(exp2["added"]))
+    check("add_remainder.spans", enc_spans(idx2.spans), enc_spans_expected(exp2["spans"]))
+
+    # add_oversize
+    idx3 = span_index.SpanIndex()
+    added3 = idx3.add_document([7, 8], 10)
+    exp3 = as_map(expected["add_oversize"])
+    check("add_oversize.added", enc_ints(added3), enc_ints_expected(exp3["added"]))
+    check("add_oversize.num_spans", str(len(idx3.spans)), str(as_int(exp3["num_spans"])))
+
+    # add_empty
+    idx4 = span_index.SpanIndex()
+    added4 = idx4.add_document([], 4)
+    exp4 = as_map(expected["add_empty"])
+    check("add_empty.added", enc_ints(added4), enc_ints_expected(exp4["added"]))
+    check("add_empty.num_spans", str(len(idx4.spans)), str(as_int(exp4["num_spans"])))
+
+    # add_one
+    idx5 = span_index.SpanIndex()
+    added5 = idx5.add_document([5, 6, 7], 1)
+    exp5 = as_map(expected["add_one"])
+    check("add_one.added", enc_ints(added5), enc_ints_expected(exp5["added"]))
+    check("add_one.num_spans", str(len(idx5.spans)), str(as_int(exp5["num_spans"])))
+
+
+def test_add_document_errors(expected: dict[str, any]):
+    # Aether 的参数求值时若抛异常会直接冒泡到脚本顶部，无法被普通 if 捕获。
+    # 因此这里改用显式 try 块逐个跑。
+    got_zero = "<no error raised>"
+    try:
+        i1 = span_index.SpanIndex()
+        i1.add_document([1, 2], 0)
+    except ValueError as exc:
+        got_zero = "ValueError: " + str(exc)
+    except Exception as exc:
+        got_zero = type_name(exc) + ": " + str(exc)
+    check("add_zero_span_size", got_zero, as_str(expected["add_zero_span_size"]))
+
+    got_neg = "<no error raised>"
+    try:
+        i2 = span_index.SpanIndex()
+        i2.add_document([1, 2], -3)
+    except ValueError as exc:
+        got_neg = "ValueError: " + str(exc)
+    except Exception as exc:
+        got_neg = type_name(exc) + ": " + str(exc)
+    check("add_neg_span_size", got_neg, as_str(expected["add_neg_span_size"]))
+
+
+def test_two_docs(expected: dict[str, any]):
+    idx = span_index.SpanIndex()
+    ida = idx.add_document([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4)
+    idb = idx.add_document([1, 1, 2, 2, 3], 2)
+    exp = as_map(expected["two_docs"])
+    check("two_docs.ida", enc_ints(ida), enc_ints_expected(exp["ida"]))
+    check("two_docs.idb", enc_ints(idb), enc_ints_expected(exp["idb"]))
+
+
+def test_internal_state(expected: dict[str, any]):
+    """锁住 _lengths（只写字段）与 _postings（倒排）的确切内容。"""
+    idx = build_two_docs()
+
+    # _lengths: span_id -> 长度
+    elen = as_map(expected["internal_lengths"])
+    for key in elen.keys():
+        span_id = int(key)
+        check(
+            "lengths[" + key + "]",
+            str(idx.length_for_test(span_id)),
+            str(as_int(elen[key])),
+        )
+
+    # _postings: token -> 命中该 token 的 span 集合（排序后编码比对）
+    epost = as_map(expected["internal_postings"])
+    for key in epost.keys():
+        token = int(key)
+        check(
+            "postings[" + key + "]",
+            enc_set(idx.postings_for_test(token)),
+            enc_ints_expected(epost[key]),
+        )
+
+
+def test_search(expected: dict[str, any]):
+    idx = build_two_docs()
+    check("search_1_2_top4", enc_ranked(idx.search([1, 2], 4)), enc_ranked_expected(expected["search_1_2_top4"]))
+    check("search_1_2_top1", enc_ranked(idx.search([1, 2], 1)), enc_ranked_expected(expected["search_1_2_top1"]))
+    check("search_1_2_top2", enc_ranked(idx.search([1, 2], 2)), enc_ranked_expected(expected["search_1_2_top2"]))
+    check("search_top0", enc_ranked(idx.search([1, 2], 0)), enc_ranked_expected(expected["search_top0"]))
+    check("search_topneg", enc_ranked(idx.search([1, 2], -2)), enc_ranked_expected(expected["search_topneg"]))
+    check("search_empty_query", enc_ranked(idx.search([], 4)), enc_ranked_expected(expected["search_empty_query"]))
+    check("search_no_hit", enc_ranked(idx.search([999, 1000], 4)), enc_ranked_expected(expected["search_no_hit"]))
+
+    # 归一化 1：长 span 8 中 8（1.0） vs 短 span 2 中 1（0.5）
+    idxn = span_index.SpanIndex()
+    idxn.add_document([1, 1, 1, 1, 1, 1, 1, 1], 8)
+    idxn.add_document([1, 2], 2)
+    check("search_normalized", enc_ranked(idxn.search([1], 4)), enc_ranked_expected(expected["search_normalized"]))
+
+    # 归一化 2：长 span 8 中 1（0.125） vs 短 span 2 中 2（1.0）
+    idxn2 = span_index.SpanIndex()
+    idxn2.add_document([7, 0, 0, 0, 0, 0, 0, 0], 8)
+    idxn2.add_document([7, 7], 2)
+    check("search_normalized2", enc_ranked(idxn2.search([7], 4)), enc_ranked_expected(expected["search_normalized2"]))
+
+    # 0 分过滤
+    check("search_filter_zero", enc_ranked(idx.search([3, 9], 8)), enc_ranked_expected(expected["search_filter_zero"]))
+
+
+def test_assemble(expected: dict[str, any]):
+    ctx = span_index.assemble_context([1, 2], [[10, 11], [20]], [30, 31, 32])
+    check("assemble", enc_ctx(ctx), enc_ctx_expected(expected["assemble"]))
+
+    ctx_empty = span_index.assemble_context([], [], [])
+    check("assemble_empty", enc_ctx(ctx_empty), enc_ctx_expected(expected["assemble_empty"]))
+
+
+def test_assemble_from_index(expected: dict[str, any]):
+    idx = build_two_docs()
+    pair = span_index.assemble_from_index(idx, [1, 2], [100], [200, 201], 2)
+    ctx = pair[0]
+    ranked = pair[1]
+    exp = as_map(expected["assemble_from_index"])
+    check("afrom.ranked", enc_ranked(ranked), enc_ranked_expected(exp["ranked"]))
+    check("afrom.context", enc_ctx(ctx), enc_ctx_expected(exp["context"]))
+
+    # 无命中
+    idx2 = build_two_docs()
+    pair2 = span_index.assemble_from_index(idx2, [777], [1], [2], 4)
+    exp2 = as_map(expected["assemble_from_index_nohit"])
+    check("afrom_nohit.ranked", enc_ranked(pair2[1]), enc_ranked_expected(exp2["ranked"]))
+    check("afrom_nohit.context", enc_ctx(pair2[0]), enc_ctx_expected(exp2["context"]))
+
+
+def run_all():
+    text = os.read_file(EXPECTED_PATH)
+    expected = as_map(json.loads_dict(text))
+
+    test_add_document(expected)
+    test_add_document_errors(expected)
+    test_two_docs(expected)
+    test_internal_state(expected)
+    test_search(expected)
+    test_assemble(expected)
+    test_assemble_from_index(expected)
+
+    print(f"---- pass={pass_count} fail={fail_count}")
+    if fail_count > 0:
+        raise RuntimeError(f"span_index 对齐失败：{fail_count} 条不一致")
+
+
+run_all()

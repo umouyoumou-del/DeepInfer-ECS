@@ -1,0 +1,34 @@
+# 探测：dict.get 是否支持单参数（Python 的 d.get(k) → None）。
+import json
+
+m: dict[str, any] = {}
+m["a"] = 1
+
+v = m.get("a", null)
+print("get_a=" + str(v))
+w = m.get("missing", null)
+if w == null:
+    print("get_missing=null")
+else:
+    print("get_missing=" + str(w))
+
+# 单参数形态是否合法？
+try:
+    x = m.get("nope")
+    if x == null:
+        print("single_arg=null")
+    else:
+        print("single_arg=" + str(x))
+except Exception as e:
+    print("single_arg_err=" + type_name(e) + ":" + e.message)
+
+# 空 dict 的 get
+e2: dict[str, any] = {}
+print("empty_get=" + str(e2.get("k", null)))
+
+# json.loads_dict 后 get
+doc = json.loads_dict("{\"model_type\": \"qwen2\"}")
+print("doc_get=" + str(doc.get("model_type", null)))
+
+# None 的 repr 复刻：!r 对 None 给 None
+print("dummy")

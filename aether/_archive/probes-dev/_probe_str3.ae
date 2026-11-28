@@ -1,0 +1,17 @@
+def tbl() -> (list[int], list[int]):
+    a: list[int] = [1, 2]
+    b: list[int] = [3]
+    return a, b
+
+def big() -> list[float]:
+    out: list[float] = []
+    for i in range(3):
+        out = out + [float(i), 2.0]
+    return out
+
+r1, r2 = tbl()
+print("tuple", r1, r2)
+print("concat", big())
+x: list[float] = []
+x.extend([1.0, 2.0])
+print("extend", x)

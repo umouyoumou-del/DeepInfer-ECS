@@ -1,0 +1,293 @@
+--- fast.orig.py	2026-11-27 12:28:09.204825052 -0800
++++ fast.py	2026-11-27 12:33:36.706825894 -0800
+@@ -13,6 +13,13 @@
+ Shapes come from the GGUF (Qwen3.5-9B, Qwen3.8-27B, ...).  When the weights
+ leave too little VRAM, the token embedding (one row read per token) stays in
+ page-locked host memory that the kernels read over PCIe.
++
++Speculative decoding (the GGUF's MTP block drafting one token per step) is gated
++on VRAM with ``enable_draft`` (default ``"auto"``): the trunk is planned and
++loaded without the block, then the block (weights, its KV cache, the draft head)
++is loaded only if it fits with ``VRAM_RESERVE`` + ``DRAFT_MARGIN`` still free;
++otherwise ``self.mtp`` stays ``None`` and decoding is plain.  Either way the
++output is the same (the draft only changes how many tokens a step verifies).
+ """
+ 
+ from __future__ import annotations
+@@ -40,6 +47,7 @@
+ DQ_FULL = 56 << 20      # prefill dequantizes a whole matrix to fp16 up to this many weights (9B: 50M) ...
+ DQ_ELEMS = 32 << 20     # ... larger ones (27B FFN: 89M) go in row chunks through a buffer of this size
+ VRAM_RESERVE = 400 << 20    # left free after loading: prefill activations, cuBLAS, allocator slack
++DRAFT_MARGIN = 256 << 20    # enable_draft="auto": headroom the MTP block must leave on top of VRAM_RESERVE
+ STAGE_BYTES = 64 << 20      # raw GGUF rows go through this device buffer while loading (no transient copies)
+ 
+ 
+@@ -88,9 +96,16 @@
+     def __init__(self, gguf_path: str | Path, *, max_ctx: int = 8192, device: str = "cuda:0",
+                  prefill_chunk: int = 4096, verbose: bool = True, graphs: bool = True,
+                  draft_vocab: str | Path | np.ndarray | None = "auto", embed_on_host: bool | None = None,
+-                 kv_cache: str = "auto") -> None:
++                 kv_cache: str = "auto", enable_draft: bool | str = "auto",
++                 draft_margin: int = DRAFT_MARGIN) -> None:
++        """``enable_draft``: ``"auto"`` loads the MTP draft block after the trunk, only if the VRAM left
++        covers its weights + KV cache + draft head + ``VRAM_RESERVE`` + ``draft_margin``, else decodes
++        plainly; ``True`` plans and loads the block up front (the memory plan makes room for it);
++        ``False`` never loads it."""
+         from deepinfer.moe.gguf_index import GGUFIndex
+ 
++        if enable_draft not in (True, False, "auto"):
++            raise ValueError("enable_draft must be True, False or 'auto'")
+         self.path = Path(gguf_path)
+         self.device = torch.device(device)
+         torch.cuda.set_device(self.device)
+@@ -98,6 +113,9 @@
+         self.prefill_chunk = int(prefill_chunk)
+         self.verbose = verbose
+         self.use_graphs = graphs
++        self.enable_draft = enable_draft
++        self.draft_margin = int(draft_margin)
++        self.draft_gate: dict = {"mode": enable_draft, "enabled": False, "reason": "no MTP block in the GGUF"}
+         t0 = time.time()
+         with GGUFIndex(self.path) as index:
+             self.meta = dict(index.metadata)
+@@ -108,13 +126,19 @@
+             self.gdn = ops.GdnShape(nk=c.ssm_groups, nv=c.ssm_dt_rank)
+             self.att = ops.AttnShape(nq=c.n_heads, nkv=c.n_kv_heads)
+             self.slots = ops.Slots()
+-            self.embed_on_host, self.kv_q8 = self._plan_memory(index, embed_on_host, kv_cache)
++            up_front = enable_draft is True     # only an explicit True lets the block shape the trunk's plan
++            self.embed_on_host, self.kv_q8 = self._plan_memory(index, embed_on_host, kv_cache, mtp=up_front)
+             self._stage = torch.empty(STAGE_BYTES, dtype=torch.uint8, device=self.device)
+-            self._arena = K.Arena(self._arena_bytes(index), self.device)
+-            self._load(index)
++            self._arena = K.Arena(self._arena_bytes(index, mtp=up_front), self.device)
++            self._load(index, mtp=up_front)
+             del self._stage
+             torch.cuda.empty_cache()
+             self._alloc()
++            if self._has_mtp_block(index):
++                if enable_draft == "auto":
++                    self._gate_draft(index, draft_vocab)
++                else:
++                    self.draft_gate.update(enabled=self.mtp is not None, reason=f"enable_draft={enable_draft}")
+             self._load_draft_head(index, draft_vocab)
+         self._alloc_mtp()
+         self.graphs: dict[int, torch.cuda.CUDAGraph] = {}
+@@ -146,18 +170,20 @@
+         if bad:
+             raise NotImplementedError(f"fast path does not support these Qwen3.5 shapes: {bad}")
+ 
+-    def _plan_memory(self, index, embed_on_host: bool | None, kv_cache: str) -> tuple[bool, bool]:
++    def _plan_memory(self, index, embed_on_host: bool | None, kv_cache: str, mtp: bool = True) -> tuple[bool, bool]:
+         """Token embedding on the host and/or an int8 KV cache, in that order, until the weights, cache,
+-        recurrent state and a reserve fit in free VRAM (an explicit choice is kept as given)."""
++        recurrent state and a reserve fit in free VRAM (an explicit choice is kept as given).  With
++        ``mtp=False`` the MTP block (weights and its KV layer) is left out: it is then optional and may
++        never push the trunk to a host embedding or an int8 cache."""
+         if kv_cache not in ("auto", "f16", "q8"):
+             raise ValueError("kv_cache must be 'auto', 'f16' or 'q8'")
+         c = self.cfg
+         n_full = sum(1 for i in range(c.n_layers) if c.is_full_attention(i))
+         n_lin = c.n_layers - n_full
+-        kv_layers = n_full + min(1, c.nextn_layers)
++        kv_layers = n_full + (min(1, c.nextn_layers) if mtp else 0)
+         state = n_lin * (self.slots.nss * self.gdn.nv * 128 * 128 * 4 + self.slots.nsc * 3 * self.gdn.conv_dim * 4)
+         embd = index.tensor("token_embd.weight").nbytes
+-        fixed = self._arena_bytes(index) + state + VRAM_RESERVE
++        fixed = self._arena_bytes(index, mtp=mtp) + state + VRAM_RESERVE
+         free = torch.cuda.mem_get_info(self.device)[0]
+ 
+         def fits(host: bool, q8: bool) -> bool:
+@@ -180,10 +206,10 @@
+         view = index.read_raw(info)
+         return torch.from_numpy(np.array(view, copy=True)).to(self.device)
+ 
+-    def _matrix_names(self, index) -> list[str]:
++    def _matrix_names(self, index, mtp: bool = True) -> list[str]:
+         c = self.cfg
+         names = ["output.weight"]
+-        for i in range(c.n_layers + (1 if c.nextn_layers >= 1 else 0)):
++        for i in range(c.n_layers + (1 if mtp and c.nextn_layers >= 1 else 0)):
+             p = f"blk.{i}."
+             if i == c.n_layers and p + "nextn.eh_proj.weight" not in index.tensors:
+                 break
+@@ -197,17 +223,30 @@
+             names += [p + m + ".weight" for m in mats]
+         return names
+ 
+-    def _arena_bytes(self, index) -> int:
++    def _arena_bytes(self, index, mtp: bool = True) -> int:
++        return self._names_bytes(index, self._matrix_names(index, mtp=mtp))
++
++    @staticmethod
++    def _names_bytes(index, names: list[str]) -> int:
+         total = 0
+-        for name in self._matrix_names(index):
++        for name in names:
+             info = index.tensor(name)
+             total += K.QTensor.alloc_bytes(int(info.qtype), int(info.dims[1]), int(info.dims[0]))
+         return total
+ 
+-    def _q(self, index, name: str) -> K.QTensor:
++    def _has_mtp_block(self, index) -> bool:
++        c = self.cfg
++        return c.nextn_layers >= 1 and f"blk.{c.n_layers}.nextn.eh_proj.weight" in index.tensors
++
++    def _mtp_matrix_names(self, index) -> list[str]:
++        p = f"blk.{self.cfg.n_layers}."
++        return [n for n in self._matrix_names(index, mtp=True) if n.startswith(p)]
++
++    def _q(self, index, name: str, arena: K.Arena | None = None) -> K.QTensor:
+         """A quantized matrix, repacked on the GPU in row chunks that fit the staging buffer."""
+         info = index.tensor(name)
+-        qt = K.QTensor.alloc(int(info.qtype), int(info.dims[1]), int(info.dims[0]), self.device, self._arena)
++        qt = K.QTensor.alloc(int(info.qtype), int(info.dims[1]), int(info.dims[0]), self.device,
++                             self._arena if arena is None else arena)
+         qt.name = name
+         raw = index.read_raw(info).reshape(-1)
+         rb = qt.raw_row_bytes
+@@ -247,7 +286,7 @@
+         self.embd = None
+         self.embd_ptr = np.uint64(buf.ctypes.data)
+ 
+-    def _load(self, index) -> None:
++    def _load(self, index, mtp: bool = True) -> None:
+         c = self.cfg
+         self.head = self._q(index, "output.weight")
+         self.layers: list[_Layer] = []
+@@ -274,29 +313,79 @@
+         self._load_embedding(index)
+         self.out_norm = self._f32(index, "output_norm.weight")
+         self.mtp = None
+-        if c.nextn_layers >= 1 and f"blk.{c.n_layers}.nextn.eh_proj.weight" in index.tensors:
+-            p = f"blk.{c.n_layers}."
+-            mtp = _Layer(c.n_layers, True, self._f32(index, p + "attn_norm.weight"),
+-                         self._f32(index, p + "post_attention_norm.weight"),
+-                         self._q(index, p + "ffn_gate.weight"), self._q(index, p + "ffn_up.weight"),
+-                         self._q(index, p + "ffn_down.weight"))
+-            for n in ("attn_q", "attn_k", "attn_v", "attn_output"):
+-                mtp.mats[n] = self._q(index, p + n + ".weight")
+-            mtp.mats["eh_proj"] = self._q(index, p + "nextn.eh_proj.weight")
+-            for n in ("attn_q_norm", "attn_k_norm"):
+-                mtp.vecs[n] = self._f32(index, p + n + ".weight")
+-            for n in ("enorm", "hnorm", "shared_head_norm"):
+-                mtp.vecs[n] = self._f32(index, p + "nextn." + n + ".weight")
+-            self.mtp = mtp
++        if mtp and self._has_mtp_block(index):
++            self.mtp = self._load_mtp_block(index)
+         torch.cuda.empty_cache()
+ 
+-    def _load_draft_head(self, index, draft_vocab) -> None:
+-        """The MTP draft only needs an argmax, so it may use a subset of the LM-head rows (the
+-        verification always uses the full head, so this changes speed, never the output).  The
+-        subset is a copy of those rows, so it is skipped when VRAM is short."""
+-        self.draft_head, self.draft_map = None, None
+-        if self.mtp is None or draft_vocab is None:
++    _MTP_VECS = ("attn_norm", "post_attention_norm", "attn_q_norm", "attn_k_norm",
++                 "nextn.enorm", "nextn.hnorm", "nextn.shared_head_norm")
++
++    def _load_mtp_block(self, index, arena: K.Arena | None = None) -> _Layer:
++        """The GGUF's MTP block (blk.{n_layers}): the draft model's one transformer layer."""
++        c = self.cfg
++        p = f"blk.{c.n_layers}."
++        mtp = _Layer(c.n_layers, True, self._f32(index, p + "attn_norm.weight"),
++                     self._f32(index, p + "post_attention_norm.weight"),
++                     self._q(index, p + "ffn_gate.weight", arena), self._q(index, p + "ffn_up.weight", arena),
++                     self._q(index, p + "ffn_down.weight", arena))
++        for n in ("attn_q", "attn_k", "attn_v", "attn_output"):
++            mtp.mats[n] = self._q(index, p + n + ".weight", arena)
++        mtp.mats["eh_proj"] = self._q(index, p + "nextn.eh_proj.weight", arena)
++        for n in ("attn_q_norm", "attn_k_norm"):
++            mtp.vecs[n] = self._f32(index, p + n + ".weight")
++        for n in ("enorm", "hnorm", "shared_head_norm"):
++            mtp.vecs[n] = self._f32(index, p + "nextn." + n + ".weight")
++        return mtp
++
++    def _gate_draft(self, index, draft_vocab) -> None:
++        """``enable_draft="auto"``: the trunk is loaded and its buffers allocated, so the free VRAM measured
++        now is what the MTP block may use.  Load it (weights in an arena of its own, its KV cache, then the
++        draft head in :meth:`_load_draft_head`) only if weights + KV + draft head + step scratch still leave
++        ``VRAM_RESERVE + draft_margin`` free; otherwise leave ``self.mtp = None``: speculative decoding is
++        off and ``generate`` decodes plainly.  The trunk's memory plan never counted the block, so the
++        output does not depend on this decision."""
++        c = self.cfg
++        p = f"blk.{c.n_layers}."
++        weights = self._names_bytes(index, self._mtp_matrix_names(index))
++        vecs = sum(int(np.prod(index.tensor(p + n + ".weight").dims)) * 4 for n in self._MTP_VECS)
++        kv = (self.max_ctx + 8) * ops.KVCache.bytes_per_row(c.n_kv_heads, self.kv_q8)
++        ids = self._draft_ids(draft_vocab)
++        head = self.head.nbytes * len(ids) // self.vocab if ids is not None else 0
++        nd = len(ids) if ids is not None else self.vocab
++        # _alloc_mtp: 2 rows of draft logits, the draft id map, a few [2, D..2D] buffers; plus slack
++        scratch = 2 * nd * 4 + nd * 4 + 16 * self.D * 4 + (4 << 20)
++        # the draft head briefly exists twice while loading (GGUF rows + repacked copy, see from_raw), so
++        # the headroom left after it must also cover that second copy
++        need = weights + vecs + kv + scratch + head + max(VRAM_RESERVE + self.draft_margin, head)
++        torch.cuda.empty_cache()
++        free = torch.cuda.mem_get_info(self.device)[0]
++        mib = 2 ** 20
++        self.draft_gate.update(free=free, need=need, weights=weights + vecs, kv=kv, head=head, scratch=scratch,
++                               reserve=VRAM_RESERVE, margin=self.draft_margin)
++        detail = (f"weights {(weights + vecs) / mib:.0f} + KV {kv / mib:.0f} + draft head {head / mib:.0f} + "
++                  f"scratch {scratch / mib:.0f} + max(reserve {VRAM_RESERVE / mib:.0f} + margin "
++                  f"{self.draft_margin / mib:.0f}, head copy {head / mib:.0f}) = {need / mib:.0f} MiB needed, "
++                  f"{free / mib:.0f} MiB free")
++        if free < need:
++            self.draft_gate.update(enabled=False, reason="VRAM: " + detail)
++            if self.verbose:
++                logger.info("MTP speculative decoding off (enable_draft=auto): %s", detail)
+             return
++        self._stage = torch.empty(STAGE_BYTES, dtype=torch.uint8, device=self.device)
++        self._mtp_arena = K.Arena(weights, self.device)
++        self.mtp = self._load_mtp_block(index, self._mtp_arena)
++        del self._stage
++        torch.cuda.empty_cache()
++        self.kv[self.mtp.idx] = ops.KVCache.alloc(self.max_ctx + 8, self.att.nkv, self.kv_q8, self.device)
++        self.draft_gate.update(enabled=True, reason="VRAM: " + detail)
++        if self.verbose:
++            logger.info("MTP speculative decoding on (enable_draft=auto): %s", detail)
++
++    def _draft_ids(self, draft_vocab) -> np.ndarray | None:
++        """Rows of the LM head the MTP draft argmax may pick from (sorted token ids, a multiple of 16), or
++        ``None`` when the draft uses the full head."""
++        if draft_vocab is None:
++            return None
+         ids = None
+         if isinstance(draft_vocab, np.ndarray):
+             ids = draft_vocab
+@@ -314,13 +403,26 @@
+             # the extended multilingual block is skipped, the control tokens (<|im_end|>, ...) kept.
+             ids = np.concatenate([np.arange(0, 151628), np.arange(248044, self.vocab)])
+         if ids is None:
+-            return
++            return None
+         ids = np.unique(np.asarray(ids, dtype=np.int64))
+         ids = ids[(ids >= 0) & (ids < self.vocab)]
+         n = len(ids) - len(ids) % 16                    # GEMV rows must be a multiple of 16
+         ids = ids[:n]
+         if n < 1024 or n >= self.vocab:
++            return None
++        return ids
++
++    def _load_draft_head(self, index, draft_vocab) -> None:
++        """The MTP draft only needs an argmax, so it may use a subset of the LM-head rows (the
++        verification always uses the full head, so this changes speed, never the output).  The
++        subset is a copy of those rows, so it is skipped when VRAM is short."""
++        self.draft_head, self.draft_map = None, None
++        if self.mtp is None:
+             return
++        ids = self._draft_ids(draft_vocab)
++        if ids is None:
++            return
++        n = len(ids)
+         need = self.head.nbytes * n // self.vocab
+         free = torch.cuda.mem_get_info(self.device)[0]
+         if draft_vocab == "auto" and need + VRAM_RESERVE > free:
+@@ -775,6 +877,7 @@
+         self._head(1)()
+         self._set_ctl(self.slot, n)
+         self.sampler(self.logits, 1, self.ctl, self.ids)
++        self.ctl[2] += 1                            # the sampler counter advances per sampled token (ops.py)
+         if use_mtp:
+             # bootstrap: MTP row n-1 = (h_{n-1}, first sampled token) -> first draft in ids[1]
+             hm = self._prefill_mtp(x_last, self.ids[:1].clone(), n - 1)

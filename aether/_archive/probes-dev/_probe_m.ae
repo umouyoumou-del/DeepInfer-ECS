@@ -1,0 +1,45 @@
+import core.attrdict
+import quantization.pyrepr
+import json
+
+class Adp:
+    def family() -> str:
+        return "qwen2"
+    def types() -> list[str]:
+        out: list[str] = []
+        out.append("qwen2")
+        return out
+
+const ADAPTERS: list[any] = [Adp()]
+
+def takes(d: dict[str, any]? = null) -> dict[str, any]:
+    if d == null:
+        return {}
+    return d
+
+def run_it():
+    print("pyrepr: " + pyrepr.py_repr("it's"))
+    print("attr: " + attrdict.AttrDict().repr_str())
+    a = takes()
+    b = takes()
+    a["x"] = 1
+    print("fresh_dict: " + str(b.keys()))
+    ad = ADAPTERS[0]
+    print("adapter_family: " + (ad as Adp).family())
+    print("adapter_str: " + str(ADAPTERS))
+    d: dict[str, any] = {"k": 1}
+    print("contains: " + str(d.contains("k")))
+    lb: list[bool] = []
+    i = 0
+    while i < 3:
+        lb.append(i % 2 == 0)
+        i += 1
+    print("pattern: " + json.dumps(lb, 0, false))
+    print("cache: " + json.dumps(8.0, 0, false))
+    print("cache2: " + json.dumps(5.656854249492381, 0, false))
+    print("cache3: " + json.dumps(10000.0, 0, false))
+    print("cache4: " + json.dumps(1e-06, 0, false))
+    f: float = 8.0
+    print("float_int: " + str(f))
+    print("int_as_float_json: " + json.dumps(1, 0, false))
+run_it()

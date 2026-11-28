@@ -1,0 +1,96 @@
+# 探针：接口方法名能不能就叫 wait()？
+#
+# 背景：PooledPending 需要把等待转发给内层 pending，而真实
+# PendingRemoteChunk 的公开方法**就是** wait()（无参）。如果 Aether 的接口
+# 允许 `def wait()` 与类的无参 wait() 匹配，那转发链就能直接用契约名，
+# 不需要 do_wait 这种别名。
+#
+# 同时验证：一个类同时有 wait() 和 do_wait() 两个无参方法，会怎样。
+
+interface SelfWaitingWait:
+    def wait() -> any
+
+
+interface SelfWaitingDo:
+    def do_wait() -> any
+
+
+class HasWait:
+    _v: any
+
+    def __init__(self, v: any):
+        self._v = v
+
+    def wait() -> any:
+        return self._v
+
+
+class HasBoth:
+    _v: any
+
+    def __init__(self, v: any):
+        self._v = v
+
+    def wait() -> any:
+        return "wait:" + (self._v as str)
+
+    def do_wait() -> any:
+        return "do_wait:" + (self._v as str)
+
+
+class HasNeither:
+    _v: any
+
+    def __init__(self, v: any):
+        self._v = v
+
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}")
+        print(f"     got ={got}")
+        print(f"     want={want}")
+
+
+a = HasWait("x")
+w1 = a as? SelfWaitingWait
+if w1 == null:
+    check("wait_iface_matches", "null", "x")
+else:
+    check("wait_iface_matches", str(w1.wait()), "x")
+
+# HasWait 没有 do_wait，不应匹配 do_wait 接口
+w2 = a as? SelfWaitingDo
+if w2 == null:
+    check("do_iface_rejects_wait_only", "null", "null")
+else:
+    check("do_iface_rejects_wait_only", str(w2.do_wait()), "null")
+
+b = HasBoth("y")
+w3 = b as? SelfWaitingWait
+if w3 == null:
+    check("both_matches_wait", "null", "wait:y")
+else:
+    check("both_matches_wait", str(w3.wait()), "wait:y")
+
+w4 = b as? SelfWaitingDo
+if w4 == null:
+    check("both_matches_do", "null", "do_wait:y")
+else:
+    check("both_matches_do", str(w4.do_wait()), "do_wait:y")
+
+c = HasNeither("z")
+w5 = c as? SelfWaitingWait
+check("plain_rejects_wait", str(w5 == null), "true")
+
+print(f"---- pass={pass_count} fail={fail_count}")

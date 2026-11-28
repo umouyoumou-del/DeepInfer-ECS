@@ -1,0 +1,16 @@
+def try_int(s: str) -> str:
+    try:
+        return "ok " + str(int(s))
+    except Exception as e:
+        return type_name(e) + ": " + e.message
+
+print("abc   ->", try_int("abc"))
+print("3.7   ->", try_int("3.7"))
+print(" 5    ->", try_int(" 5 "))
+print("+5    ->", try_int("+5"))
+print("-7    ->", try_int("-7"))
+print("empty ->", try_int(""))
+print("0x10  ->", try_int("0x10"))
+print("1_000 ->", try_int("1_000"))
+print("nan   ->", try_int("nan"))
+print("   ->", try_int(" "))

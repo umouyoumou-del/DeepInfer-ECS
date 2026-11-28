@@ -1,0 +1,111 @@
+# ECS controller 的对齐验收脚本。
+#
+# 期望值直接取自 X:\DeepInfer-ECS\tests\ecs\test_ecs.py 里的断言，
+# 因此只要本脚本全部 OK，Aether 侧的策略语义就与 Python 参考实现一致。
+
+import controller
+import os
+
+pass_count = 0
+fail_count = 0
+
+
+def check(tag: str, got: str, want: str):
+    global pass_count
+    global fail_count
+    if got == want:
+        pass_count += 1
+        print(f"OK   {tag}: {got}")
+    else:
+        fail_count += 1
+        print(f"FAIL {tag}: got={got} want={want}")
+
+
+# ---------- test_ecs_heat_cold_selection_and_chunks ----------
+def test_heat_cold_and_chunks():
+    c = controller.ECSController()
+    layer = 3
+    c.observe_routes(layer, [1, 2, 3], [10, 1, 5])
+    cold = c.choose_cold_experts(layer, [1, 2, 3], count=1)
+    check("cold == {2}", str(cold), "{2}")
+
+    chunks = c.plan_chunks([1, 2, 3], [4, 4, 4], max_experts=2, max_tokens=8)
+    check("chunks == [(0,2),(2,1)]", str(chunks), "[(0, 2), (2, 1)]")
+    check("snapshot entries == 3", str(c.snapshot()["entries"]), "3")
+
+
+# ---------- test_ecs_tier_eviction_uses_heat ----------
+def test_tier_eviction_uses_heat():
+    c = controller.ECSController(l1_capacity_bytes=100)
+    hot_key = controller.ExpertKey(1, "gate", 1).stable_id
+    cold_key = controller.ExpertKey(1, "gate", 2).stable_id
+    check("place(hot)", str(c.place(hot_key, tier=controller.Tier.L1, nbytes=60, heat_delta=10.0)), "true")
+    check("place(cold)", str(c.place(cold_key, tier=controller.Tier.L1, nbytes=60, heat_delta=1.0)), "true")
+    check("lookup(hot) is null", str(c.lookup(hot_key) == null), "true")
+    check("lookup(cold) not null", str(c.lookup(cold_key) != null), "true")
+    check("metrics.evictions == 1", str(c.metric("evictions")), "1.0")
+
+
+# ---------- test_ecs_evictor_callback_and_queue_balancing ----------
+class Recorder:
+    seen: list[u64] = []
+    def on_evict(self, key: u64):
+        self.seen.append(key)
+
+
+def test_evictor_callback():
+    c = controller.ECSController(devices=[0, 1], l1_capacity_bytes=100)
+    rec = Recorder()
+    c.register_evictor(controller.Tier.L1, rec)
+    first = controller.ExpertKey(1, "expert", 1)
+    second = controller.ExpertKey(1, "expert", 2)
+    c.place(first.stable_id, tier=controller.Tier.L1, nbytes=60, heat_delta=10.0)
+    c.place(second.stable_id, tier=controller.Tier.L1, nbytes=60, heat_delta=1.0)
+    check("evicted count == 1", str(len(rec.seen)), "1")
+    check("evicted == [first.stable_id]", str(rec.seen[0] == first.stable_id), "true")
+    check("lookup(first) is null", str(c.lookup(first.stable_id) == null), "true")
+
+
+# ---------- test_ecs_profile_roundtrip_and_prometheus ----------
+def test_profile_roundtrip():
+    c = controller.ECSController()
+    c.observe_routes(4, [1, 2], [10, 2])
+    # 往返只需要一个可写的临时位置；os.tempdir() 在 Windows 上即 %TEMP%，Linux 上即 $TMPDIR 或 /tmp。
+    profile = os.join(os.tempdir(), "ae-ecs-test", "ecs_profile.json")
+    c.save_profile(profile)
+    restored = controller.ECSController()
+    check("load_profile", str(restored.load_profile(profile)), "true")
+    check("restored.heat(4,1) == 10.0", str(restored.heat(4, 1)), "10.0")
+    check("restored.heat(4,2) == 2.0", str(restored.heat(4, 2)), "2.0")
+    text = restored.render_prometheus()
+    check("prometheus has entries", str(text.contains("deepinfer_ecs_entries")), "true")
+    tier_line = "tier=\"L3\""
+    check("prometheus has tier=L3", str(text.contains(tier_line)), "true")
+
+
+# ---------- plan_chunks 边界 ----------
+def test_plan_chunks_edge():
+    c = controller.ECSController()
+    check("plan_chunks([],[],8,64) == []", str(c.plan_chunks([], [], max_experts=8, max_tokens=64)), "[]")
+    raised = false
+    try:
+        c.plan_chunks([1], [], max_experts=8, max_tokens=64)
+    except ValueError:
+        raised = true
+    check("length mismatch raises", str(raised), "true")
+    single = c.plan_chunks([7], [1000], max_experts=8, max_tokens=16)
+    check("single over-budget chunk covers [0]", str(single), "[(0, 1)]")
+
+
+def run_all():
+    test_heat_cold_and_chunks()
+    test_tier_eviction_uses_heat()
+    test_evictor_callback()
+    test_profile_roundtrip()
+    test_plan_chunks_edge()
+    print(f"---- pass={pass_count} fail={fail_count}")
+
+
+# 注意：Aether 会自动调用模块顶层的 main()，入口函数必须换个名字，
+# 否则（定义 main + 再显式调一次）整套用例会跑两遍。
+run_all()
