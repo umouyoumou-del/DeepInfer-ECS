@@ -8,7 +8,7 @@
 [![cuda](https://img.shields.io/badge/CUDA-12.x-76b900)](docs/LONG_CONTEXT_1M.md)
 [![aether](https://img.shields.io/badge/aether-v0.4.0-purple)](https://github.com/umouyoumou-del/Aether/releases/tag/v0.4.0)
 
-**环境**：Python 3.10+ · CUDA 12.x · **Aether 0.4.0**（控制面移植层，可选） · NVIDIA A2 15 GB（实测卡）
+**环境**：Python 3.10+ · CUDA 12.x · **Aether 0.4.0（必需）** · NVIDIA A2 15 GB（实测卡）
 
 ```
 NVIDIA A2 15 GB · SM 锁 997 MHz · 实测纯读带宽 175 GB/s
@@ -118,6 +118,28 @@ ECS 的价值在分层放置、百万上下文与批处理，而不是靠投机�
 
 ## 4. 安装
 
+### 前置步骤：安装 Aether 0.4.0（必需）
+
+Aether 0.4.0 是本项目的必需环境——`aether/` 下的控制面移植层、全量回归与 A2 实测脚本都依赖它，
+无论用下面哪种部署方式都需要先装好。
+
+```powershell
+# Windows：下载 Aether-0.4.0-x64.msi 双击安装（自动加入 PATH）
+# 或从源码构建：
+git clone https://github.com/umouyoumou-del/Aether.git
+cd Aether
+powershell -ExecutionPolicy Bypass -File install.ps1 -AddToPath
+```
+
+```bash
+# Linux / macOS
+git clone https://github.com/umouyoumou-del/Aether.git
+cd Aether && sh install.sh --add-to-path
+```
+
+Aether 编译需要本机有 Go 1.23+。验证安装：`aether --version` 应输出 `0.4.0`。
+装好后再选下面任一方式部署 DeepInfer-ECS 本体。
+
 ### 方式 A：MSI（Windows，给不碰命令行的用户）
 
 从 [Releases](https://github.com/umouyoumou-del/DeepInfer-ECS/releases) 下载
@@ -183,28 +205,6 @@ git clone https://github.com/umouyoumou-del/DeepInfer-ECS.git
 cd DeepInfer-ECS
 pip install -e ".[cuda]"
 ```
-
-### 方式 D：Aether 0.4.0 移植层（可选，跑 `.ae` 源码用）
-
-日常推理用上面的方式 A/B/C 即可；只有在需要运行/修改 `aether/` 目录下的控制面移植层时，
-才需要装 Aether 编译器（0.4.0，把 `.ae` 翻译成 Go 再编译成原生程序）：
-
-```powershell
-# Windows：下载 Aether-0.4.0-x64.msi 双击安装（自动加入 PATH）
-# 或从源码构建：
-git clone https://github.com/umouyoumou-del/Aether.git
-cd Aether
-powershell -ExecutionPolicy Bypass -File install.ps1 -AddToPath
-```
-
-```bash
-# Linux / macOS
-git clone https://github.com/umouyoumou-del/Aether.git
-cd Aether && sh install.sh --add-to-path
-```
-
-Aether 编译需要本机有 Go 1.23+。装好后在本仓库跑 `aether run aether/model_probe.ae`
-或 `cd aether && ./run_tests.sh`（详见 [第 9 节](#9-aether-040-移植层)）。
 
 ## 5. 快速开始
 
@@ -303,9 +303,10 @@ powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1
 
 仓库里的 `aether/` 是 DeepInfer-ECS 控制面的 **Aether 语言移植**（Aether 是一种把类 Python 源码
 翻译成 Go 的语言），与 Python 正源逐位对齐，目前已移植完 14 个模块（调度、投机采样、MoE、
-长上下文、model_probe 等）。移植独立于上面的 Python 包，不影响 MSI 安装与日常使用。
+长上下文、model_probe 等）。这是本项目必需的组成部分，全量回归与 A2 实测结果都出自这里。
 
-需要 **Aether 0.4.0**（[发布页](https://github.com/umouyoumou-del/Aether/releases/tag/v0.4.0)）。
+需要 **Aether 0.4.0**（[发布页](https://github.com/umouyoumou-del/Aether/releases/tag/v0.4.0)），
+按[第 4 节前置步骤](#4-安装)安装。
 Windows 下载 `Aether-0.4.0-x64.msi` 双击安装（自动加 PATH，编译仍需本机有 Go 1.23+）；
 Linux / macOS 从源码装：
 
