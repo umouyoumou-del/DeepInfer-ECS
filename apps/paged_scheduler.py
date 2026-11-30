@@ -21,11 +21,12 @@ from concurrent.futures import Future
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import torch
 
-from apps.runtime import QwenSm86Runtime
+if TYPE_CHECKING:
+    from apps.runtime import QwenSm86Runtime
 from deepinfer.engine.kv_cache import (
     CacheOutOfMemoryError,
     CpuKVBlockPayload,

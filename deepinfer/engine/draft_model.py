@@ -299,8 +299,8 @@ class DraftModel:
                 cache.key = None
                 cache.value = None
                 continue
-            cache.key = cache.key[:, :, :length, :].contiguous()
-            cache.value = cache.value[:, :, :length, :].contiguous()
+            cache.key = cache.key[:, :, :length, :]
+            cache.value = cache.value[:, :, :length, :]
         # 缓存的 logits 一旦超出 length-1 就作废；位置更靠前的仍然有效。
         if self._last_logits_pos is not None and self._last_logits_pos > length - 1:
             self._last_logits = None
