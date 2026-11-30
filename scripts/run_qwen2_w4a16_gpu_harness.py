@@ -22,7 +22,10 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from transformers import AutoTokenizer
+try:
+    from transformers import AutoTokenizer
+except ImportError:
+    AutoTokenizer = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODEL = Path(r"F:\QwenQLoRA\models\Qwen2.5-3B-Instruct-smallshards")

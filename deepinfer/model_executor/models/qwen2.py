@@ -51,19 +51,59 @@ _LORA_A_RE = re.compile(r"^(?P<module>.+)\.lora_A\.weight$")
 
 @dataclass
 class Qwen2LayerKVCache:
-    """Per-layer standard GQA KV cache.
+    """Per-layer standard GQA KV cache with amortized preallocated backing storage.
 
-    Shapes are ``[batch, num_kv_heads, sequence, head_dim]``.  The native
-    cache engine should expose the same logical tensors; the exact block-table
-    materialization belongs to the future full-attention cache implementation.
+    Shapes are ``[batch, num_kv_heads, sequence, head_dim]``. Using a doubling
+    backing buffer with ``narrow()`` avoids $O(n^2)$ ``torch.cat`` reallocations
+    and CUDA allocator fragmentation during long draft rollouts while preserving
+    exact view semantics for slicing/truncation (``cache.key = cache.key[:, :, :n, :]``).
     """
 
     key: torch.Tensor | None = None
     value: torch.Tensor | None = None
+    _key_buf: torch.Tensor | None = None
+    _value_buf: torch.Tensor | None = None
+    _cap: int = 0
 
     @property
     def sequence_length(self) -> int:
         return 0 if self.key is None else int(self.key.shape[-2])
+
+    def append(self, key: torch.Tensor, value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Append ``[batch, num_kv_heads, seq, head_dim]`` in $O(seq)$ amortized."""
+        b, h, s, d = key.shape
+        cur = 0 if self.key is None else int(self.key.shape[-2])
+        needed = cur + s
+
+        k_buf = self._key_buf
+        v_buf = self._value_buf
+        if (
+            k_buf is None
+            or v_buf is None
+            or self._cap < needed
+            or k_buf.shape[0] != b
+            or k_buf.shape[1] != h
+            or k_buf.shape[3] != d
+            or k_buf.dtype != key.dtype
+            or k_buf.device != key.device
+        ):
+            cap = 256 if self._cap == 0 else self._cap
+            while cap < needed:
+                cap *= 2
+            new_k = torch.empty((b, h, cap, d), dtype=key.dtype, device=key.device)
+            new_v = torch.empty((b, h, cap, d), dtype=value.dtype, device=value.device)
+            if cur > 0 and self.key is not None and self.value is not None:
+                new_k.narrow(2, 0, cur).copy_(self.key)
+                new_v.narrow(2, 0, cur).copy_(self.value)
+            k_buf = self._key_buf = new_k
+            v_buf = self._value_buf = new_v
+            self._cap = cap
+
+        k_buf.narrow(2, cur, s).copy_(key)
+        v_buf.narrow(2, cur, s).copy_(value)
+        self.key = k_buf.narrow(2, 0, needed)
+        self.value = v_buf.narrow(2, 0, needed)
+        return self.key, self.value
 
 
 @dataclass
@@ -362,15 +402,18 @@ class Qwen2Attention(nn.Module):
             key = layer_cache.key
             value = layer_cache.value
         elif layer_cache is not None:
-            if layer_cache.key is None:
-                layer_cache.key = key
-                layer_cache.value = value
+            if hasattr(layer_cache, "append"):
+                key, value = layer_cache.append(key, value)
             else:
-                assert layer_cache.value is not None
-                layer_cache.key = torch.cat((layer_cache.key, key), dim=2)
-                layer_cache.value = torch.cat((layer_cache.value, value), dim=2)
-            key = layer_cache.key
-            value = layer_cache.value
+                if layer_cache.key is None:
+                    layer_cache.key = key
+                    layer_cache.value = value
+                else:
+                    assert layer_cache.value is not None
+                    layer_cache.key = torch.cat((layer_cache.key, key), dim=2)
+                    layer_cache.value = torch.cat((layer_cache.value, value), dim=2)
+                key = layer_cache.key
+                value = layer_cache.value
 
         if paged_attention_output is not None:
             attention = paged_attention_output.transpose(1, 2).reshape(
