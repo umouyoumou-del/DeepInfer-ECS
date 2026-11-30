@@ -54,15 +54,16 @@ class Qwen2LayerKVCache:
     """Per-layer standard GQA KV cache with amortized preallocated backing storage.
 
     Shapes are ``[batch, num_kv_heads, sequence, head_dim]``. Using a doubling
-    backing buffer avoids $O(n^2)$ ``torch.cat`` reallocations during long
-    autoregressive / speculative draft rollouts while preserving exact view
-    semantics for slicing/truncation (``cache.key = cache.key[:, :, :n, :]``).
+    backing buffer with ``narrow()`` avoids $O(n^2)$ ``torch.cat`` reallocations
+    and CUDA allocator fragmentation during long draft rollouts while preserving
+    exact view semantics for slicing/truncation (``cache.key = cache.key[:, :, :n, :]``).
     """
 
     key: torch.Tensor | None = None
     value: torch.Tensor | None = None
     _key_buf: torch.Tensor | None = None
     _value_buf: torch.Tensor | None = None
+    _cap: int = 0
 
     @property
     def sequence_length(self) -> int:
@@ -71,43 +72,37 @@ class Qwen2LayerKVCache:
     def append(self, key: torch.Tensor, value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Append ``[batch, num_kv_heads, seq, head_dim]`` in $O(seq)$ amortized."""
         b, h, s, d = key.shape
-        cur = self.sequence_length
+        cur = 0 if self.key is None else int(self.key.shape[-2])
         needed = cur + s
 
-        # Check whether existing backing buffer is compatible and large enough.
-        buf_ok = (
-            self._key_buf is not None
-            and self._value_buf is not None
-            and self._key_buf.device == key.device
-            and self._key_buf.dtype == key.dtype
-            and self._key_buf.shape[0] == b
-            and self._key_buf.shape[1] == h
-            and self._key_buf.shape[3] == d
-            and self._key_buf.shape[2] >= needed
-        )
-        if not buf_ok:
-            # Amortized doubling starting at 256 tokens.
-            cap = 256
+        k_buf = self._key_buf
+        v_buf = self._value_buf
+        if (
+            k_buf is None
+            or v_buf is None
+            or self._cap < needed
+            or k_buf.shape[0] != b
+            or k_buf.shape[1] != h
+            or k_buf.shape[3] != d
+            or k_buf.dtype != key.dtype
+            or k_buf.device != key.device
+        ):
+            cap = 256 if self._cap == 0 else self._cap
             while cap < needed:
                 cap *= 2
             new_k = torch.empty((b, h, cap, d), dtype=key.dtype, device=key.device)
             new_v = torch.empty((b, h, cap, d), dtype=value.dtype, device=value.device)
             if cur > 0 and self.key is not None and self.value is not None:
-                new_k[:, :, :cur, :].copy_(self.key)
-                new_v[:, :, :cur, :].copy_(self.value)
-            self._key_buf = new_k
-            self._value_buf = new_v
-        elif cur > 0 and self.key is not None and self.value is not None:
-            # Handle the edge case where external code assigned self.key directly.
-            if self.key.data_ptr() != self._key_buf.data_ptr():
-                self._key_buf[:, :, :cur, :].copy_(self.key)
-                self._value_buf[:, :, :cur, :].copy_(self.value)
+                new_k.narrow(2, 0, cur).copy_(self.key)
+                new_v.narrow(2, 0, cur).copy_(self.value)
+            k_buf = self._key_buf = new_k
+            v_buf = self._value_buf = new_v
+            self._cap = cap
 
-        assert self._key_buf is not None and self._value_buf is not None
-        self._key_buf[:, :, cur:needed, :].copy_(key)
-        self._value_buf[:, :, cur:needed, :].copy_(value)
-        self.key = self._key_buf[:, :, :needed, :]
-        self.value = self._value_buf[:, :, :needed, :]
+        k_buf.narrow(2, cur, s).copy_(key)
+        v_buf.narrow(2, cur, s).copy_(value)
+        self.key = k_buf.narrow(2, 0, needed)
+        self.value = v_buf.narrow(2, 0, needed)
         return self.key, self.value
 
 
