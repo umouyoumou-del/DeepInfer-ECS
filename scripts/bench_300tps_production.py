@@ -79,13 +79,18 @@ def run_mode(
 
     for name, prompt in WORKLOADS:
         t0 = time.perf_counter()
-        result = sched.generate(
+        req = sched.submit(
             [{"role": "user", "content": prompt}],
             max_new_tokens=max_new_tokens,
             temperature=0.0,
+            top_p=1.0,
+            top_k=0,
         )
+        while not req.finished:
+            sched.step()
+        result = req.future.result()
         elapsed = max(1e-6, time.perf_counter() - t0)
-        text = result if isinstance(result, str) else getattr(result, "text", str(result))
+        text = result.text
         tokens = max(1, len(runtime.tokenizer.encode(text)))
         tps = tokens / elapsed
         tpot_ms = (elapsed / tokens) * 1000.0

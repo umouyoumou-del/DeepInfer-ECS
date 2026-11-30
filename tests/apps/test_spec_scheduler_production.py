@@ -91,8 +91,16 @@ class _Runtime:
 
 
 def _run_gen(sched: SpecPagedScheduler, prompt: str, max_new_tokens: int = 24) -> str:
-    res = sched.generate([{"role": "user", "content": prompt}], max_new_tokens=max_new_tokens, temperature=0.0)
-    return res if isinstance(res, str) else getattr(res, "text", str(res))
+    req = sched.submit(
+        [{"role": "user", "content": prompt}],
+        max_new_tokens=max_new_tokens,
+        temperature=0.0,
+        top_p=1.0,
+        top_k=0,
+    )
+    while not req.finished:
+        sched.step()
+    return req.future.result().text
 
 
 def test_adaptive_policy_bit_exact_parity_and_stats() -> None:
@@ -100,7 +108,7 @@ def test_adaptive_policy_bit_exact_parity_and_stats() -> None:
     target = _build(11, dev)
     draft = copy.deepcopy(target)
 
-    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None)
+    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None, block_size=4, prefill_chunk_tokens=64, kv_cache_dtype='fp16', num_gpu_blocks=32, prefix_cache_blocks=0, max_queue_size=8, enable_cpu_offload=False, max_cpu_offload_mb=16)
     prod_sched = SpecPagedScheduler(
         _Runtime(target, dev),
         draft_model=draft,
@@ -108,6 +116,14 @@ def test_adaptive_policy_bit_exact_parity_and_stats() -> None:
         adaptive_policy=True,
         enable_ngram=True,
         fallback_on_draft_error=True,
+        block_size=4,
+        prefill_chunk_tokens=64,
+        kv_cache_dtype='fp16',
+        num_gpu_blocks=32,
+        prefix_cache_blocks=0,
+        max_queue_size=8,
+        enable_cpu_offload=False,
+        max_cpu_offload_mb=16,
     )
 
     prompt = "请用 Python 实现一个快速排序 def qsort(arr):"
@@ -127,7 +143,7 @@ def test_cooldown_triggers_on_bad_draft() -> None:
     target = _build(22, dev)
     bad_draft = _negated(target)
 
-    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None)
+    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None, block_size=4, prefill_chunk_tokens=64, kv_cache_dtype='fp16', num_gpu_blocks=32, prefix_cache_blocks=0, max_queue_size=8, enable_cpu_offload=False, max_cpu_offload_mb=16)
     prod_sched = SpecPagedScheduler(
         _Runtime(target, dev),
         draft_model=bad_draft,
@@ -135,6 +151,14 @@ def test_cooldown_triggers_on_bad_draft() -> None:
         adaptive_policy=True,
         enable_ngram=False,
         fallback_on_draft_error=True,
+        block_size=4,
+        prefill_chunk_tokens=64,
+        kv_cache_dtype='fp16',
+        num_gpu_blocks=32,
+        prefix_cache_blocks=0,
+        max_queue_size=8,
+        enable_cpu_offload=False,
+        max_cpu_offload_mb=16,
     )
 
     prompt = r"证明不等式 \frac{a+b}{2} \geq \sqrt{ab}"
@@ -151,7 +175,7 @@ def test_graceful_fallback_on_draft_error() -> None:
     target = _build(33, dev)
     draft = copy.deepcopy(target)
 
-    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None)
+    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None, block_size=4, prefill_chunk_tokens=64, kv_cache_dtype='fp16', num_gpu_blocks=32, prefix_cache_blocks=0, max_queue_size=8, enable_cpu_offload=False, max_cpu_offload_mb=16)
     prod_sched = SpecPagedScheduler(
         _Runtime(target, dev),
         draft_model=draft,
@@ -159,6 +183,14 @@ def test_graceful_fallback_on_draft_error() -> None:
         adaptive_policy=True,
         enable_ngram=False,
         fallback_on_draft_error=True,
+        block_size=4,
+        prefill_chunk_tokens=64,
+        kv_cache_dtype='fp16',
+        num_gpu_blocks=32,
+        prefix_cache_blocks=0,
+        max_queue_size=8,
+        enable_cpu_offload=False,
+        max_cpu_offload_mb=16,
     )
 
     class _ExplodingDraft:
@@ -185,7 +217,7 @@ def test_cuda_a2_adaptive_spec_parity() -> None:
     target = _build(44, dev)
     draft = copy.deepcopy(target)
 
-    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None)
+    base_sched = SpecPagedScheduler(_Runtime(target, dev), draft_model=None, block_size=4, prefill_chunk_tokens=64, kv_cache_dtype='fp16', num_gpu_blocks=32, prefix_cache_blocks=0, max_queue_size=8, enable_cpu_offload=False, max_cpu_offload_mb=16)
     prod_sched = SpecPagedScheduler(
         _Runtime(target, dev),
         draft_model=draft,
@@ -193,6 +225,14 @@ def test_cuda_a2_adaptive_spec_parity() -> None:
         adaptive_policy=True,
         enable_ngram=True,
         fallback_on_draft_error=True,
+        block_size=4,
+        prefill_chunk_tokens=64,
+        kv_cache_dtype='fp16',
+        num_gpu_blocks=32,
+        prefix_cache_blocks=0,
+        max_queue_size=8,
+        enable_cpu_offload=False,
+        max_cpu_offload_mb=16,
     )
 
     prompt = "请用 Python 实现一个链表反转 def reverse_list(head):"
