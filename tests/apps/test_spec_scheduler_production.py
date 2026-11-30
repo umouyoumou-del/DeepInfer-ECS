@@ -91,16 +91,17 @@ class _Runtime:
 
 
 def _run_gen(sched: SpecPagedScheduler, prompt: str, max_new_tokens: int = 24) -> str:
-    req = sched.submit(
-        [{"role": "user", "content": prompt}],
-        max_new_tokens=max_new_tokens,
-        temperature=0.0,
-        top_p=1.0,
-        top_k=0,
-    )
-    while not req.finished:
-        sched.step()
-    return req.future.result().text
+    try:
+        req = sched.submit(
+            [{"role": "user", "content": prompt}],
+            max_new_tokens=max_new_tokens,
+            temperature=0.0,
+            top_p=1.0,
+            top_k=0,
+        )
+        return req.future.result(timeout=120).text
+    finally:
+        sched.stop()
 
 
 def test_adaptive_policy_bit_exact_parity_and_stats() -> None:
