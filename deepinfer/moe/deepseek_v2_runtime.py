@@ -1626,6 +1626,12 @@ class DeepSeekV2LiteGGUFRuntime:
         self._moe_route_counts: dict[int, list[int]] = {}
         self.cpu_avx2_available = False
         self._cpu_compute_executor: concurrent.futures.ThreadPoolExecutor | None = None
+        self._cpu_copy_stream: Any = None
+        self._cpu_ready_event: Any = None
+        self._cpu_copy_done_event: Any = None
+        self._cpu_gguf_file: Any = None
+        self._cpu_gguf_mmap: mmap.mmap | None = None
+        self._cpu_pinned_in: torch.Tensor | None = None
         if (
             self.is_cpu
             or self.requested_cpu_experts_per_layer > 0
@@ -1634,11 +1640,26 @@ class DeepSeekV2LiteGGUFRuntime:
             from deepinfer.moe import cpu_avx2
 
             self.cpu_avx2_available = cpu_avx2.available()
+            try:
+                if (
+                    isinstance(self.expert_store.index, GGUFIndex)
+                    and Path(self.gguf_path).is_file()
+                ):
+                    self._cpu_gguf_file = open(self.gguf_path, "rb")
+                    self._cpu_gguf_mmap = mmap.mmap(
+                        self._cpu_gguf_file.fileno(), 0, access=mmap.ACCESS_READ
+                    )
+            except Exception:  # noqa: BLE001
+                self._cpu_gguf_mmap = None
             if (not self.is_cpu) and self.requested_cpu_experts_per_layer > 0:
                 self._cpu_compute_executor = concurrent.futures.ThreadPoolExecutor(
                     max_workers=1,
                     thread_name_prefix="deepinfer-cpu-moe",
                 )
+                if self.device.type == "cuda":
+                    self._cpu_copy_stream = torch.cuda.Stream(device=self.device)
+                    self._cpu_ready_event = torch.cuda.Event()
+                    self._cpu_copy_done_event = torch.cuda.Event()
         self._load_weights(shared_experts_device, lm_head_device)
         from deepinfer.moe.paged_adapter import install_native_paged_attention
 
@@ -2426,6 +2447,7 @@ class DeepSeekV2LiteGGUFRuntime:
                     cpu_future = None
                     cpu_index = None
                     cpu_started = 0.0
+                    cpu_host_async = False
                     if cpu_local:
                         cpu_index = torch.tensor(
                             cpu_local, dtype=torch.long, device=flat.device
@@ -2433,8 +2455,40 @@ class DeepSeekV2LiteGGUFRuntime:
                         cpu_ids = [chunk_ids[index] for index in cpu_local]
                         cpu_tokens = chunk_tokens.index_select(0, cpu_index)
                         cpu_started = time.perf_counter()
-                        if gpu_local and self._cpu_compute_executor is not None:
-                            # Overlap CPU AVX2/OpenMP expert compute with GPU expert compute!
+                        if (
+                            gpu_local
+                            and self._cpu_compute_executor is not None
+                            and self._cpu_copy_stream is not None
+                            and self._cpu_ready_event is not None
+                            and self._cpu_copy_done_event is not None
+                        ):
+                            # True async CPU+GPU overlap via dedicated copy_stream + pinned host memory
+                            self._cpu_ready_event.record(
+                                torch.cuda.current_stream(self.device)
+                            )
+                            shape = tuple(cpu_tokens.shape)
+                            if (
+                                self._cpu_pinned_in is None
+                                or tuple(self._cpu_pinned_in.shape) != shape
+                            ):
+                                self._cpu_pinned_in = torch.empty(
+                                    shape, dtype=torch.float32, pin_memory=True
+                                )
+                            with torch.cuda.stream(self._cpu_copy_stream):
+                                self._cpu_copy_stream.wait_event(self._cpu_ready_event)
+                                self._cpu_pinned_in.copy_(
+                                    cpu_tokens.float(), non_blocking=True
+                                )
+                                self._cpu_copy_done_event.record(self._cpu_copy_stream)
+                            cpu_host_async = True
+                            cpu_future = self._cpu_compute_executor.submit(
+                                self._moe_cpu_packed_chunk_host,
+                                layer_idx,
+                                cpu_ids,
+                                self._cpu_pinned_in,
+                                self._cpu_copy_done_event,
+                            )
+                        elif gpu_local and self._cpu_compute_executor is not None:
                             cpu_future = self._cpu_compute_executor.submit(
                                 self._moe_cpu_packed_chunk,
                                 layer_idx,
@@ -2492,6 +2546,10 @@ class DeepSeekV2LiteGGUFRuntime:
                         cpu_output = cpu_future.result()
                         self.cpu_moe_seconds += time.perf_counter() - cpu_started
                         self.cpu_expert_chunks += 1
+                        if cpu_host_async:
+                            cpu_output = cpu_output.to(
+                                flat.device, dtype=flat.dtype, non_blocking=True
+                            )
                         expert_output.index_copy_(0, cpu_index, cpu_output)
                 elif self.fused_moe_enabled:
                     if self._multi_device_experts:
@@ -2973,6 +3031,26 @@ class DeepSeekV2LiteGGUFRuntime:
     def _load_cpu_packed_expert(
         self, layer_idx: int, expert_id: int
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if self._cpu_gguf_mmap is not None:
+            idx = self.expert_store.index
+            mm = self._cpu_gguf_mmap
+            views = []
+            for proj in ("gate", "up", "down"):
+                spec = self.expert_store._specs[(layer_idx, proj)]
+                off = (
+                    idx.data_start
+                    + idx.tensor(spec.name).offset
+                    + int(expert_id) * spec.bytes_per_expert
+                )
+                views.append(
+                    torch.frombuffer(
+                        mm,
+                        dtype=torch.uint8,
+                        count=spec.bytes_per_expert,
+                        offset=off,
+                    )
+                )
+            return (views[0], views[1], views[2])
         cached = self._cpu_packed_get(layer_idx, expert_id)
         if cached is not None:
             return cached
@@ -3011,6 +3089,17 @@ class DeepSeekV2LiteGGUFRuntime:
         value = (weights[0], weights[1], weights[2])
         self._cpu_expert_weight_put(layer_idx, expert_id, value)
         return value
+
+    def _moe_cpu_packed_chunk_host(
+        self,
+        layer_idx: int,
+        expert_ids: Sequence[int],
+        host_tokens: torch.Tensor,
+        copy_done_event: Any,
+    ) -> torch.Tensor:
+        copy_done_event.synchronize()
+        out = self._moe_cpu_packed_chunk(layer_idx, expert_ids, host_tokens)
+        return out.pin_memory() if out.device.type == "cpu" else out
 
     def _moe_cpu_packed_chunk(
         self,
@@ -3657,6 +3746,18 @@ class DeepSeekV2LiteGGUFRuntime:
         if self._cpu_compute_executor is not None:
             self._cpu_compute_executor.shutdown(wait=False)
             self._cpu_compute_executor = None
+        if self._cpu_gguf_mmap is not None:
+            try:
+                self._cpu_gguf_mmap.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._cpu_gguf_mmap = None
+        if self._cpu_gguf_file is not None:
+            try:
+                self._cpu_gguf_file.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._cpu_gguf_file = None
         self._closed = True
         if self.expert_store is not None:
             self.expert_store.close()
