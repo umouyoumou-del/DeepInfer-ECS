@@ -50,7 +50,15 @@ def run(args) -> None:
     model = resolve(args.model, args.hf, args.meta, args.meta_hf)
     print(f"loading {model.gguf.name} ...", file=sys.stderr, flush=True)
     tok = AutoTokenizer.from_pretrained(str(model.meta), trust_remote_code=True)
-    rt = DeepSeekV2LiteGGUFRuntime(model.gguf, meta_dir=model.meta, device=args.device, verbose=False)
+    rt = DeepSeekV2LiteGGUFRuntime(
+        model.gguf,
+        meta_dir=model.meta,
+        device=args.device,
+        cpu_threads=getattr(args, "cpu_threads", 6),
+        cpu_experts_per_layer=(getattr(args, "cpu_experts", 0) or (2 if getattr(args, "hybrid", False) else 0)),
+        cpu_moe_layers=getattr(args, "cpu_moe_layers", 0),
+        verbose=False,
+    )
     rng = random.Random(0)
     vocab = len(tok)
 

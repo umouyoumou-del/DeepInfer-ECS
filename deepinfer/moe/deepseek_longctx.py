@@ -478,7 +478,8 @@ class DeepSeekLongContext:
                     attended.reshape(block_length, self.num_heads * self.v_dim)
                 )
                 del q_nope, q_pe, latent, pe, attended, x
-                torch.cuda.synchronize()
+                if torch.cuda.is_available() and self.device.type == 'cuda':
+                    torch.cuda.synchronize()
                 started = self._tick("prefill_attention", started)
                 x = layer.post_attention_layernorm(hidden)
                 if index in self.moe_layers and block_length > self.small_moe_tokens:
@@ -488,7 +489,8 @@ class DeepSeekLongContext:
                 else:
                     hidden = hidden + layer.mlp(x)
                 del x
-                torch.cuda.synchronize()
+                if torch.cuda.is_available() and self.device.type == 'cuda':
+                    torch.cuda.synchronize()
                 self._tick("prefill_mlp", started)
             self._add_extent(slot, block_length, block_start)
             self._record(slot, ids[local : local + block_length].tolist())

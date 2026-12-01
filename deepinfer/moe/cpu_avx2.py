@@ -50,12 +50,14 @@ def _compile() -> Path:
         source.stat().st_mtime for source in _SOURCES
     ):
         return target
+    import platform
+
+    arch_flags = ["-mavx2", "-mfma"] if platform.machine().lower() in ("x86_64", "amd64") else []
     command = [
         compiler,
         "-O3",
         "-fPIC",
-        "-mavx2",
-        "-mfma",
+        *arch_flags,
         "-std=c++17",
         "-shared",
         "-fopenmp",
@@ -231,3 +233,32 @@ def fused_expert_chunk(
 
 
 __all__ = ["available", "dequantize", "fused_expert_chunk"]
+
+
+def set_num_threads(num_threads: int) -> int:
+    """Configure OpenMP and PyTorch CPU thread counts for CPU compute."""
+    n = max(1, int(num_threads))
+    os.environ["OMP_NUM_THREADS"] = str(n)
+    torch.set_num_threads(n)
+    return n
+
+
+def cpu_info() -> dict[str, Any]:
+    """Return host CPU compute capabilities (cores, architecture, AVX2/OpenMP kernel status)."""
+    import platform
+
+    cores = os.cpu_count() or 1
+    avx2_flag = False
+    try:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore")
+        avx2_flag = "avx2" in cpuinfo.lower()
+    except Exception:  # noqa: BLE001
+        avx2_flag = platform.machine().lower() in ("x86_64", "amd64")
+    return {
+        "machine": platform.machine(),
+        "logical_cores": cores,
+        "torch_threads": torch.get_num_threads(),
+        "avx2_hw": avx2_flag,
+        "compiler": os.environ.get("DEEPINFER_CPU_AVX2_COMPILER") or shutil.which("g++") or "",
+        "avx2_kernel_ready": available(),
+    }

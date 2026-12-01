@@ -321,7 +321,15 @@ def run(args) -> None:
     model = resolve(args.model, args.hf, args.meta, args.meta_hf)
     print(f"loading {model.gguf.name} (config and tokenizer from {model.meta})", flush=True)
     tok = AutoTokenizer.from_pretrained(str(model.meta), trust_remote_code=True)
-    rt = DeepSeekV2LiteGGUFRuntime(model.gguf, meta_dir=model.meta, device=args.device, verbose=False)
+    rt = DeepSeekV2LiteGGUFRuntime(
+        model.gguf,
+        meta_dir=model.meta,
+        device=args.device,
+        cpu_threads=getattr(args, "cpu_threads", 6),
+        cpu_experts_per_layer=(getattr(args, "cpu_experts", 0) or (2 if getattr(args, "hybrid", False) else 0)),
+        cpu_moe_layers=getattr(args, "cpu_moe_layers", 0),
+        verbose=False,
+    )
     mode = resolve_mode(args.mode, args.ctx_size, args.hierarchical)
     if mode == "hierarchical":
         from deepinfer.moe.hierarchical_service import HierarchicalChat
@@ -351,7 +359,7 @@ def run(args) -> None:
         return
     window = args.encode_window or model.trained * 3 // 4
     per_token = LatentKVCache.bytes_per_token(len(rt.model.model.layers), "fp8")
-    fits = int(max(0, torch.cuda.mem_get_info()[0] - 4 * 2**30) // per_token)
+    fits = 0 if rt.device.type == 'cpu' else int(max(0, torch.cuda.mem_get_info()[0] - 4 * 2**30) // per_token)
     capacity = args.ctx_size or max(65536, fits)
     header = header_ids(tok)
     if args.load_cache:

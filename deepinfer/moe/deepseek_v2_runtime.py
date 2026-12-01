@@ -1374,7 +1374,11 @@ class DeepSeekV2LiteGGUFRuntime:
                 (candidate for candidate in candidates if candidate.is_dir()),
                 candidates[0],
             )
+        if str(device).lower() == "auto":
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
         self.device = torch.device(device)
+        self.is_cpu = self.device.type == "cpu"
+        self.compute_dtype = torch.float32 if self.is_cpu else torch.float16
         if expert_devices is None:
             self.expert_devices = (
                 int(self.device.index) if self.device.index is not None else 0,
@@ -1445,19 +1449,23 @@ class DeepSeekV2LiteGGUFRuntime:
         self.native_paged_attention_enabled = True
         self._closed = False
 
-        if self.device.type not in ("cuda", "musa"):
-            raise ValueError("DeepSeek-V2-Lite MoE runtime requires a CUDA/MUSA accelerator")
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA is unavailable")
+        if self.device.type not in ("cuda", "musa", "cpu"):
+            raise ValueError(
+                f"DeepSeek-V2-Lite MoE runtime supports cuda/musa/cpu, got {self.device}"
+            )
+        if self.device.type in ("cuda", "musa") and not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable; pass device='cpu' or device='auto' to run on CPU")
+        os.environ.setdefault("OMP_NUM_THREADS", str(self.cpu_threads))
         torch.set_num_threads(self.cpu_threads)
         try:
             torch.set_num_interop_threads(1)
         except RuntimeError:
             pass
-        # Full-precision accumulation matters for a sparse router: a 1e-3
-        # change in a hidden state can swap a top-6 expert on the next token.
-        torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
-        torch.backends.cuda.matmul.allow_tf32 = False
+        if not self.is_cpu:
+            # Full-precision accumulation matters for a sparse router: a 1e-3
+            # change in a hidden state can swap a top-6 expert on the next token.
+            torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+            torch.backends.cuda.matmul.allow_tf32 = False
 
         self.index = GGUFIndex(self.gguf_path)
         if self.index.tensor_data_bytes > self.index.file_size:
@@ -1524,6 +1532,8 @@ class DeepSeekV2LiteGGUFRuntime:
         self.cpu_moe_layer_indices = tuple(
             self.moe_layer_indices[-cpu_layer_count:]
         ) if cpu_layer_count else ()
+        if self.is_cpu:
+            self.cpu_moe_layer_indices = list(self.moe_layer_indices)
         self.cpu_moe_layer_set = set(self.cpu_moe_layer_indices)
         if self.requested_cpu_expert_layers:
             expert_layer_count = min(
@@ -1583,7 +1593,8 @@ class DeepSeekV2LiteGGUFRuntime:
             else None
         )
         self.fused_moe_enabled = (
-            self.requested_fused_moe
+            (not self.is_cpu)
+            and self.requested_fused_moe
             and fused_moe_supported()
             and self.expert_store is not None
             and self.expert_store.supports_fused_moe()
@@ -1607,27 +1618,38 @@ class DeepSeekV2LiteGGUFRuntime:
         )
         self._moe_route_counts: dict[int, list[int]] = {}
         self.cpu_avx2_available = False
+        self._cpu_compute_executor: concurrent.futures.ThreadPoolExecutor | None = None
         if (
-            self.requested_cpu_experts_per_layer > 0
+            self.is_cpu
+            or self.requested_cpu_experts_per_layer > 0
             or self.requested_cpu_moe_layers > 0
         ):
             from deepinfer.moe import cpu_avx2
 
             self.cpu_avx2_available = cpu_avx2.available()
+            if (not self.is_cpu) and self.requested_cpu_experts_per_layer > 0:
+                self._cpu_compute_executor = concurrent.futures.ThreadPoolExecutor(
+                    max_workers=1,
+                    thread_name_prefix="deepinfer-cpu-moe",
+                )
         self._load_weights(shared_experts_device, lm_head_device)
         from deepinfer.moe.paged_adapter import install_native_paged_attention
 
-        self.native_paged_attention_layers = install_native_paged_attention(
-            self.model
+        self.native_paged_attention_layers = (
+            [] if self.is_cpu else install_native_paged_attention(self.model)
         )
-        self.model.native_paged_attention_kernel = bool(
-            self.native_paged_attention_layers
-        ) and os.environ.get("DEEPINFER_DISABLE_NATIVE_PAGED_MLA") != "1"
+        self.model.native_paged_attention_kernel = (
+            (not self.is_cpu)
+            and bool(self.native_paged_attention_layers)
+            and os.environ.get("DEEPINFER_DISABLE_NATIVE_PAGED_MLA") != "1"
+        )
         self.rope_mscale = self._apply_rope_scaling(rope_scaling)
         # bounded-cost decode; None means attend over the whole history
         self.paged_sliding_window: int | None = None
         self.paged_attention_sink: int | None = None
-        self.gpu_free_bytes_after_load = int(torch.cuda.mem_get_info()[0])
+        self.gpu_free_bytes_after_load = (
+            0 if self.is_cpu else int(torch.cuda.mem_get_info()[0])
+        )
         self.auto_pinned_experts = 0
         requested = getattr(self, "pin_all_experts", None)
         if (
@@ -1648,7 +1670,7 @@ class DeepSeekV2LiteGGUFRuntime:
                 self.shared_experts_device,
                 self.lm_head_device,
                 self.fused_moe_enabled,
-                torch.cuda.max_memory_allocated() / _MIB,
+                (0.0 if self.is_cpu else torch.cuda.max_memory_allocated() / _MIB),
             )
         )
 
@@ -1789,10 +1811,11 @@ class DeepSeekV2LiteGGUFRuntime:
         name: str,
         *,
         device: torch.device | None = None,
-        dtype: torch.dtype = torch.float16,
+        dtype: torch.dtype | None = None,
     ) -> None:
         target = self.device if device is None else device
-        _set_parameter(module, "weight", self._read_weight(name, device=target, dtype=dtype))
+        resolved_dtype = self.compute_dtype if dtype is None else dtype
+        _set_parameter(module, "weight", self._read_weight(name, device=target, dtype=resolved_dtype))
 
     def _load_linear(
         self,
@@ -1800,10 +1823,11 @@ class DeepSeekV2LiteGGUFRuntime:
         name: str,
         *,
         device: torch.device | None = None,
-        dtype: torch.dtype = torch.float16,
+        dtype: torch.dtype | None = None,
     ) -> None:
         target = self.device if device is None else device
-        _set_parameter(module, "weight", self._read_weight(name, device=target, dtype=dtype))
+        resolved_dtype = self.compute_dtype if dtype is None else dtype
+        _set_parameter(module, "weight", self._read_weight(name, device=target, dtype=resolved_dtype))
 
     def _apply_rope_scaling(self, requested: str | float | None) -> float:
         """Rewrite every plain rotary module in place with YaRN, return the mscale.
@@ -1869,7 +1893,7 @@ class DeepSeekV2LiteGGUFRuntime:
     def _choose_optional_device(self, requested: str, *, required_mib: int) -> str:
         if requested not in ("auto", "cpu", "cuda"):
             raise ValueError(f"device choice must be auto/cpu/cuda, got {requested!r}")
-        if requested == "cpu":
+        if requested == "cpu" or self.is_cpu:
             return "cpu"
         free_bytes = int(torch.cuda.mem_get_info()[0])
         if requested == "cuda":
@@ -1893,7 +1917,7 @@ class DeepSeekV2LiteGGUFRuntime:
             raise ValueError(
                 f"dense_mlp_device must be auto/cpu/cuda, got {requested!r}"
             )
-        if requested == "cpu":
+        if requested == "cpu" or self.is_cpu:
             return "cpu"
         dense_bytes = self._module_fp16_bytes(mlp)
         required_bytes = dense_bytes + self._unloaded_attention_bytes + 256 * _MIB
@@ -1978,7 +2002,7 @@ class DeepSeekV2LiteGGUFRuntime:
         merged = np.concatenate((k.transpose(0, 2, 1), v), axis=1)
         merged = merged.reshape(heads * (nope + v.shape[1]), rank)
         weight = torch.from_numpy(np.ascontiguousarray(merged)).to(
-            device=self.device, dtype=torch.float16
+            device=self.device, dtype=self.compute_dtype
         )
         _set_parameter(attn.kv_b_proj, "weight", weight)
 
@@ -1989,7 +2013,7 @@ class DeepSeekV2LiteGGUFRuntime:
         embedding = self._read_weight(
             "token_embd.weight",
             device=torch.device("cpu"),
-            dtype=torch.float16,
+            dtype=self.compute_dtype,
         )
         _set_parameter(model.model.embed_tokens, "weight", embedding)
         self._log(
@@ -2030,7 +2054,8 @@ class DeepSeekV2LiteGGUFRuntime:
                     f"loaded layer {layer_idx}: dense={layer_idx in dense_set}"
                 )
         self._load_norm(model.model.norm, "output_norm.weight")
-        torch.cuda.empty_cache()
+        if not self.is_cpu:
+            torch.cuda.empty_cache()
 
         if self.has_moe:
             self.shared_experts_device = self._choose_optional_device(
@@ -2086,7 +2111,8 @@ class DeepSeekV2LiteGGUFRuntime:
             # called.  Dropping the list avoids accidental state_dict moves.
             layer.mlp.experts = nn.ModuleList()
             self._install_moe(layer.mlp, layer_idx)
-        torch.cuda.empty_cache()
+        if not self.is_cpu:
+            torch.cuda.empty_cache()
         self._log(
             "layer layout: %d dense %s, %d MoE %s"
             % (
@@ -2390,6 +2416,31 @@ class DeepSeekV2LiteGGUFRuntime:
                         dtype=flat.dtype,
                         device=flat.device,
                     )
+                    cpu_future = None
+                    cpu_index = None
+                    cpu_started = 0.0
+                    if cpu_local:
+                        cpu_index = torch.tensor(
+                            cpu_local, dtype=torch.long, device=flat.device
+                        )
+                        cpu_ids = [chunk_ids[index] for index in cpu_local]
+                        cpu_tokens = chunk_tokens.index_select(0, cpu_index)
+                        cpu_started = time.perf_counter()
+                        if gpu_local and self._cpu_compute_executor is not None:
+                            # Overlap CPU AVX2/OpenMP expert compute with GPU expert compute!
+                            cpu_future = self._cpu_compute_executor.submit(
+                                self._moe_cpu_packed_chunk,
+                                layer_idx,
+                                cpu_ids,
+                                cpu_tokens,
+                            )
+                        else:
+                            cpu_output = self._moe_cpu_packed_chunk(
+                                layer_idx, cpu_ids, cpu_tokens
+                            )
+                            self.cpu_moe_seconds += time.perf_counter() - cpu_started
+                            self.cpu_expert_chunks += 1
+                            expert_output.index_copy_(0, cpu_index, cpu_output)
                     if gpu_local:
                         gpu_index = torch.tensor(
                             gpu_local, dtype=torch.long, device=flat.device
@@ -2430,16 +2481,8 @@ class DeepSeekV2LiteGGUFRuntime:
                             del gate_w, up_w, down_w, gate, up, hidden
                             self.fallback_moe_chunks += 1
                         expert_output.index_copy_(0, gpu_index, gpu_output)
-                    if cpu_local:
-                        cpu_index = torch.tensor(
-                            cpu_local, dtype=torch.long, device=flat.device
-                        )
-                        cpu_ids = [chunk_ids[index] for index in cpu_local]
-                        cpu_tokens = chunk_tokens.index_select(0, cpu_index)
-                        cpu_started = time.perf_counter()
-                        cpu_output = self._moe_cpu_packed_chunk(
-                            layer_idx, cpu_ids, cpu_tokens
-                        )
+                    if cpu_future is not None and cpu_index is not None:
+                        cpu_output = cpu_future.result()
                         self.cpu_moe_seconds += time.perf_counter() - cpu_started
                         self.cpu_expert_chunks += 1
                         expert_output.index_copy_(0, cpu_index, cpu_output)
@@ -3282,7 +3325,8 @@ class DeepSeekV2LiteGGUFRuntime:
             # ~2.2 GB of host-to-device staging that prefill otherwise pays
             # once per request (measured: constant 2230.4 MB regardless of
             # generation length).
-        torch.cuda.reset_peak_memory_stats()
+        if not self.is_cpu:
+            torch.cuda.reset_peak_memory_stats()
         cache = DynamicCache()
         attention_mask = torch.ones((1, prompt_tokens), dtype=torch.long, device=self.device)
         prefill_start = time.perf_counter()
@@ -3359,8 +3403,8 @@ class DeepSeekV2LiteGGUFRuntime:
             prefill_seconds=prefill_seconds,
             decode_seconds=decode_seconds,
             decode_tokens_per_second=decode_tps,
-            peak_gpu_allocated_bytes=int(torch.cuda.max_memory_allocated()),
-            peak_gpu_reserved_bytes=int(torch.cuda.max_memory_reserved()),
+            peak_gpu_allocated_bytes=0 if self.is_cpu else int(torch.cuda.max_memory_allocated()),
+            peak_gpu_reserved_bytes=0 if self.is_cpu else int(torch.cuda.max_memory_reserved()),
             gpu_free_bytes_after_load=self.gpu_free_bytes_after_load,
             shared_experts_device=self.shared_experts_device,
             lm_head_device=self.lm_head_device,
@@ -3453,7 +3497,8 @@ class DeepSeekV2LiteGGUFRuntime:
         if expert_store is not None and expert_store.gpu_cache_configured():
             expert_store.clear_gpu_cache()
             expert_store.set_gpu_cache_active(False)
-        torch.cuda.reset_peak_memory_stats()
+        if not self.is_cpu:
+            torch.cuda.reset_peak_memory_stats()
         cache = DynamicCache()
         attention_mask = attention_mask.to(self.device)
         position_ids = attention_mask.cumsum(dim=-1) - 1
@@ -3540,8 +3585,8 @@ class DeepSeekV2LiteGGUFRuntime:
         aggregate_tps = (
             total_decode_tokens / decode_seconds if decode_seconds > 0 else 0.0
         )
-        peak_allocated = int(torch.cuda.max_memory_allocated())
-        peak_reserved = int(torch.cuda.max_memory_reserved())
+        peak_allocated = 0 if self.is_cpu else int(torch.cuda.max_memory_allocated())
+        peak_reserved = 0 if self.is_cpu else int(torch.cuda.max_memory_reserved())
         common_timings = {
             **(
                 dict(self.expert_store.timings)
@@ -3602,12 +3647,16 @@ class DeepSeekV2LiteGGUFRuntime:
     def close(self) -> None:
         if self._closed:
             return
+        if self._cpu_compute_executor is not None:
+            self._cpu_compute_executor.shutdown(wait=False)
+            self._cpu_compute_executor = None
         self._closed = True
         if self.expert_store is not None:
             self.expert_store.close()
         del self.model
         gc.collect()
-        torch.cuda.empty_cache()
+        if not self.is_cpu:
+            torch.cuda.empty_cache()
 
 
 def _cpu_mlp_forward(self: nn.Module, hidden_states: torch.Tensor) -> torch.Tensor:

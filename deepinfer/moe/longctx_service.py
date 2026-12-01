@@ -343,7 +343,8 @@ class LongContextChat:
         began = time.perf_counter()
         start = self.session.next_position
         self.session.prefill(batch)
-        torch.cuda.synchronize()
+        if torch.cuda.is_available() and getattr(self.rt, 'device', None) and self.rt.device.type == 'cuda':
+            torch.cuda.synchronize()
         seconds = time.perf_counter() - began
         with self.lock:
             for part, piece, _, _ in parts:
@@ -547,7 +548,7 @@ def build_session(rt, *, capacity: int, trained: int, encode_window: int, kv_dty
     )
 
     per_token = LatentKVCache.bytes_per_token(len(rt.model.model.layers), kv_dtype)
-    free = torch.cuda.mem_get_info()[0]
+    free = torch.cuda.mem_get_info()[0] if (torch.cuda.is_available() and rt.device.type == 'cuda') else 0
     gpu_tokens = min(capacity, int(max(0, free - workspace_gib * 2**30) // per_token))
     if gpu_tokens < capacity and getattr(rt, "pin_active", False):
         drop_page_cache(str(rt.gguf_path))  # the experts are in VRAM; the pinned host tier needs the room
