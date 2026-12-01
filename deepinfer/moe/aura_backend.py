@@ -136,6 +136,9 @@ def _bind(lib: ctypes.CDLL) -> ctypes.CDLL:
         ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_int, ctypes.c_int, ctypes.c_int,
     ]
+    lib.aura_quantize_q8_0.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+    ]
     lib.aura_dequant_q8_0.argtypes = [
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
     ]
@@ -402,13 +405,70 @@ def sdpa(
     return out
 
 
+
+
+def quantize_q8_0(weight_f32: torch.Tensor) -> torch.Tensor:
+    """Quantize a 2D FP32 weight matrix [rows, cols] into packed Q8_0 uint8 bytes via AURA."""
+    lib = _load()
+    w = weight_f32.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    if w.ndim != 2:
+        raise ValueError(f"quantize_q8_0 expects 2D tensor, got {tuple(w.shape)}")
+    rows, cols = int(w.shape[0]), int(w.shape[1])
+    if cols % 32:
+        raise ValueError(f"Q8_0 cols must be divisible by 32, got {cols}")
+    packed = torch.empty((rows * (cols // 32) * 34,), dtype=torch.uint8, device="cpu")
+    lib.aura_quantize_q8_0(
+        ctypes.c_void_p(w.data_ptr()),
+        ctypes.c_void_p(packed.data_ptr()),
+        rows,
+        cols,
+    )
+    return packed
+
+
+def bind_linear(
+    module: Any,
+    packed: torch.Tensor,
+    quant_type: str,
+    *,
+    out_features: int,
+    in_features: int,
+) -> None:
+    """Bind an nn.Linear's forward() to run AURA quantized GEMV directly on CPU."""
+    qtype = quant_type.upper()
+    if qtype == "Q4_K":
+        gemv_fn = gemv_q4_k
+    elif qtype == "Q8_0":
+        gemv_fn = gemv_q8_0
+    else:
+        raise NotImplementedError(f"bind_linear does not support {qtype}")
+    packed_cpu = packed.detach().to(device="cpu", dtype=torch.uint8).contiguous()
+    rows = int(out_features)
+    cols = int(in_features)
+
+    def _aura_linear_forward(x: torch.Tensor) -> torch.Tensor:
+        orig_shape = x.shape
+        orig_dtype = x.dtype
+        x2d = x.reshape(-1, cols)
+        out = gemv_fn(packed_cpu, x2d, rows=rows, cols=cols)
+        if getattr(module, "bias", None) is not None:
+            out = out + module.bias.detach().to(device="cpu", dtype=torch.float32)
+        return out.reshape(*orig_shape[:-1], rows).to(dtype=orig_dtype)
+
+    module._aura_packed = packed_cpu
+    module._aura_qtype = qtype
+    module.forward = _aura_linear_forward
+
+
 __all__ = [
     "available",
+    "bind_linear",
     "dequantize",
     "fused_expert_chunk",
     "gemv_q4_k",
     "gemv_q8_0",
     "info",
+    "quantize_q8_0",
     "sdpa",
     "set_num_threads",
 ]

@@ -1575,6 +1575,7 @@ class DeepSeekV2LiteGGUFRuntime:
 
         self.shared_experts_device = "n/a" if not self.has_moe else "cpu"
         self.lm_head_device = "cpu"
+        self._aura_lm_head_q8: tuple[torch.Tensor, int, int] | None = None
         effective_expert_cache_mb = (
             max(int(expert_cache_mb), int(ecs_l2_mb))
             if self.ecs_controller is not None
@@ -1855,6 +1856,44 @@ class DeepSeekV2LiteGGUFRuntime:
     ) -> None:
         target = self.device if device is None else device
         resolved_dtype = self.compute_dtype if dtype is None else dtype
+        if target.type == "cpu" and self.is_cpu:
+            try:
+                from deepinfer.moe import aura_backend
+
+                if aura_backend.available():
+                    tinfo = self.index.tensor(name)
+                    qname = tinfo.qtype.name.upper()
+                    in_f, out_f = int(tinfo.dims[0]), int(tinfo.dims[1])
+                    if (
+                        self._cpu_gguf_mmap is not None
+                        and isinstance(self.index, GGUFIndex)
+                        and (
+                            (qname == "Q4_K" and in_f % 256 == 0)
+                            or (qname == "Q8_0" and in_f % 32 == 0)
+                        )
+                    ):
+                        packed = torch.frombuffer(
+                            self._cpu_gguf_mmap,
+                            dtype=torch.uint8,
+                            count=int(tinfo.nbytes),
+                            offset=int(self.index.data_start + tinfo.offset),
+                        )
+                        _set_parameter(module, "weight", torch.empty((1,), dtype=torch.float32))
+                        aura_backend.bind_linear(
+                            module, packed, qname, out_features=out_f, in_features=in_f
+                        )
+                        return
+                    if qname == "Q6_K" and in_f % 32 == 0:
+                        w_f32 = self._read_weight(name, device=torch.device("cpu"), dtype=torch.float32)
+                        packed = aura_backend.quantize_q8_0(w_f32)
+                        del w_f32
+                        _set_parameter(module, "weight", torch.empty((1,), dtype=torch.float32))
+                        aura_backend.bind_linear(
+                            module, packed, "Q8_0", out_features=out_f, in_features=in_f
+                        )
+                        return
+            except Exception:  # noqa: BLE001
+                pass
         _set_parameter(module, "weight", self._read_weight(name, device=target, dtype=resolved_dtype))
 
     def _apply_rope_scaling(self, requested: str | float | None) -> float:
@@ -2123,14 +2162,41 @@ class DeepSeekV2LiteGGUFRuntime:
             lm_head = self._read_weight(
                 "output.weight", device=torch.device("cpu"), dtype=torch.float32
             )
-        _set_parameter(model.lm_head, "weight", lm_head)
-        self._log(
-            "lm_head resident on %s (%.1f MiB)"
-            % (
-                self.lm_head_device,
-                lm_head.numel() * lm_head.element_size() / _MIB,
+        if self.lm_head_device == "cpu" and self.is_cpu:
+            try:
+                from deepinfer.moe import aura_backend
+
+                if aura_backend.available() and lm_head.ndim == 2 and lm_head.shape[1] % 32 == 0:
+                    rows, cols = int(lm_head.shape[0]), int(lm_head.shape[1])
+                    packed_lm = aura_backend.quantize_q8_0(lm_head)
+                    self._aura_lm_head_q8 = (packed_lm, rows, cols)
+                    del lm_head
+                    _set_parameter(model.lm_head, "weight", torch.empty((1,), dtype=torch.float32))
+                    self._log(
+                        "lm_head resident on cpu-aura-q8 (%.1f MiB)"
+                        % (packed_lm.numel() / _MIB)
+                    )
+                else:
+                    _set_parameter(model.lm_head, "weight", lm_head)
+                    self._log(
+                        "lm_head resident on %s (%.1f MiB)"
+                        % (self.lm_head_device, lm_head.numel() * lm_head.element_size() / _MIB)
+                    )
+            except Exception:  # noqa: BLE001
+                _set_parameter(model.lm_head, "weight", lm_head)
+                self._log(
+                    "lm_head resident on %s (%.1f MiB)"
+                    % (self.lm_head_device, lm_head.numel() * lm_head.element_size() / _MIB)
+                )
+        else:
+            _set_parameter(model.lm_head, "weight", lm_head)
+            self._log(
+                "lm_head resident on %s (%.1f MiB)"
+                % (
+                    self.lm_head_device,
+                    lm_head.numel() * lm_head.element_size() / _MIB,
+                )
             )
-        )
 
         for layer_idx in self.moe_layer_indices:
             layer = model.model.layers[layer_idx]
@@ -3272,12 +3338,28 @@ class DeepSeekV2LiteGGUFRuntime:
 
     def _logits(self, hidden_states: torch.Tensor) -> torch.Tensor:
         last = hidden_states[:, -1:, :]
+        if self._aura_lm_head_q8 is not None:
+            from deepinfer.moe import aura_backend
+
+            packed, rows, cols = self._aura_lm_head_q8
+            out = aura_backend.gemv_q8_0(packed, last.reshape(-1, cols), rows=rows, cols=cols)
+            return out.reshape(last.shape[0], last.shape[1], rows)
         weight = self.model.lm_head.weight
         if weight.device.type in ("cuda", "musa"):
             return F.linear(last.to(dtype=weight.dtype), weight).float()
         return F.linear(last.float().cpu(), weight.float())
 
     def _all_logits(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        if self._aura_lm_head_q8 is not None:
+            from deepinfer.moe import aura_backend
+
+            packed, rows, cols = self._aura_lm_head_q8
+            out = aura_backend.gemv_q8_0(
+                packed, hidden_states.reshape(-1, cols), rows=rows, cols=cols
+            )
+            return out.reshape(hidden_states.shape[0], hidden_states.shape[1], rows).to(
+                hidden_states.device
+            )
         weight = self.model.lm_head.weight
         if weight.device.type in ("cuda", "musa"):
             return F.linear(hidden_states.to(dtype=weight.dtype), weight).float()
@@ -3772,8 +3854,8 @@ def _cpu_mlp_forward(self: nn.Module, hidden_states: torch.Tensor) -> torch.Tens
 
     original_dtype = hidden_states.dtype
     host = hidden_states.float().cpu()
-    gate = F.linear(host, self.gate_proj.weight.float())  # type: ignore[attr-defined]
-    up = F.linear(host, self.up_proj.weight.float())  # type: ignore[attr-defined]
+    gate = self.gate_proj(host)  # type: ignore[attr-defined]
+    up = self.up_proj(host)  # type: ignore[attr-defined]
     hidden = F.silu(gate) * up
-    output = F.linear(hidden, self.down_proj.weight.float())  # type: ignore[attr-defined]
+    output = self.down_proj(hidden)  # type: ignore[attr-defined]
     return output.to(hidden_states.device, dtype=original_dtype)
