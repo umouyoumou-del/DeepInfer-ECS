@@ -1662,8 +1662,20 @@ class DeepSeekV2LiteGGUFRuntime:
                     self._cpu_ready_event = torch.cuda.Event()
                     self._cpu_copy_done_event = torch.cuda.Event()
         self._load_weights(shared_experts_device, lm_head_device)
-        from deepinfer.moe.paged_adapter import install_native_paged_attention
+        from deepinfer.moe.paged_adapter import (
+            install_aura_cpu_attention,
+            install_native_paged_attention,
+        )
 
+        self.aura_cpu_attention_layers = 0
+        if self.is_cpu:
+            try:
+                from deepinfer.moe import aura_backend
+
+                if aura_backend.available():
+                    self.aura_cpu_attention_layers = install_aura_cpu_attention(self.model)
+            except Exception:  # noqa: BLE001
+                self.aura_cpu_attention_layers = 0
         self.native_paged_attention_layers = (
             [] if self.is_cpu else install_native_paged_attention(self.model)
         )
@@ -2224,6 +2236,20 @@ class DeepSeekV2LiteGGUFRuntime:
             dtype=torch.float32,
         )
         _set_parameter(mlp.gate, "weight", router)
+        if self.is_cpu and router.ndim == 2:
+            try:
+                from deepinfer.moe import aura_backend
+
+                if aura_backend.available():
+                    aura_backend.bind_linear(
+                        mlp.gate,
+                        router,
+                        "F32",
+                        out_features=int(router.shape[0]),
+                        in_features=int(router.shape[1]),
+                    )
+            except Exception:  # noqa: BLE001
+                pass
 
     def _load_shared_experts(self, device: torch.device, dtype: torch.dtype) -> None:
         for layer_idx in self.moe_layer_indices:

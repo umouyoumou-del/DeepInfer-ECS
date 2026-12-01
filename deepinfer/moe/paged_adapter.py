@@ -407,7 +407,105 @@ def install_native_paged_attention(model: torch.nn.Module) -> int:
     return installed
 
 
+
+
+def _aura_cpu_attention_forward(
+    self,
+    hidden_states: torch.Tensor,
+    attention_mask: torch.Tensor | None = None,
+    position_ids: torch.LongTensor | None = None,
+    past_key_value: Cache | None = None,
+    output_attentions: bool = False,
+    use_cache: bool = False,
+    **kwargs,
+):
+    """Drop-in CPU MLA attention forward using AURA aura_sdpa_mla_f32 (zero torch.matmul)."""
+
+    if output_attentions or hidden_states.device.type != "cpu" or past_key_value is None:
+        return self._deepinfer_original_forward(
+            hidden_states,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            past_key_value=past_key_value,
+            output_attentions=output_attentions,
+            use_cache=use_cache,
+            **kwargs,
+        )
+    from deepinfer.moe import aura_backend
+
+    bsz, q_len, _ = hidden_states.shape
+    if self.q_lora_rank is None:
+        q = self.q_proj(hidden_states)
+    else:
+        q = self.q_b_proj(self.q_a_layernorm(self.q_a_proj(hidden_states)))
+    q = q.view(bsz, q_len, self.num_heads, self.q_head_dim).transpose(1, 2)
+    q_nope, q_pe = torch.split(
+        q, [self.qk_nope_head_dim, self.qk_rope_head_dim], dim=-1
+    )
+    compressed_kv = self.kv_a_proj_with_mqa(hidden_states)
+    compressed_kv, k_pe = torch.split(
+        compressed_kv, [self.kv_lora_rank, self.qk_rope_head_dim], dim=-1
+    )
+    k_pe = k_pe.view(bsz, q_len, 1, self.qk_rope_head_dim).transpose(1, 2)
+    kv = (
+        self.kv_b_proj(self.kv_a_layernorm(compressed_kv))
+        .view(
+            bsz,
+            q_len,
+            self.num_heads,
+            self.qk_nope_head_dim + self.v_head_dim,
+        )
+        .transpose(1, 2)
+    )
+    k_nope, value_states = torch.split(
+        kv, [self.qk_nope_head_dim, self.v_head_dim], dim=-1
+    )
+    kv_seq_len = value_states.shape[-2]
+    if past_key_value is not None:
+        kv_seq_len += past_key_value.get_usable_length(kv_seq_len, self.layer_idx)
+    cos, sin = self.rotary_emb(value_states, seq_len=kv_seq_len)
+    q_pe, k_pe = _apply_rotary_pos_emb(q_pe, k_pe, cos, sin, position_ids)
+    query_states = k_pe.new_empty(bsz, self.num_heads, q_len, self.q_head_dim)
+    query_states[:, :, :, : self.qk_nope_head_dim] = q_nope
+    query_states[:, :, :, self.qk_nope_head_dim :] = q_pe
+    key_states = k_pe.new_empty(bsz, self.num_heads, q_len, self.q_head_dim)
+    key_states[:, :, :, : self.qk_nope_head_dim] = k_nope
+    key_states[:, :, :, self.qk_nope_head_dim :] = k_pe
+    key_states, value_states = past_key_value.update(
+        key_states, value_states, self.layer_idx
+    )
+    # Run AURA FlashAttention MLA directly per batch item (zero torch.matmul!)
+    outs = []
+    for b in range(bsz):
+        q_b = query_states[b].transpose(0, 1).contiguous()      # [q_len, H, qk_dim]
+        k_b = key_states[b].transpose(0, 1).contiguous()        # [kv_len, H, qk_dim]
+        v_b = value_states[b].transpose(0, 1).contiguous()      # [kv_len, H, v_dim]
+        out_b = aura_backend.sdpa_mla(
+            q_b, k_b, v_b, scale=float(self.softmax_scale), causal=True
+        )
+        outs.append(out_b)
+    attn_output = torch.stack(outs, dim=0).to(dtype=hidden_states.dtype)
+    attn_output = attn_output.reshape(bsz, q_len, self.num_heads * self.v_head_dim)
+    attn_output = self.o_proj(attn_output)
+    return attn_output, None, past_key_value
+
+
+def install_aura_cpu_attention(model: torch.nn.Module) -> int:
+    """Install AURA CPU MLA FlashAttention on every DeepSeek attention module."""
+    installed = 0
+    for layer in getattr(getattr(model, "model", model), "layers", []):
+        attention = getattr(layer, "self_attn", None)
+        if attention is None or getattr(attention, "_deepinfer_aura_attn_installed", False):
+            continue
+        attention._deepinfer_original_forward = attention.forward
+        attention.forward = MethodType(_aura_cpu_attention_forward, attention)
+        attention._deepinfer_aura_attn_installed = True
+        installed += 1
+    return installed
+
+
 __all__ = [
     "DeepSeekPagedCache",
+    "install_aura_cpu_attention",
     "install_native_paged_attention",
 ]

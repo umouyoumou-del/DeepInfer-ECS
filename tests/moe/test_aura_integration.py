@@ -135,3 +135,29 @@ def test_aura_sdpa_gqa_causal_matches_torch() -> None:
     ref = torch.matmul(F.softmax(scores, dim=-1), v_rep).permute(1, 0, 2)
 
     assert torch.allclose(out_aura, ref, atol=1e-4, rtol=1e-4)
+
+
+@pytest.mark.skipif(not aura_backend.available(), reason="libaura shared library unavailable")
+def test_aura_gemm_f32_and_sdpa_mla_parity() -> None:
+    g = torch.Generator().manual_seed(123)
+    # 1. FP32 GEMM (A @ B^T)
+    a = torch.randn((16, 256), generator=g, dtype=torch.float32)
+    b = torch.randn((64, 256), generator=g, dtype=torch.float32)
+    ref_mm = a @ b.T
+    act_mm = aura_backend.gemm_f32(a, b)
+    assert torch.allclose(act_mm, ref_mm, atol=1e-4, rtol=1e-4)
+
+    # 2. Asymmetric MLA FlashAttention (DeepSeek-V2-Lite shapes: qk_dim=192, v_dim=128)
+    q_len, kv_len, n_heads, qk_dim, v_dim = 8, 32, 16, 192, 128
+    q = torch.randn((q_len, n_heads, qk_dim), generator=g, dtype=torch.float32)
+    k = torch.randn((kv_len, n_heads, qk_dim), generator=g, dtype=torch.float32)
+    v = torch.randn((kv_len, n_heads, v_dim), generator=g, dtype=torch.float32)
+    scale = 1.0 / math.sqrt(qk_dim)
+    out_aura = aura_backend.sdpa_mla(q, k, v, scale=scale, causal=True)
+
+    scores = torch.matmul(q.permute(1, 0, 2), k.permute(1, 2, 0)) * scale
+    offset = kv_len - q_len
+    mask = torch.ones((q_len, kv_len), dtype=torch.bool).triu(diagonal=offset + 1)
+    scores = scores.masked_fill(mask.unsqueeze(0), float("-inf"))
+    ref = torch.matmul(F.softmax(scores, dim=-1), v.permute(1, 0, 2)).permute(1, 0, 2)
+    assert torch.allclose(out_aura, ref, atol=1e-4, rtol=1e-4)

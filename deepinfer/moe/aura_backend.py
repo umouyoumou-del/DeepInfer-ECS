@@ -154,6 +154,12 @@ def _bind(lib: ctypes.CDLL) -> ctypes.CDLL:
             ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
             ctypes.c_float, ctypes.c_int,
         ]
+    if hasattr(lib, "aura_sdpa_mla_f32"):
+        lib.aura_sdpa_mla_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_float, ctypes.c_int,
+        ]
     return lib
 
 
@@ -407,6 +413,74 @@ def sdpa(
 
 
 
+
+
+def gemm_f32(a: torch.Tensor, b_nt: torch.Tensor) -> torch.Tensor:
+    """Compute FP32 C[M, N] = A[M, K] @ B[N, K]^T via libaura aura_gemm_f32."""
+    lib = _load()
+    a_c = a.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    b_c = b_nt.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    if a_c.ndim != 2 or b_c.ndim != 2 or a_c.shape[1] != b_c.shape[1]:
+        raise ValueError(f"AURA gemm_f32 shape mismatch: A={tuple(a_c.shape)}, B={tuple(b_c.shape)}")
+    m, k = int(a_c.shape[0]), int(a_c.shape[1])
+    n = int(b_c.shape[0])
+    out = torch.empty((m, n), dtype=torch.float32, device="cpu")
+    lib.aura_gemm_f32(
+        ctypes.c_void_p(a_c.data_ptr()),
+        ctypes.c_void_p(b_c.data_ptr()),
+        ctypes.c_void_p(out.data_ptr()),
+        m,
+        n,
+        k,
+    )
+    return out
+
+
+def sdpa_mla(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    *,
+    scale: float | None = None,
+    causal: bool = True,
+) -> torch.Tensor:
+    """CPU FlashAttention for MLA / asymmetric head dims (qk_dim != v_dim) via AURA.
+
+    Shapes:
+      q: ``[q_len, n_heads, qk_dim]``
+      k: ``[kv_len, n_kv_heads, qk_dim]``
+      v: ``[kv_len, n_kv_heads, v_dim]``
+    """
+    lib = _load()
+    if not hasattr(lib, "aura_sdpa_mla_f32"):
+        raise NotImplementedError("Loaded libaura does not export aura_sdpa_mla_f32")
+    q_c = q.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    k_c = k.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    v_c = v.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    q_len, n_heads, qk_dim = q_c.shape
+    kv_len, n_kv_heads, k_dim = k_c.shape
+    v_kv_len, v_heads, v_dim = v_c.shape
+    if k_dim != qk_dim or v_kv_len != kv_len or v_heads != n_kv_heads:
+        raise ValueError("AURA sdpa_mla Q/K/V shape mismatch")
+    sc = float(scale) if scale is not None else (1.0 / math.sqrt(qk_dim))
+    out = torch.empty((q_len, n_heads, v_dim), dtype=torch.float32, device="cpu")
+    lib.aura_sdpa_mla_f32(
+        ctypes.c_void_p(q_c.data_ptr()),
+        ctypes.c_void_p(k_c.data_ptr()),
+        ctypes.c_void_p(v_c.data_ptr()),
+        ctypes.c_void_p(out.data_ptr()),
+        int(q_len),
+        int(kv_len),
+        int(n_heads),
+        int(n_kv_heads),
+        int(qk_dim),
+        int(v_dim),
+        ctypes.c_float(sc),
+        1 if causal else 0,
+    )
+    return out
+
+
 def quantize_q8_0(weight_f32: torch.Tensor) -> torch.Tensor:
     """Quantize a 2D FP32 weight matrix [rows, cols] into packed Q8_0 uint8 bytes via AURA."""
     lib = _load()
@@ -436,6 +510,20 @@ def bind_linear(
 ) -> None:
     """Bind an nn.Linear's forward() to run AURA quantized GEMV directly on CPU."""
     qtype = quant_type.upper()
+    if qtype == "F32":
+        w_f32 = packed.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        rows = int(out_features)
+        cols = int(in_features)
+        def _aura_f32_forward(x: torch.Tensor) -> torch.Tensor:
+            orig_shape = x.shape
+            orig_dtype = x.dtype
+            out = gemm_f32(x.reshape(-1, cols), w_f32)
+            if getattr(module, "bias", None) is not None:
+                out = out + module.bias.detach().to(device="cpu", dtype=torch.float32)
+            return out.reshape(*orig_shape[:-1], rows).to(dtype=orig_dtype)
+        module._aura_qtype = "F32"
+        module.forward = _aura_f32_forward
+        return
     if qtype == "Q4_K":
         gemv_fn = gemv_q4_k
     elif qtype == "Q8_0":
@@ -465,10 +553,12 @@ __all__ = [
     "bind_linear",
     "dequantize",
     "fused_expert_chunk",
+    "gemm_f32",
     "gemv_q4_k",
     "gemv_q8_0",
     "info",
     "quantize_q8_0",
     "sdpa",
+    "sdpa_mla",
     "set_num_threads",
 ]
