@@ -30,12 +30,24 @@ _FUNCTIONS: dict[str, Any] = {}
 _BLOCK_BYTES = {"Q4_K": (256, 144), "Q5_0": (32, 22), "Q8_0": (32, 34)}
 
 
+def _has_avx2_fma() -> bool:
+    import platform
+    if platform.machine().lower() not in ("x86_64", "amd64"):
+        return False
+    try:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
+        return (" avx2" in cpuinfo or "\tavx2" in cpuinfo) and (" fma" in cpuinfo or "\tfma" in cpuinfo)
+    except Exception:  # noqa: BLE001
+        return os.name == "nt"
+
+
 def _library_path() -> Path:
+    isa = "avx2" if _has_avx2_fma() else "omp"
     digest = hashlib.sha1(
-        b"".join(source.read_bytes() for source in _SOURCES)
+        isa.encode("ascii") + b"".join(source.read_bytes() for source in _SOURCES)
     ).hexdigest()[:10]
     suffix = ".dll" if os.name == "nt" else ".so"
-    return Path(tempfile.gettempdir()) / f"deepinfer_cpu_avx2_{digest}{suffix}"
+    return Path(tempfile.gettempdir()) / f"deepinfer_cpu_{isa}_{digest}{suffix}"
 
 
 def _compile() -> Path:
@@ -52,7 +64,7 @@ def _compile() -> Path:
         return target
     import platform
 
-    arch_flags = ["-mavx2", "-mfma"] if platform.machine().lower() in ("x86_64", "amd64") else []
+    arch_flags = ["-mavx2", "-mfma"] if _has_avx2_fma() else []
     command = [
         compiler,
         "-O3",

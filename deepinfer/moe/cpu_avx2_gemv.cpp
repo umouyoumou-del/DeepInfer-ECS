@@ -1,4 +1,6 @@
+#if defined(__AVX2__) && defined(__FMA__)
 #include <immintrin.h>
+#endif
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -51,6 +53,7 @@ static inline uint32_t dp_load_u32(const uint8_t* p) {
 }
 
 static inline float dp_dot_avx2(const float* a, const float* b, int n) {
+#if defined(__AVX2__) && defined(__FMA__)
     __m256 sum = _mm256_setzero_ps();
     for (int i = 0; i + 8 <= n; i += 8) {
         sum = _mm256_fmadd_ps(
@@ -67,6 +70,13 @@ static inline float dp_dot_avx2(const float* a, const float* b, int n) {
         result += a[i] * b[i];
     }
     return result;
+#else
+    float result = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        result += a[i] * b[i];
+    }
+    return result;
+#endif
 }
 
 static inline float dp_silu(float x) {
@@ -119,6 +129,7 @@ static inline void dp_decode_q5_0(const uint8_t* block, float* out) {
 
 static inline void dp_decode_q8_0(const uint8_t* block, float* out) {
     const float d = dp_half_to_float(dp_load_u16(block));
+#if defined(__AVX2__) && defined(__FMA__)
     const __m256 scale = _mm256_set1_ps(d);
     for (int j = 0; j < 32; j += 8) {
         const __m128i bytes =
@@ -127,6 +138,12 @@ static inline void dp_decode_q8_0(const uint8_t* block, float* out) {
         const __m256 values = _mm256_cvtepi32_ps(quantized);
         _mm256_storeu_ps(out + j, _mm256_mul_ps(values, scale));
     }
+#else
+    const int8_t* qs = (const int8_t*)(block + 2);
+    for (int j = 0; j < 32; ++j) {
+        out[j] = (float)qs[j] * d;
+    }
+#endif
 }
 
 extern "C" DP_EXPORT void dp_gate_up_q4k(

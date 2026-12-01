@@ -1,4 +1,6 @@
+#if defined(__AVX2__) && defined(__FMA__)
 #include <immintrin.h>
+#endif
 #include <cstdint>
 #include <cstring>
 
@@ -128,9 +130,10 @@ extern "C" DP_EXPORT void dp_dequant_q8_0(
             const uint8_t* block =
                 packed + ((size_t)row * blocks + block_index) * 34;
             const float d = dp_half_to_float(dp_load_u16(block));
-            const __m256 scale = _mm256_set1_ps(d);
             float* dst =
                 out + ((size_t)row * blocks + block_index) * 32;
+#if defined(__AVX2__) && defined(__FMA__)
+            const __m256 scale = _mm256_set1_ps(d);
             for (int j = 0; j < 32; j += 8) {
                 const __m128i bytes =
                     _mm_loadl_epi64((const __m128i*)(block + 2 + j));
@@ -138,6 +141,12 @@ extern "C" DP_EXPORT void dp_dequant_q8_0(
                 const __m256 values = _mm256_cvtepi32_ps(quantized);
                 _mm256_storeu_ps(dst + j, _mm256_mul_ps(values, scale));
             }
+#else
+            const int8_t* qs = (const int8_t*)(block + 2);
+            for (int j = 0; j < 32; ++j) {
+                dst[j] = (float)qs[j] * d;
+            }
+#endif
         }
     }
 }
