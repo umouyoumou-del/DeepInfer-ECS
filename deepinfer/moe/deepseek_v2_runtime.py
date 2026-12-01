@@ -42,6 +42,13 @@ from accelerate import init_empty_weights
 from torch import nn
 from transformers import AutoConfig, AutoTokenizer
 from transformers.cache_utils import DynamicCache
+
+
+def _new_dynamic_cache() -> DynamicCache:
+    cache = DynamicCache()
+    if not hasattr(cache, "get_usable_length"):
+        cache.get_usable_length = lambda seq_len, layer_idx=0: cache.get_seq_length(layer_idx)  # type: ignore[attr-defined]
+    return cache
 from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 from deepinfer.logger import init_logger
@@ -3215,7 +3222,7 @@ class DeepSeekV2LiteGGUFRuntime:
             position_ids=torch.arange(
                 token_count, device=self.device
             ).unsqueeze(0),
-            past_key_values=DynamicCache(),
+            past_key_values=_new_dynamic_cache(),
             use_cache=False,
             return_dict=True,
         )
@@ -3327,7 +3334,7 @@ class DeepSeekV2LiteGGUFRuntime:
             # generation length).
         if not self.is_cpu:
             torch.cuda.reset_peak_memory_stats()
-        cache = DynamicCache()
+        cache = _new_dynamic_cache()
         attention_mask = torch.ones((1, prompt_tokens), dtype=torch.long, device=self.device)
         prefill_start = time.perf_counter()
         hidden = self._embed_tokens(input_ids)
@@ -3499,7 +3506,7 @@ class DeepSeekV2LiteGGUFRuntime:
             expert_store.set_gpu_cache_active(False)
         if not self.is_cpu:
             torch.cuda.reset_peak_memory_stats()
-        cache = DynamicCache()
+        cache = _new_dynamic_cache()
         attention_mask = attention_mask.to(self.device)
         position_ids = attention_mask.cumsum(dim=-1) - 1
         position_ids = position_ids.masked_fill(attention_mask == 0, 0)
