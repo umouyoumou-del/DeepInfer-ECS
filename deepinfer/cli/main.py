@@ -42,6 +42,8 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--device", default="auto", help="compute device: auto, cuda:0, or cpu (default %(default)s)")
     group.add_argument("--hybrid", action="store_true",
                        help="enable simultaneous CPU+GPU heterogeneous MoE compute (defaults to --cpu-experts 2)")
+    group.add_argument("--spec-draft-max", type=int, default=0,
+                       help="enable zero-VRAM CPU N-gram speculative drafting (e.g. 16 or 32) with batched GPU verification")
     group.add_argument("--cpu-experts", type=int, default=0,
                        help="number of MoE experts per layer executed on CPU (AVX2/OpenMP) alongside GPU")
     group.add_argument("--cpu-moe-layers", type=int, default=0,

@@ -49,6 +49,29 @@ def _new_dynamic_cache() -> DynamicCache:
     if not hasattr(cache, "get_usable_length"):
         cache.get_usable_length = lambda seq_len, layer_idx=0: cache.get_seq_length(layer_idx)  # type: ignore[attr-defined]
     return cache
+
+
+def _crop_dynamic_cache(cache: Any, max_length: int) -> None:
+    """Truncate a HuggingFace DynamicCache to ``max_length`` tokens (across versions)."""
+    target = max(0, int(max_length))
+    if hasattr(cache, "crop"):
+        cache.crop(target)
+        return
+    if hasattr(cache, "key_cache") and hasattr(cache, "value_cache"):
+        for idx in range(len(cache.key_cache)):
+            if cache.key_cache[idx] is not None and cache.key_cache[idx].numel() > 0:
+                cache.key_cache[idx] = cache.key_cache[idx][..., :target, :]
+            if cache.value_cache[idx] is not None and cache.value_cache[idx].numel() > 0:
+                cache.value_cache[idx] = cache.value_cache[idx][..., :target, :]
+        if hasattr(cache, "_seen_tokens"):
+            cache._seen_tokens = min(int(cache._seen_tokens), target)
+        return
+    if hasattr(cache, "layers"):
+        for layer in cache.layers:
+            if getattr(layer, "keys", None) is not None:
+                layer.keys = layer.keys[..., :target, :]
+            if getattr(layer, "values", None) is not None:
+                layer.values = layer.values[..., :target, :]
 from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 from deepinfer.logger import init_logger
@@ -1346,6 +1369,7 @@ class DeepSeekV2LiteGGUFRuntime:
         expert_chunk_size: int = 8,
         cpu_moe_layers: int = 0,
         cpu_experts_per_layer: int = 0,
+        spec_draft_max: int = 0,
         cpu_expert_layers: int = 0,
         cpu_expert_cache_mb: int = 512,
         prefill_pipeline: bool = False,
@@ -1416,6 +1440,7 @@ class DeepSeekV2LiteGGUFRuntime:
         self.requested_cpu_experts_per_layer = max(
             0, int(cpu_experts_per_layer)
         )
+        self.spec_draft_max = max(0, int(spec_draft_max))
         self.requested_cpu_expert_layers = max(0, int(cpu_expert_layers))
         self.requested_cpu_expert_cache_mb = max(
             0, int(cpu_expert_cache_mb)
@@ -3470,6 +3495,7 @@ class DeepSeekV2LiteGGUFRuntime:
         top_p: float = 1.0,
         top_k: int = 0,
         stop_token_ids: Sequence[int] | None = None,
+        spec_draft_max: int | None = None,
     ) -> GenerationResult:
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be >= 1")
@@ -3544,11 +3570,86 @@ class DeepSeekV2LiteGGUFRuntime:
             expert_store.set_gpu_cache_active(True)
         generated = [next_token]
         total_tokens = prompt_tokens + 1
+        effective_spec_max = (
+            self.spec_draft_max if spec_draft_max is None else max(0, int(spec_draft_max))
+        )
+        use_spec = effective_spec_max > 0 and temperature == 0.0
+        drafter = None
+        spec_stats = None
+        if use_spec:
+            from deepinfer.moe.cpu_ngram_drafter import (
+                CPUNgramDrafter,
+                SpeculativeStats,
+                match_prefix,
+            )
+
+            drafter = CPUNgramDrafter(n_min=2, n_max=5)
+            drafter.ingest(input_ids[0].tolist())
+            drafter.ingest([next_token])
+            spec_stats = SpeculativeStats()
 
         decode_start = time.perf_counter()
-        for _ in range(max_new_tokens - 1):
-            if next_token == eos_token_id:
+        while len(generated) < max_new_tokens:
+            if next_token in stop_ids:
                 break
+            remaining = max_new_tokens - len(generated)
+            draft: list[int] = []
+            if use_spec and drafter is not None and remaining >= 2:
+                k_cap = min(effective_spec_max, remaining - 1, self.max_cache - total_tokens)
+                if k_cap > 0:
+                    draft = drafter.propose(k_cap)
+            if draft:
+                k = len(draft)
+                prev_cache_len = total_tokens - 1
+                step_ids = [next_token, *draft]
+                token_tensor = torch.tensor([step_ids], dtype=torch.long)
+                hidden = self._embed_tokens(token_tensor)
+                attention_mask = torch.ones(
+                    (1, prev_cache_len + k + 1), dtype=torch.long, device=self.device
+                )
+                position_ids = torch.arange(
+                    prev_cache_len,
+                    prev_cache_len + k + 1,
+                    dtype=torch.long,
+                    device=self.device,
+                ).unsqueeze(0)
+                outputs = self.model.model(
+                    inputs_embeds=hidden,
+                    attention_mask=attention_mask,
+                    position_ids=position_ids,
+                    past_key_values=cache,
+                    use_cache=True,
+                    return_dict=True,
+                )
+                cache = outputs.past_key_values
+                all_logits = self._all_logits(outputs.last_hidden_state)[0]
+                picks = torch.argmax(all_logits, dim=-1).tolist()
+                accepted_m = match_prefix(draft, picks)
+                if accepted_m < k:
+                    _crop_dynamic_cache(cache, prev_cache_len + accepted_m + 1)
+                if spec_stats is not None:
+                    spec_stats.drafted += k
+                    spec_stats.accepted += accepted_m
+                    spec_stats.verify_steps += 1
+                accepted_seq = [*draft[:accepted_m], int(picks[accepted_m])]
+                hit_stop = False
+                new_ingested: list[int] = []
+                for tok in accepted_seq:
+                    if len(generated) >= max_new_tokens:
+                        break
+                    generated.append(tok)
+                    new_ingested.append(tok)
+                    total_tokens += 1
+                    next_token = tok
+                    if tok in stop_ids:
+                        hit_stop = True
+                        break
+                if drafter is not None and new_ingested:
+                    drafter.ingest(new_ingested)
+                if hit_stop:
+                    break
+                continue
+
             token_tensor = torch.tensor([[next_token]], dtype=torch.long)
             hidden = self._embed_tokens(token_tensor)
             attention_mask = torch.ones(
@@ -3574,6 +3675,8 @@ class DeepSeekV2LiteGGUFRuntime:
             )
             generated.append(next_token)
             total_tokens += 1
+            if drafter is not None:
+                drafter.ingest([next_token])
             if next_token in stop_ids:
                 break
         decode_seconds = time.perf_counter() - decode_start
@@ -3607,6 +3710,9 @@ class DeepSeekV2LiteGGUFRuntime:
                         else {}
                     ),
                     "cpu_moe_seconds": float(self.cpu_moe_seconds),
+                    "spec_drafted": float(spec_stats.drafted if spec_stats else 0),
+                    "spec_accepted": float(spec_stats.accepted if spec_stats else 0),
+                    "spec_verify_steps": float(spec_stats.verify_steps if spec_stats else 0),
                     "expert_device_chunks": float(self.expert_device_chunks),
                     "remote_expert_chunks": float(self.remote_expert_chunks),
                     **{

@@ -56,6 +56,7 @@ def run(args) -> None:
         device=args.device,
         cpu_threads=getattr(args, "cpu_threads", 6),
         cpu_experts_per_layer=(getattr(args, "cpu_experts", 0) or (2 if getattr(args, "hybrid", False) else 0)),
+        spec_draft_max=int(getattr(args, "spec_draft_max", 0) or 0),
         cpu_moe_layers=getattr(args, "cpu_moe_layers", 0),
         verbose=False,
     )
