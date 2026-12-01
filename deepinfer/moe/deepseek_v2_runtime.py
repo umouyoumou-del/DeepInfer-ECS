@@ -2236,20 +2236,6 @@ class DeepSeekV2LiteGGUFRuntime:
             dtype=torch.float32,
         )
         _set_parameter(mlp.gate, "weight", router)
-        if self.is_cpu and router.ndim == 2:
-            try:
-                from deepinfer.moe import aura_backend
-
-                if aura_backend.available():
-                    aura_backend.bind_linear(
-                        mlp.gate,
-                        router,
-                        "F32",
-                        out_features=int(router.shape[0]),
-                        in_features=int(router.shape[1]),
-                    )
-            except Exception:  # noqa: BLE001
-                pass
 
     def _load_shared_experts(self, device: torch.device, dtype: torch.dtype) -> None:
         for layer_idx in self.moe_layer_indices:
