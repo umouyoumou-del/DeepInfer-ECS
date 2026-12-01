@@ -2487,7 +2487,7 @@ class DeepSeekV2LiteGGUFRuntime:
             chunk_order = order[sorted_offset : sorted_offset + chunk_count]
             sorted_offset += chunk_count
             try:
-                if layer_idx in self.cpu_moe_layer_set:
+                if self.is_cpu or layer_idx in self.cpu_moe_layer_set:
                     cpu_started = time.perf_counter()
                     expert_output = self._moe_cpu_packed_chunk(
                         layer_idx, chunk_ids, chunk_tokens
