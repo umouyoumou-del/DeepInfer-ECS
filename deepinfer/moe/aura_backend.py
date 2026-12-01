@@ -311,15 +311,15 @@ def fused_expert_chunk(
     if tuple(x_c.shape) != (tokens, gate_in_features):
         raise ValueError("CPU fused input shape mismatch")
     out = torch.empty((tokens, down_rows), dtype=torch.float32, device="cpu")
-    if qdown == "Q4_K" and down_rows == gate_in_features and down_in_features == gate_rows:
+    if qdown == "Q8_0" and down_rows == gate_in_features and down_in_features == gate_rows:
         lib.aura_moe_swiglu_q4_k(
             ctypes.c_void_p(gate_c.data_ptr()),
             ctypes.c_void_p(up_c.data_ptr()),
             ctypes.c_void_p(down_c.data_ptr()),
             ctypes.c_void_p(x_c.data_ptr()),
             ctypes.c_void_p(out.data_ptr()),
-            int(gate_in_features),
             int(gate_rows),
+            int(gate_in_features),
             int(tokens),
         )
         return out

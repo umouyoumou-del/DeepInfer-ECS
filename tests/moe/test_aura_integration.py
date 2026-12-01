@@ -29,7 +29,7 @@ def _make_q8_0(rows: int, cols: int, seed: int = 0) -> torch.Tensor:
             off = (r * blocks + b) * 34
             out[off : off + 2] = np.float16(d).tobytes()
             out[off + 2 : off + 34] = q.tobytes()
-    return torch.frombuffer(bytes(out), dtype=torch.uint8).clone()
+    return torch.frombuffer(out, dtype=torch.uint8).clone()
 
 
 def _make_q4_k(rows: int, cols: int, seed: int = 1) -> torch.Tensor:
