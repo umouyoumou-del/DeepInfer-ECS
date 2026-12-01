@@ -30,12 +30,24 @@ _FUNCTIONS: dict[str, Any] = {}
 _BLOCK_BYTES = {"Q4_K": (256, 144), "Q5_0": (32, 22), "Q8_0": (32, 34)}
 
 
+def _has_avx2_fma() -> bool:
+    import platform
+    if platform.machine().lower() not in ("x86_64", "amd64"):
+        return False
+    try:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
+        return (" avx2" in cpuinfo or "\tavx2" in cpuinfo) and (" fma" in cpuinfo or "\tfma" in cpuinfo)
+    except Exception:  # noqa: BLE001
+        return os.name == "nt"
+
+
 def _library_path() -> Path:
+    isa = "avx2" if _has_avx2_fma() else "omp"
     digest = hashlib.sha1(
-        b"".join(source.read_bytes() for source in _SOURCES)
+        isa.encode("ascii") + b"".join(source.read_bytes() for source in _SOURCES)
     ).hexdigest()[:10]
     suffix = ".dll" if os.name == "nt" else ".so"
-    return Path(tempfile.gettempdir()) / f"deepinfer_cpu_avx2_{digest}{suffix}"
+    return Path(tempfile.gettempdir()) / f"deepinfer_cpu_{isa}_{digest}{suffix}"
 
 
 def _compile() -> Path:
@@ -50,12 +62,14 @@ def _compile() -> Path:
         source.stat().st_mtime for source in _SOURCES
     ):
         return target
+    import platform
+
+    arch_flags = ["-mavx2", "-mfma"] if _has_avx2_fma() else []
     command = [
         compiler,
         "-O3",
         "-fPIC",
-        "-mavx2",
-        "-mfma",
+        *arch_flags,
         "-std=c++17",
         "-shared",
         "-fopenmp",
@@ -231,3 +245,32 @@ def fused_expert_chunk(
 
 
 __all__ = ["available", "dequantize", "fused_expert_chunk"]
+
+
+def set_num_threads(num_threads: int) -> int:
+    """Configure OpenMP and PyTorch CPU thread counts for CPU compute."""
+    n = max(1, int(num_threads))
+    os.environ["OMP_NUM_THREADS"] = str(n)
+    torch.set_num_threads(n)
+    return n
+
+
+def cpu_info() -> dict[str, Any]:
+    """Return host CPU compute capabilities (cores, architecture, AVX2/OpenMP kernel status)."""
+    import platform
+
+    cores = os.cpu_count() or 1
+    avx2_flag = False
+    try:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore")
+        avx2_flag = "avx2" in cpuinfo.lower()
+    except Exception:  # noqa: BLE001
+        avx2_flag = platform.machine().lower() in ("x86_64", "amd64")
+    return {
+        "machine": platform.machine(),
+        "logical_cores": cores,
+        "torch_threads": torch.get_num_threads(),
+        "avx2_hw": avx2_flag,
+        "compiler": os.environ.get("DEEPINFER_CPU_AVX2_COMPILER") or shutil.which("g++") or "",
+        "avx2_kernel_ready": available(),
+    }

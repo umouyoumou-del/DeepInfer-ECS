@@ -39,7 +39,15 @@ def add_model_arguments(parser: argparse.ArgumentParser) -> None:
                             "(default: coder = DeepSeek-Coder-V2-Lite-Instruct Q4_K_M)")
     group.add_argument("--meta", default=None, help="folder with the model's config.json and tokenizer files")
     group.add_argument("--meta-hf", default=None, help="Hugging Face repo to fetch config and tokenizer from")
-    group.add_argument("--device", default="cuda:0", help="CUDA device (default %(default)s)")
+    group.add_argument("--device", default="auto", help="compute device: auto, cuda:0, or cpu (default %(default)s)")
+    group.add_argument("--hybrid", action="store_true",
+                       help="enable simultaneous CPU+GPU heterogeneous MoE compute (defaults to --cpu-experts 2)")
+    group.add_argument("--cpu-experts", type=int, default=0,
+                       help="number of MoE experts per layer executed on CPU (AVX2/OpenMP) alongside GPU")
+    group.add_argument("--cpu-moe-layers", type=int, default=0,
+                       help="number of trailing MoE layers executed fully on CPU")
+    group.add_argument("--cpu-threads", type=int, default=max(1, min(8, (os.cpu_count() or 4))),
+                       help="CPU worker threads for OpenMP/PyTorch compute (default %(default)s)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,10 +98,17 @@ def _info(_args) -> None:
             print(f"cuda:{index} {properties.name}, sm_{properties.major}{properties.minor}, "
                   f"{total / 2**30:.1f} GiB ({free / 2**30:.1f} free)")
     else:
-        print("cuda: no GPU visible - the runtime needs an NVIDIA GPU")
+        print("cuda: no GPU visible (CPU compute mode available via --device cpu or --device auto)")
     for module, role in (("triton", "fused long-context locate"), ("cupy", "fused MoE kernels, graph decoding")):
         found = importlib.util.find_spec(module) is not None
         print(f"{module}: {'yes' if found else 'no'} ({role}{'' if found else ', slower fallbacks'})")
+    try:
+        from deepinfer.moe import cpu_avx2
+        ci = cpu_avx2.cpu_info()
+        print(f"cpu: {ci['logical_cores']} logical cores ({ci['machine']}), "
+              f"AVX2/OpenMP kernel={'yes' if ci['avx2_kernel_ready'] else 'no'}")
+    except Exception:  # noqa: BLE001
+        print(f"cpu: {os.cpu_count() or 1} logical cores")
     print(f"model cache: {cache_dir()}")
 
 
