@@ -144,6 +144,13 @@ def _load() -> Any:
 
 def available() -> bool:
     try:
+        from deepinfer.moe import aura_backend
+
+        if aura_backend.available():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         _load()
     except Exception:
         return False
@@ -162,6 +169,19 @@ def dequantize(
     qtype = quant_type.upper()
     if qtype not in _BLOCK_BYTES:
         raise NotImplementedError(f"AVX2 CPU dequant does not support {qtype}")
+    if qtype in ("Q4_K", "Q8_0"):
+        try:
+            from deepinfer.moe import aura_backend
+
+            if aura_backend.available():
+                return aura_backend.dequantize(
+                    packed,
+                    qtype,
+                    out_features=out_features,
+                    in_features=in_features,
+                )
+        except Exception:  # noqa: BLE001
+            pass
     _load()
     block_size, block_bytes = _BLOCK_BYTES[qtype]
     if in_features % block_size:
@@ -198,8 +218,27 @@ def fused_expert_chunk(
     down_quant_type: str,
     tokens: int,
 ) -> torch.Tensor:
-    """Run packed AVX2 gate/up + down for one CPU cold expert."""
+    """Run packed AURA / AVX2 gate/up + down for one CPU cold expert."""
 
+    if down_quant_type.upper() in ("Q4_K", "Q8_0"):
+        try:
+            from deepinfer.moe import aura_backend
+
+            if aura_backend.available():
+                return aura_backend.fused_expert_chunk(
+                    gate,
+                    up,
+                    down,
+                    x,
+                    gate_rows=gate_rows,
+                    gate_in_features=gate_in_features,
+                    down_rows=down_rows,
+                    down_in_features=down_in_features,
+                    down_quant_type=down_quant_type,
+                    tokens=tokens,
+                )
+        except Exception:  # noqa: BLE001
+            pass
     _load()
     if gate_in_features % 256:
         raise ValueError("AVX2 gate/up expects a 256-aligned input")
@@ -248,10 +287,17 @@ __all__ = ["available", "dequantize", "fused_expert_chunk"]
 
 
 def set_num_threads(num_threads: int) -> int:
-    """Configure OpenMP and PyTorch CPU thread counts for CPU compute."""
+    """Configure OpenMP, AURA, and PyTorch CPU thread counts for CPU compute."""
     n = max(1, int(num_threads))
     os.environ["OMP_NUM_THREADS"] = str(n)
     torch.set_num_threads(n)
+    try:
+        from deepinfer.moe import aura_backend
+
+        if aura_backend.available():
+            aura_backend.set_num_threads(n)
+    except Exception:  # noqa: BLE001
+        pass
     return n
 
 
@@ -266,6 +312,19 @@ def cpu_info() -> dict[str, Any]:
         avx2_flag = "avx2" in cpuinfo.lower()
     except Exception:  # noqa: BLE001
         avx2_flag = platform.machine().lower() in ("x86_64", "amd64")
+    aura_ready = False
+    aura_isa = ""
+    aura_isas: list[str] = []
+    try:
+        from deepinfer.moe import aura_backend
+
+        if aura_backend.available():
+            ai = aura_backend.info()
+            aura_ready = True
+            aura_isa = str(ai.get("isa_name", ""))
+            aura_isas = list(ai.get("supported_isas", []))
+    except Exception:  # noqa: BLE001
+        pass
     return {
         "machine": platform.machine(),
         "logical_cores": cores,
@@ -273,4 +332,8 @@ def cpu_info() -> dict[str, Any]:
         "avx2_hw": avx2_flag,
         "compiler": os.environ.get("DEEPINFER_CPU_AVX2_COMPILER") or shutil.which("g++") or "",
         "avx2_kernel_ready": available(),
+        "aura_available": aura_ready,
+        "aura_isa": aura_isa,
+        "aura_supported_isas": aura_isas,
+        "backend": f"aura:{aura_isa}" if aura_ready else ("avx2" if avx2_flag else "omp"),
     }

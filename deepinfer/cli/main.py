@@ -105,8 +105,10 @@ def _info(_args) -> None:
     try:
         from deepinfer.moe import cpu_avx2
         ci = cpu_avx2.cpu_info()
+        aura_str = f", AURA={ci['aura_isa']}" if ci.get("aura_available") else ""
         print(f"cpu: {ci['logical_cores']} logical cores ({ci['machine']}), "
-              f"AVX2/OpenMP kernel={'yes' if ci['avx2_kernel_ready'] else 'no'}")
+              f"backend={ci.get('backend', 'omp')}{aura_str}, "
+              f"kernel={'yes' if ci['avx2_kernel_ready'] else 'no'}")
     except Exception:  # noqa: BLE001
         print(f"cpu: {os.cpu_count() or 1} logical cores")
     print(f"model cache: {cache_dir()}")
