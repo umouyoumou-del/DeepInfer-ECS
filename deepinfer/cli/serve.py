@@ -23,13 +23,16 @@ import json
 import os
 import queue
 import secrets
+import signal
 import sys
+import threading
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from deepinfer.moe.hierarchical_service import QueueFullError
 from deepinfer.moe.longctx_service import LongContextChat, Source, build_session
 
 PAGE = Path(__file__).with_name("static") / "longctx_chat.html"
@@ -42,13 +45,65 @@ MAX_BODY = 64 << 20
 CHECK_COPIES = True
 SELF_CHECK = True
 FULL_KV_MAX_TOKENS = 4_194_304  # 4M: above this auto mode uses hierarchical retrieval
+SSE_KEEPALIVE_SECONDS = 15.0  # emit SSE comment heartbeat so reverse proxies do not 504
+
+
+def format_prometheus_metrics(service) -> str:
+    """Render Prometheus text exposition format for 10M long-context observability."""
+    st = service.status()
+    m = st.get("metrics") or {}
+    lines = [
+        "# HELP deepinfer_longctx_context_tokens Current indexed or cached context length in tokens.",
+        "# TYPE deepinfer_longctx_context_tokens gauge",
+        f"deepinfer_longctx_context_tokens {int(st.get('context', 0))}",
+        "# HELP deepinfer_longctx_capacity_tokens Maximum configured context capacity in tokens.",
+        "# TYPE deepinfer_longctx_capacity_tokens gauge",
+        f"deepinfer_longctx_capacity_tokens {int(st.get('capacity', 0))}",
+        "# HELP deepinfer_longctx_queued_requests Currently queued requests.",
+        "# TYPE deepinfer_longctx_queued_requests gauge",
+        f"deepinfer_longctx_queued_requests {int(st.get('queued', 0))}",
+        "# HELP deepinfer_longctx_retrieval_ms Last retrieval latency in milliseconds.",
+        "# TYPE deepinfer_longctx_retrieval_ms gauge",
+        f"deepinfer_longctx_retrieval_ms {float(st.get('retrieval_ms', 0.0))}",
+    ]
+    if m:
+        for key, metric_type in (
+            ("total_requests", "counter"),
+            ("cache_hits", "counter"),
+            ("fast_path_hits", "counter"),
+            ("global_hits", "counter"),
+            ("model_fallbacks", "counter"),
+            ("errors", "counter"),
+            ("rejected_queue_full", "counter"),
+            ("ingests", "counter"),
+            ("ingest_tokens_total", "counter"),
+            ("avg_ingest_tok_s", "gauge"),
+            ("latency_p50_ms", "gauge"),
+            ("latency_p95_ms", "gauge"),
+            ("latency_p99_ms", "gauge"),
+            ("retrieval_p95_ms", "gauge"),
+            ("query_cache_entries", "gauge"),
+        ):
+            lines.append(f"# TYPE deepinfer_longctx_{key} {metric_type}")
+            lines.append(f"deepinfer_longctx_{key} {m.get(key, 0)}")
+    try:
+        import torch
+        if torch.cuda.is_available():
+            free_b, total_b = torch.cuda.mem_get_info()
+            lines.append("# TYPE deepinfer_gpu_vram_used_bytes gauge")
+            lines.append(f"deepinfer_gpu_vram_used_bytes {int(total_b - free_b)}")
+            lines.append("# TYPE deepinfer_gpu_vram_free_bytes gauge")
+            lines.append(f"deepinfer_gpu_vram_free_bytes {int(free_b)}")
+    except Exception:  # noqa: BLE001
+        pass
+    return "\n".join(lines) + "\n"
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt: str, *args) -> None:  # one line per request is enough
-        if not self.path.startswith("/status"):
+        if not self.path.startswith(("/status", "/healthz", "/readyz", "/metrics")):
             sys.stderr.write(f"{time.strftime('%H:%M:%S')} {self.command} {urlparse(self.path).path}\n")
 
     # ------------------------------------------------------------ helpers
@@ -81,6 +136,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/healthz":
+            self._json(HTTPStatus.OK, {"status": "ok"})
+            return
+        if path == "/readyz":
+            ready = SERVICE is not None and (SERVICE.is_ready() if hasattr(SERVICE, "is_ready") else True)
+            code = HTTPStatus.OK if ready else HTTPStatus.SERVICE_UNAVAILABLE
+            self._json(code, {"status": "ready" if ready else "not_ready"})
+            return
         if not self._authorized():
             return
         if path == "/":
@@ -93,6 +156,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/status":
             self._json(HTTPStatus.OK, {**SERVICE.status(), "demo_questions": DEMO["questions"]})
+        elif path == "/metrics":
+            body = format_prometheus_metrics(SERVICE).encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
 
@@ -127,6 +198,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, {"context": SERVICE.session.length})
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "no such endpoint"})
+        except QueueFullError as error:
+            body = json.dumps({"error": str(error)}, ensure_ascii=False).encode("utf-8")
+            self.send_response(HTTPStatus.TOO_MANY_REQUESTS)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Retry-After", "5")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         except ValueError as error:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
 
@@ -137,11 +217,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+        deadline = time.monotonic() + 900.0
         while True:
-            try:
-                event = events.get(timeout=900)
-            except queue.Empty:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 event = {"event": "error", "message": "no answer within 15 minutes"}
+            else:
+                try:
+                    event = events.get(timeout=min(SSE_KEEPALIVE_SECONDS, remaining))
+                except queue.Empty:
+                    try:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
+                    continue
             try:
                 self.wfile.write(("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8"))
                 self.wfile.flush()
@@ -195,6 +285,8 @@ def add_arguments(parser) -> None:
     parser.add_argument("--hierarchical-index", default="", help="SQLite FTS5 index for hierarchical mode")
     parser.add_argument("--fact-graph", default="", help="persisted FactGraph SQLite file built by build_fact_graph.py")
     parser.add_argument("--hierarchical-top-k", type=int, default=24, help="retrieved chunks per question")
+    parser.add_argument("--max-queue-size", type=int, default=64, help="max pending requests before HTTP 429")
+    parser.add_argument("--query-cache-size", type=int, default=128, help="LRU query cache entries (0 disables)")
 
 
 def resolve_mode(mode: str, ctx_size: int, hierarchical: bool = False) -> str:
@@ -238,6 +330,7 @@ def run(args) -> None:
             rt, tok, text_path=args.hierarchical_text or None, index_path=args.hierarchical_index or None,
             capacity=args.ctx_size or 10_000_000, top_k=args.hierarchical_top_k,
             fact_graph_path=args.fact_graph or None,
+            max_queue_size=args.max_queue_size, query_cache_size=args.query_cache_size,
         )
         KEY = args.api_key or ("" if _loopback(args.host) else secrets.token_urlsafe(12))
         server = ThreadingHTTPServer((args.host, args.port), Handler)
@@ -246,7 +339,15 @@ def run(args) -> None:
         print(f"ready: {mode} index {status['index_chunks']:,} chunks / {status['context']:,} tokens "
               f"({status['index_bytes'] / 1e6:.1f} MB)", flush=True)
         print(f"open http://{shown}:{args.port}/" + (f"?key={KEY}" if KEY else ""), flush=True)
-        server.serve_forever()
+        def _graceful(_signum, _frame):
+            threading.Thread(target=server.shutdown, daemon=True).start()
+        signal.signal(signal.SIGTERM, _graceful)
+        signal.signal(signal.SIGINT, _graceful)
+        try:
+            server.serve_forever()
+        finally:
+            if hasattr(SERVICE, "close"):
+                SERVICE.close()
         return
     window = args.encode_window or model.trained * 3 // 4
     per_token = LatentKVCache.bytes_per_token(len(rt.model.model.layers), "fp8")
