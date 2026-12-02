@@ -83,6 +83,15 @@ def _load() -> ctypes.CDLL:
                 ctypes.c_int,
             ]
             lib.aura_ctrl_plan_spec_k.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_dspark_varlen_k"):
+                lib.aura_ctrl_dspark_varlen_k.argtypes = [
+                    ctypes.POINTER(ctypes.c_double),
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_double,
+                    ctypes.c_double,
+                ]
+                lib.aura_ctrl_dspark_varlen_k.restype = ctypes.c_int
             _LIB = lib
             _LIB_PATH = cand
             return lib
@@ -158,8 +167,43 @@ def plan_spec_k(
     )
 
 
+
+
+def dspark_varlen_k(
+    confidences: Sequence[float],
+    max_k: int,
+    *,
+    min_cum_conf: float = 0.25,
+    min_step_conf: float = 0.45,
+) -> int:
+    """DSpark confidence-scheduled varlen verification length (compiled from init.ae)."""
+    if not confidences or max_k <= 0:
+        return 0
+    lib = _load()
+    if hasattr(lib, "aura_ctrl_dspark_varlen_k"):
+        n = len(confidences)
+        c_arr = (ctypes.c_double * n)(*(float(v) for v in confidences))
+        return int(
+            lib.aura_ctrl_dspark_varlen_k(
+                c_arr, n, int(max_k), float(min_cum_conf), float(min_step_conf)
+            )
+        )
+    # Fallback if an older libaura_ctrl.so is loaded
+    cum = 1.0
+    k = 0
+    for c in confidences[:max_k]:
+        if c < min_step_conf:
+            break
+        cum *= float(c)
+        if cum < min_cum_conf:
+            break
+        k += 1
+    return k
+
+
 __all__ = [
     "available",
+    "dspark_varlen_k",
     "lib_path",
     "match_prefix",
     "ngram_propose",
