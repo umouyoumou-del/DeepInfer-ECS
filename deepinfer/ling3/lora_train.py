@@ -121,12 +121,14 @@ class ExpertStore:
         self.cfg, self.device, self.pin = cfg, torch.device(device), pin
         self.host: dict[int, tuple[torch.Tensor, ...]] = {}
         self.resident: dict[int, tuple[torch.Tensor, ...]] = {}
+        self.subset_ids: dict[int, torch.Tensor] = {}   # layer -> global expert ids [K] on device
 
-    def add_layer(self, layer: int, get: Callable[[str], torch.Tensor]):
+    def add_layer(self, layer: int, get: Callable[[str], torch.Tensor], subset: list[int] | None = None):
         cfg = self.cfg
         p = f"model.layers.{layer}.mlp.experts."
+        e_ids = list(range(cfg.num_experts)) if subset is None else [int(e) for e in subset]
         gu_q, gu_s, d_q, d_s = [], [], [], []
-        for e in range(cfg.num_experts):
+        for e in e_ids:
             gu_q.append(torch.cat([get(p + f"{e}.gate_proj.weight_packed"), get(p + f"{e}.up_proj.weight_packed")]))
             gu_s.append(torch.cat([get(p + f"{e}.gate_proj.weight_scale"), get(p + f"{e}.up_proj.weight_scale")]))
             d_q.append(get(p + f"{e}.down_proj.weight_packed"))
@@ -135,6 +137,8 @@ class ExpertStore:
         if self.pin and self.device.type != "cpu":
             ts = tuple(t.pin_memory() for t in ts)
         self.host[layer] = ts
+        if subset is not None:
+            self.subset_ids[layer] = torch.tensor(e_ids, dtype=torch.long, device=self.device)
 
     def make_resident(self, layer: int):
         self.resident[layer] = tuple(t.to(self.device, non_blocking=True) for t in self.host[layer])
@@ -354,12 +358,26 @@ class Ling3LoRATrainer:
 
     def _moe(self, i: int, h: torch.Tensor, elora: dict | None) -> torch.Tensor:
         cfg, p = self.cfg, f"model.layers.{i}.mlp."
-        idx, wts = route(h, self.w(p + "gate.weight"), self.w(p + "gate.expert_bias"), cfg)
-        # One transfer + one dequant for the whole layer (1.4 GiB int4 -> 6 GiB bf16), then the groups index
-        # it on the device.  Selecting per group on the host instead costs a single-threaded copy each time.
+        sub = self.experts.subset_ids.get(i)
+        if sub is not None:
+            # Restricted-expert routing (matches fast30 active subset, fits in 19 GiB RAM + 15 GiB A2)
+            gw = self.w(p + "gate.weight").index_select(0, sub)
+            gb = self.w(p + "gate.expert_bias").index_select(0, sub)
+            scores = torch.sigmoid(F.linear(h.float(), gw.float()))
+            sel = scores + gb.float()
+            k_eff = min(cfg.num_experts_per_tok, int(sub.numel()))
+            idx = sel.topk(k_eff, dim=-1).indices
+            wts = scores.gather(-1, idx)
+            if cfg.norm_topk_prob:
+                wts = wts / (wts.sum(-1, keepdim=True) + 1e-20)
+            wts = wts * cfg.routed_scaling_factor
+            num_e = int(sub.numel())
+        else:
+            idx, wts = route(h, self.w(p + "gate.weight"), self.w(p + "gate.expert_bias"), cfg)
+            num_e = cfg.num_experts
         w_gu, w_d = self.experts.dequant(i, h.dtype)
         out = grouped_moe(h, idx, wts, lambda e: (w_gu.index_select(0, e), w_d.index_select(0, e)),
-                          cfg.num_experts, cfg.moe_intermediate_size, cfg.expert_limit(i), elora,
+                          num_e, cfg.moe_intermediate_size, cfg.expert_limit(i), elora,
                           self.lcfg.expert_scale).to(h.dtype)
         if cfg.num_shared_experts:
             out = out + self._swiglu(h, p + "shared_experts.", cfg.shared_limit(i))
