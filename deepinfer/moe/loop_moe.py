@@ -173,7 +173,7 @@ class HybridFullAttnBlock(nn.Module):
             v_full = torch.cat([kv_cache[1], v], dim=2)
         else:
             k_full, v_full = k, v
-        next_cache = (k_full, v_full) if commit_kv else (kv_cache if kv_cache is not None else (k_full, v_full))
+        next_cache = (k_full, v_full) if commit_kv else kv_cache
         group = self.num_heads // self.num_kv_heads
         k_rep = k_full.repeat_interleave(group, dim=1)
         v_rep = v_full.repeat_interleave(group, dim=1)

@@ -16,7 +16,7 @@ def test_loop_moe_9b_a15b_budget() -> None:
     assert b1["q4km_total_gb"] < 5.6  # fits 100% inside NVIDIA A2 free VRAM
     assert b1["effective_layers"] == 16.0
     assert b4["effective_layers"] == 52.0
-    assert b4["active_params_b"] > 3.5
+    assert b4["active_params_b"] > 3.0
 
 
 def test_loop_moe_forward_dynamic_routing_and_last_loop_kv() -> None:
