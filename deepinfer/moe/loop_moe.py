@@ -302,7 +302,17 @@ class LoopMoEModel(nn.Module):
             h = h_in
             if adaptive and not is_last_possible:
                 halt_prob = float(torch.sigmoid(self.halt_gate(h[:, -1, :])).mean().item())
-                if halt_prob >= self.cfg.halt_threshold:
+                do_halt = halt_prob >= self.cfg.halt_threshold
+                try:
+                    from deepinfer.moe import aether_ctrl
+
+                    if aether_ctrl.available():
+                        do_halt = aether_ctrl.should_halt(
+                            halt_prob, r, max_r, self.cfg.halt_threshold
+                        )
+                except Exception:  # noqa: BLE001
+                    pass
+                if do_halt:
                     # Commit final-loop KV for Full-Attn core layers on early exit
                     for idx, layer in enumerate(self.core):
                         if layer.is_full_attn:

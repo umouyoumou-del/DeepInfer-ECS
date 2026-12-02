@@ -32,6 +32,13 @@ class SpeculativeStats:
 
 def match_prefix(draft: Sequence[int], target_picks: Sequence[int]) -> int:
     """Return the exact matching prefix length ``m`` between ``draft`` and ``target_picks``."""
+    try:
+        from deepinfer.moe import aether_ctrl
+
+        if aether_ctrl.available():
+            return aether_ctrl.match_prefix(draft, target_picks)
+    except Exception:  # noqa: BLE001
+        pass
     limit = min(len(draft), len(target_picks))
     m = 0
     while m < limit and draft[m] == target_picks[m]:
@@ -88,10 +95,30 @@ class CPUNgramDrafter:
                         key = tuple(self._tokens[prev_end - n : prev_end])
                         self._tables[idx][key] = prev_end
 
+    @property
+    def backend(self) -> str:
+        try:
+            from deepinfer.moe import aether_ctrl
+
+            if aether_ctrl.available():
+                return "aether:init.ae"
+        except Exception:  # noqa: BLE001
+            pass
+        return "python"
+
     def propose(self, max_len: int) -> list[int]:
         """Propose up to ``max_len`` continuation tokens matching the longest current suffix."""
         if max_len <= 0 or len(self._tokens) < self.n_min:
             return []
+        try:
+            from deepinfer.moe import aether_ctrl
+
+            if aether_ctrl.available():
+                return aether_ctrl.ngram_propose(
+                    self._tokens, max_len, n_min=self.n_min, n_max=self.n_max
+                )
+        except Exception:  # noqa: BLE001
+            pass
         cur_len = len(self._tokens)
         for idx in range(len(self._tables) - 1, -1, -1):
             n = self.n_min + idx

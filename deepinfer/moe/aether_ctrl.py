@@ -1,0 +1,169 @@
+"""Aether-compiled CPU Control Plane loader for DeepInfer-ECS.
+
+Loads ``libaura_ctrl.so`` — compiled directly from ``AURA/init.ae`` via
+``aether emit init.ae`` + ``go build -buildmode=c-shared`` — so DeepInfer-ECS's
+CPU control plane (N-gram speculative drafting, prefix verification, adaptive
+draft-length planning, and Loop MoE early-exit halting) genuinely executes
+the Aether source in ``init.ae``.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+from pathlib import Path
+from typing import Sequence
+
+_LIB: ctypes.CDLL | None = None
+_LIB_PATH: Path | None = None
+_LOAD_TRIED = False
+
+
+def _candidate_paths() -> list[Path]:
+    paths: list[Path] = []
+    if p := os.environ.get("AURA_CTRL_LIB_PATH"):
+        paths.append(Path(p).expanduser())
+    if d := os.environ.get("AURA_DIR"):
+        paths.append(Path(d).expanduser() / "libaura_ctrl.so")
+    here = Path(__file__).resolve()
+    repo_root = here.parents[2]
+    parent = repo_root.parent
+    paths.extend(
+        [
+            repo_root / "third_party" / "AURA" / "libaura_ctrl.so",
+            parent / "aura_repo" / "libaura_ctrl.so",
+            parent / "AURA" / "libaura_ctrl.so",
+            Path("/root/aura_repo/libaura_ctrl.so"),
+            Path("/opt/aura/libaura_ctrl.so"),
+            Path.home() / "aura_repo" / "libaura_ctrl.so",
+            Path.home() / "AURA" / "libaura_ctrl.so",
+        ]
+    )
+    return paths
+
+
+def _load() -> ctypes.CDLL:
+    global _LIB, _LIB_PATH, _LOAD_TRIED
+    if _LIB is not None:
+        return _LIB
+    if _LOAD_TRIED:
+        raise RuntimeError("libaura_ctrl.so unavailable")
+    _LOAD_TRIED = True
+    for cand in _candidate_paths():
+        if cand.exists():
+            lib = ctypes.CDLL(str(cand))
+            lib.aura_ctrl_version.restype = ctypes.c_char_p
+            lib.aura_ctrl_ngram_propose.argtypes = [
+                ctypes.POINTER(ctypes.c_int32),
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.POINTER(ctypes.c_int32),
+            ]
+            lib.aura_ctrl_ngram_propose.restype = ctypes.c_int
+            lib.aura_ctrl_match_prefix.argtypes = [
+                ctypes.POINTER(ctypes.c_int32),
+                ctypes.c_int,
+                ctypes.POINTER(ctypes.c_int32),
+                ctypes.c_int,
+            ]
+            lib.aura_ctrl_match_prefix.restype = ctypes.c_int
+            lib.aura_ctrl_should_halt.argtypes = [
+                ctypes.c_double,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_double,
+            ]
+            lib.aura_ctrl_should_halt.restype = ctypes.c_int
+            lib.aura_ctrl_plan_spec_k.argtypes = [
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_double,
+                ctypes.c_int,
+            ]
+            lib.aura_ctrl_plan_spec_k.restype = ctypes.c_int
+            _LIB = lib
+            _LIB_PATH = cand
+            return lib
+    raise FileNotFoundError("libaura_ctrl.so not found")
+
+
+def available() -> bool:
+    if os.environ.get("DEEPINFER_DISABLE_AETHER_CTRL", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    try:
+        _load()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def version() -> str:
+    lib = _load()
+    raw = lib.aura_ctrl_version()
+    return raw.decode("utf-8") if raw else ""
+
+
+def lib_path() -> str:
+    _load()
+    return str(_LIB_PATH) if _LIB_PATH else ""
+
+
+def ngram_propose(
+    history: Sequence[int],
+    max_len: int,
+    *,
+    n_min: int = 2,
+    n_max: int = 5,
+) -> list[int]:
+    if max_len <= 0 or len(history) < n_min:
+        return []
+    lib = _load()
+    h_len = len(history)
+    h_arr = (ctypes.c_int32 * h_len)(*history)
+    out_arr = (ctypes.c_int32 * max_len)()
+    n = int(lib.aura_ctrl_ngram_propose(h_arr, h_len, int(max_len), int(n_min), int(n_max), out_arr))
+    return [int(out_arr[i]) for i in range(n)]
+
+
+def match_prefix(draft: Sequence[int], picks: Sequence[int]) -> int:
+    if not draft or not picks:
+        return 0
+    lib = _load()
+    d_arr = (ctypes.c_int32 * len(draft))(*draft)
+    p_arr = (ctypes.c_int32 * len(picks))(*picks)
+    return int(lib.aura_ctrl_match_prefix(d_arr, len(draft), p_arr, len(picks)))
+
+
+def should_halt(halt_prob: float, loop_idx: int, max_loops: int, threshold: float) -> bool:
+    lib = _load()
+    return int(lib.aura_ctrl_should_halt(float(halt_prob), int(loop_idx), int(max_loops), float(threshold))) != 0
+
+
+def plan_spec_k(
+    remaining: int,
+    spec_draft_max: int,
+    acceptance_ewma: float,
+    is_greedy: bool,
+) -> int:
+    lib = _load()
+    return int(
+        lib.aura_ctrl_plan_spec_k(
+            int(remaining),
+            int(spec_draft_max),
+            float(acceptance_ewma),
+            1 if is_greedy else 0,
+        )
+    )
+
+
+__all__ = [
+    "available",
+    "lib_path",
+    "match_prefix",
+    "ngram_propose",
+    "plan_spec_k",
+    "should_halt",
+    "version",
+]
