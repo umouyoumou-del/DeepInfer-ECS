@@ -1,4 +1,4 @@
-"""Streaming LoRA fine-tuning of Ling-3.0 on a single accelerator (the MimiCat V2 trainer core).
+"""Streaming LoRA fine-tuning of Ling-3.0 on a single accelerator (the MimiCat V1 trainer core).
 
 Memory model (124B total parameters, one 48 GB card):
 
@@ -47,6 +47,10 @@ class LoRAConfig:
     ce_chunk: int = 2048              # tokens per chunk of the LM-head cross-entropy
     kda_chunk: int = 16
     first_trained_layer: int = 0      # layers below this get no LoRA and no backward pass
+    loop_start: int = 0               # inclusive start layer of Sandwich Loop Core (e.g. 14 on 42L)
+    loop_end: int = 0                 # exclusive end layer of Sandwich Loop Core (e.g. 28 on 42L)
+    loop_max_r: int = 1               # total passes through Core (1 = disabled, 2..4 = Loop)
+    loop_halt_threshold: float = 0.85 # adaptive early-exit threshold (paired with init.ae ctrl_should_halt)
 
     @property
     def scale(self) -> float:
@@ -240,7 +244,27 @@ class Ling3LoRATrainer:
             for i in range(self.first, self.n_layers):
                 if cfg.is_moe(i):
                     self.expert_lora[i] = ExpertLoRA(cfg, lcfg.expert_rank, self.device, gen, test_std_b)
-        params = [t for ab in self.lora.values() for t in ab]
+        self.loop_enabled = (
+            lcfg.loop_max_r > 1
+            and 0 <= lcfg.loop_start < lcfg.loop_end <= cfg.num_hidden_layers
+        )
+        self.loop_params: dict[str, torch.Tensor] = {}
+        if self.loop_enabled:
+            extra_r = lcfg.loop_max_r - 1
+            init_alpha = float(test_std_b) if test_std_b else 0.0
+            self.loop_params["alpha"] = torch.full(
+                (extra_r,), init_alpha, device=self.device, dtype=torch.float32
+            ).requires_grad_(True)
+            self.loop_params["step_embed"] = torch.zeros(
+                (extra_r, cfg.hidden_size), device=self.device, dtype=torch.float32
+            ).requires_grad_(True)
+            self.loop_params["halt_w"] = torch.zeros(
+                (1, cfg.hidden_size), device=self.device, dtype=torch.float32
+            ).requires_grad_(True)
+            self.loop_params["halt_b"] = torch.zeros(
+                (1,), device=self.device, dtype=torch.float32
+            ).requires_grad_(True)
+        params = [t for ab in self.lora.values() for t in ab] + list(self.loop_params.values()) + list(self.loop_params.values())
         self.opt = torch.optim.AdamW(params, lr=lcfg.lr, betas=lcfg.betas, eps=lcfg.eps,
                                      weight_decay=lcfg.weight_decay)
 
@@ -404,8 +428,9 @@ class Ling3LoRATrainer:
         n_tok = int((tgt != -100).sum())
         denom = float(loss_denom or max(n_tok, 1))
         L = cfg.num_hidden_layers
-        # ---- forward without graphs, keep layer inputs
+        # ---- forward without graphs, keep layer inputs (supports Zero-Init Sandwich Loop)
         saved: list = [None] * L
+        loop_saved: list[tuple[torch.Tensor, list[torch.Tensor], torch.Tensor]] = []
         with torch.no_grad():
             x = F.embedding(ids, self.w("model.word_embeddings.weight"))
             for i in range(L):
@@ -413,6 +438,20 @@ class Ling3LoRATrainer:
                     saved[i] = x
                 el = self.expert_lora[i].to_device(False) if i in self.expert_lora else None
                 x = self.layer(i, x, docs, pos, el)
+                if self.loop_enabled and i == lc.loop_end - 1:
+                    for r in range(lc.loop_max_r - 1):
+                        x_base = x
+                        step_e = self.loop_params["step_embed"][r].to(x.dtype)
+                        x_cur = x_base + step_e
+                        core_ins: list[torch.Tensor] = []
+                        for ci in range(lc.loop_start, lc.loop_end):
+                            core_ins.append(x_cur)
+                            cel = self.expert_lora[ci].to_device(False) if ci in self.expert_lora else None
+                            x_cur = self.layer(ci, x_cur, docs, pos, cel)
+                        y_core = x_cur
+                        gate = torch.tanh(self.loop_params["alpha"][r]).to(x.dtype)
+                        x = x_base + gate * (y_core - x_base)
+                        loop_saved.append((x_base, core_ins, y_core))
         # ---- heads (with graph from the last hidden state)
         xl = x.detach().requires_grad_(True)
         hn = rmsnorm(xl, self.w("model.norm.weight"), cfg.rms_norm_eps)
@@ -439,6 +478,39 @@ class Ling3LoRATrainer:
         dx = xl.grad
         # ---- backward layer by layer (re-run one layer with autograd)
         for i in reversed(range(self.first, L)):
+            if self.loop_enabled and i == lc.loop_end - 1:
+                for r in reversed(range(lc.loop_max_r - 1)):
+                    x_base, core_ins, y_core = loop_saved[r]
+                    # Compute exact gradients through x = x_base + tanh(alpha[r]) * (y_core - x_base)
+                    alpha_param = self.loop_params["alpha"]
+                    g_val = torch.tanh(alpha_param[r])
+                    diff = (y_core - x_base).float()
+                    d_gate = (dx.float() * diff).sum()
+                    d_alpha = d_gate * (1.0 - g_val * g_val)
+                    if alpha_param.grad is None:
+                        alpha_param.grad = torch.zeros_like(alpha_param)
+                    alpha_param.grad[r].add_(d_alpha.detach())
+                    dx_base = dx * (1.0 - g_val.to(dx.dtype))
+                    dx_core = dx * g_val.to(dx.dtype)
+                    # Backprop through looped Core layers only when gate is non-zero
+                    if float(g_val.abs().item()) > 0.0:
+                        for offset, ci in reversed(list(enumerate(range(lc.loop_start, lc.loop_end)))):
+                            cxin = core_ins[offset].detach().requires_grad_(True)
+                            cel = self.expert_lora[ci].to_device(True) if ci in self.expert_lora else None
+                            cy = self.layer(ci, cxin, docs, pos, cel)
+                            cy.backward(dx_core)
+                            if cel is not None:
+                                self.expert_lora[ci].accumulate(cel)
+                            dx_core = cxin.grad
+                        # Accumulate step_embed[r] gradient and residual gradient into x_base
+                        se = self.loop_params["step_embed"]
+                        if se.grad is None:
+                            se.grad = torch.zeros_like(se)
+                        se.grad[r].add_(dx_core.float().sum(dim=0))
+                        dx = dx_base + dx_core
+                    else:
+                        dx = dx_base
+                loop_saved.clear()
             need_input_grad = i > self.first
             xin = saved[i].detach().requires_grad_(need_input_grad)
             el = self.expert_lora[i].to_device(True) if i in self.expert_lora else None
@@ -448,7 +520,10 @@ class Ling3LoRATrainer:
                 self.expert_lora[i].accumulate(el)
             dx = xin.grad if need_input_grad else None
             saved[i] = None
-        return {"loss": loss, "mtp_loss": mtp_loss, "tokens": n_tok}
+        out_metrics = {"loss": loss, "mtp_loss": mtp_loss, "tokens": n_tok}
+        if self.loop_enabled:
+            out_metrics["loop_alpha"] = [float(v) for v in self.loop_params["alpha"].detach().cpu().tolist()]
+        return out_metrics
 
     @torch.no_grad()
     def eval_loss(self, ids: torch.Tensor, labels: torch.Tensor, docs: list[tuple[int, int]]) -> dict:
@@ -462,6 +537,15 @@ class Ling3LoRATrainer:
         for i in range(L):
             el = self.expert_lora[i].to_device(False) if i in self.expert_lora else None
             x = self.layer(i, x, docs, pos, el)
+            if self.loop_enabled and i == self.lcfg.loop_end - 1:
+                for r in range(self.lcfg.loop_max_r - 1):
+                    x_base = x
+                    x_cur = x_base + self.loop_params["step_embed"][r].to(x.dtype)
+                    for ci in range(self.lcfg.loop_start, self.lcfg.loop_end):
+                        cel = self.expert_lora[ci].to_device(False) if ci in self.expert_lora else None
+                        x_cur = self.layer(ci, x_cur, docs, pos, cel)
+                    gate = torch.tanh(self.loop_params["alpha"][r]).to(x.dtype)
+                    x = x_base + gate * (x_cur - x_base)
         hn = rmsnorm(x, self.w("model.norm.weight"), cfg.rms_norm_eps)
         tgt = self.shifted_targets(labels, docs, 1)
         out = {"ce_sum": float(self._ce_chunks(hn, tgt, 1.0)), "tokens": int((tgt != -100).sum())}
@@ -519,7 +603,9 @@ class Ling3LoRATrainer:
 
     # -------------------------------------------------------------------------------------------- state
     def state_dict(self) -> dict:
-        sd = {"lora": {k: (a.detach().cpu(), b.detach().cpu()) for k, (a, b) in self.lora.items()},
+        sd = {"model_version": "MimiCat V1",
+              "lora": {k: (a.detach().cpu(), b.detach().cpu()) for k, (a, b) in self.lora.items()},
+              "loop_params": {k: v.detach().cpu() for k, v in self.loop_params.items()},
               "opt": self.opt.state_dict(), "lcfg": self.lcfg.__dict__}
         sd["expert_lora"] = {i: {"p": el.p, "m": el.m, "v": el.v, "step": el.step}
                              for i, el in self.expert_lora.items()}
@@ -529,6 +615,9 @@ class Ling3LoRATrainer:
         for k, (a, b) in sd["lora"].items():
             self.lora[k][0].data.copy_(a)
             self.lora[k][1].data.copy_(b)
+        for k, v in sd.get("loop_params", {}).items():
+            if k in self.loop_params:
+                self.loop_params[k].data.copy_(v)
         self.opt.load_state_dict(sd["opt"])
         for i, d in sd.get("expert_lora", {}).items():
             el = self.expert_lora[int(i)]
