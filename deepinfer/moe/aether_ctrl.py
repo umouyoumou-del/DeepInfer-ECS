@@ -92,6 +92,13 @@ def _load() -> ctypes.CDLL:
                     ctypes.c_double,
                 ]
                 lib.aura_ctrl_dspark_varlen_k.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_swa_replay_window"):
+                lib.aura_ctrl_swa_replay_window.argtypes = [
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                ]
+                lib.aura_ctrl_swa_replay_window.restype = ctypes.c_int
             _LIB = lib
             _LIB_PATH = cand
             return lib
@@ -201,6 +208,24 @@ def dspark_varlen_k(
     return k
 
 
+
+
+def swa_replay_window(prompt_len: int, *, keep_tokens: int = 140, compact: bool = True) -> int:
+    """SWA bounded suffix replay window compiled from init.ae."""
+    if prompt_len <= 0:
+        return 0
+    lib = _load()
+    if hasattr(lib, "aura_ctrl_swa_replay_window"):
+        return int(
+            lib.aura_ctrl_swa_replay_window(
+                int(prompt_len), int(keep_tokens), 1 if compact else 0
+            )
+        )
+    if not compact or keep_tokens <= 0 or prompt_len <= keep_tokens:
+        return int(prompt_len)
+    return int(keep_tokens)
+
+
 __all__ = [
     "available",
     "dspark_varlen_k",
@@ -209,5 +234,6 @@ __all__ = [
     "ngram_propose",
     "plan_spec_k",
     "should_halt",
+    "swa_replay_window",
     "version",
 ]

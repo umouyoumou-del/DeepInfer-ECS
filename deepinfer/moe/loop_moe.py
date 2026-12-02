@@ -276,6 +276,7 @@ class LoopMoEModel(nn.Module):
         loops: int | None = None,
         adaptive: bool = False,
         cache: dict[str, Any] | None = None,
+        yoco_keep_tokens: int | None = None,
     ) -> tuple[torch.Tensor, dict[str, Any]]:
         if cache is None:
             cache = {"prelude": [None] * len(self.prelude), "core": [None] * len(self.core), "coda": [None] * len(self.coda)}
@@ -319,6 +320,13 @@ class LoopMoEModel(nn.Module):
                             _, cache["core"][idx] = layer.attn(layer.norm1(h), cache["core"][idx], commit_kv=True)
                     break
 
+        yoco_dropped = 0
+        if yoco_keep_tokens is not None and h.shape[1] > 1:
+            from deepinfer.moe.swa_replay import slice_prefill_suffix
+
+            h, yoco_dropped = slice_prefill_suffix(
+                h, keep_tokens=int(yoco_keep_tokens), compact=True
+            )
         for idx, layer in enumerate(self.coda):
             h, cache["coda"][idx], _ = layer(h, cache["coda"][idx], commit_kv=True)
 
@@ -327,6 +335,7 @@ class LoopMoEModel(nn.Module):
             "executed_loops": executed_loops,
             "effective_layers": self.cfg.effective_layers(executed_loops),
             "loop_expert_history": loop_expert_history,
+            "yoco_dropped_prefix": yoco_dropped,
             "cache": cache,
         }
         return logits, info
