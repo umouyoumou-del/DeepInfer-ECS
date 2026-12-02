@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="DeepInfer-ECS 1.3.0"
+           Manufacturer="DeepInfer-ECS contributors"
+           Version="1.3.0"
+           UpgradeCode="{920379CB-B1C2-4DB9-9240-6850582F1077}"
+           Language="1033">
+
+    <Package InstallerVersion="405"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Description="DeepInfer-ECS 1.3.0: ECS Inference Coordinator, Launcher and Source Package" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of DeepInfer-ECS is already installed." />
+    <Media Id="1" Cabinet="deepinfer.cab" EmbedCab="yes" />
+
+    <Property Id="ARPHELPLINK" Value="https://github.com/umouyoumou-del/DeepInfer-ECS" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/umouyoumou-del/DeepInfer-ECS" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="DeepInfer-ECS">
+          <Component Id="LauncherExe" Guid="{6F1B0C2E-8A54-4C7D-9E31-2D5C7A4B9F10}" Win64="yes">
+            <File Id="launcher_exe" Source="installer/stage/deepinfer-ecs.exe" KeyPath="yes" />
+          </Component>
+
+          <Component Id="AppPayload" Guid="{A7D3E914-52B8-4F60-B0C7-8E1F3A6D2C45}" Win64="yes">
+            <File Id="app_zip" Source="installer/stage/app.zip" KeyPath="yes" />
+          </Component>
+
+          <Component Id="RootDocuments" Guid="{C4E82B60-1F37-4A85-9D2E-7B93F5C08A16}" Win64="yes">
+            <File Id="readme_md" Source="README.md" KeyPath="yes" />
+            <File Id="license_file" Source="LICENSE" />
+            <File Id="notice_file" Source="NOTICE" />
+            <File Id="commercial_license_md" Source="COMMERCIAL-LICENSE.md" />
+          </Component>
+        </Directory>
+      </Directory>
+
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="AppMenuFolder" Name="DeepInfer-ECS">
+          <Component Id="StartMenuShortcuts" Guid="{2B95D7A3-6C18-4E42-8F5B-0A4719C3DE88}" Win64="yes">
+            <Shortcut Id="ServerShortcut"
+                      Name="DeepInfer-ECS Server"
+                      Description="Start DeepInfer-ECS Web UI and OpenAI-compatible API"
+                      Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                      Arguments="server"
+                      WorkingDirectory="INSTALLFOLDER" />
+            <Shortcut Id="CliShortcut"
+                      Name="DeepInfer-ECS CLI"
+                      Description="Chat with local models in terminal"
+                      Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                      Arguments="cli"
+                      WorkingDirectory="INSTALLFOLDER" />
+            <Shortcut Id="BenchShortcut"
+                      Name="DeepInfer-ECS Bench"
+                      Description="Run prefill and decode benchmarks"
+                      Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                      Arguments="bench"
+                      WorkingDirectory="INSTALLFOLDER" />
+            <Shortcut Id="InfoShortcut"
+                      Name="DeepInfer-ECS Info"
+                      Description="Show GPU, CUDA, PyTorch, AURA, and Aether-Ctrl status"
+                      Target="[INSTALLFOLDER]deepinfer-ecs.exe"
+                      Arguments="info"
+                      WorkingDirectory="INSTALLFOLDER" />
+            <Shortcut Id="UninstallShortcut"
+                      Name="Uninstall DeepInfer-ECS"
+                      Target="[System64Folder]msiexec.exe"
+                      Arguments="/x [ProductCode]" />
+            <RegistryValue Root="HKCU" Key="Software\DeepInfer-ECS\Installer" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Complete" Title="DeepInfer-ECS" Description="DeepInfer-ECS 1.3.0 Launcher, Source Package and Licenses" Level="1">
+      <ComponentRef Id="LauncherExe" />
+      <ComponentRef Id="AppPayload" />
+      <ComponentRef Id="RootDocuments" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+  </Product>
+</Wix>
