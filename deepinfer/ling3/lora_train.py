@@ -209,9 +209,17 @@ class ExpertLoRA:
         if self.grad is None:
             return
         self.step += 1
+        from deepinfer.moe import aura_backend
+        use_aura = aura_backend.has_ling3_int4()
         b1, b2 = betas
         c1, c2 = 1 - b1 ** self.step, 1 - b2 ** self.step
         for n in self.NAMES:
+            if use_aura and aura_backend.adamw_step_f32(
+                self.p[n], self.grad[n], self.m[n], self.v[n],
+                lr=lr, betas=(b1, b2), eps=eps, weight_decay=wd,
+                step=self.step, grad_scale=grad_scale,
+            ):
+                continue
             g = self.grad[n] * grad_scale
             self.m[n].mul_(b1).add_(g, alpha=1 - b1)
             self.v[n].mul_(b2).addcmul_(g, g, value=1 - b2)
@@ -268,7 +276,7 @@ class Ling3LoRATrainer:
             self.loop_params["halt_b"] = torch.zeros(
                 (1,), device=self.device, dtype=torch.float32
             ).requires_grad_(True)
-        params = [t for ab in self.lora.values() for t in ab] + list(self.loop_params.values()) + list(self.loop_params.values())
+        params = [t for ab in self.lora.values() for t in ab] + list(self.loop_params.values())
         self.opt = torch.optim.AdamW(params, lr=lcfg.lr, betas=lcfg.betas, eps=lcfg.eps,
                                      weight_decay=lcfg.weight_decay)
 
@@ -375,10 +383,27 @@ class Ling3LoRATrainer:
         else:
             idx, wts = route(h, self.w(p + "gate.weight"), self.w(p + "gate.expert_bias"), cfg)
             num_e = cfg.num_experts
-        w_gu, w_d = self.experts.dequant(i, h.dtype)
-        out = grouped_moe(h, idx, wts, lambda e: (w_gu.index_select(0, e), w_d.index_select(0, e)),
-                          num_e, cfg.moe_intermediate_size, cfg.expert_limit(i), elora,
-                          self.lcfg.expert_scale).to(h.dtype)
+        used_aura = False
+        if i not in self.experts.resident and elora is None and i in self.experts.host:
+            from deepinfer.moe import aura_backend
+            if aura_backend.has_ling3_int4():
+                gu_q, gu_s, d_q, d_s = self.experts.host[i]
+                if torch.is_grad_enabled() and (h.requires_grad or wts.requires_grad):
+                    out = aura_backend.ling3_int4_moe_autograd(
+                        h, idx, wts, gu_q, gu_s, d_q, d_s,
+                        group_size=cfg.int4_group_size, swiglu_limit=cfg.expert_limit(i),
+                    ).to(h.dtype)
+                else:
+                    out = aura_backend.ling3_int4_moe(
+                        h, gu_q, gu_s, d_q, d_s, idx, wts,
+                        group_size=cfg.int4_group_size, swiglu_limit=cfg.expert_limit(i),
+                    ).to(h.dtype)
+                used_aura = True
+        if not used_aura:
+            w_gu, w_d = self.experts.dequant(i, h.dtype)
+            out = grouped_moe(h, idx, wts, lambda e: (w_gu.index_select(0, e), w_d.index_select(0, e)),
+                              num_e, cfg.moe_intermediate_size, cfg.expert_limit(i), elora,
+                              self.lcfg.expert_scale).to(h.dtype)
         if cfg.num_shared_experts:
             out = out + self._swiglu(h, p + "shared_experts.", cfg.shared_limit(i))
         return out

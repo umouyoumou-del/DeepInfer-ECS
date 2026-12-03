@@ -3,8 +3,8 @@
 Loads ``libaura_ctrl.so`` — compiled directly from ``AURA/init.ae`` via
 ``aether emit init.ae`` + ``go build -buildmode=c-shared`` — so DeepInfer-ECS's
 CPU control plane (N-gram speculative drafting, prefix verification, adaptive
-draft-length planning, and Loop MoE early-exit halting) genuinely executes
-the Aether source in ``init.ae``.
+draft-length planning, Loop MoE early-exit halting, and Ling-3.0 / MimiCat V1
+host-MoE & streaming LoRA chunk scheduling) genuinely executes ``init.ae``.
 """
 
 from __future__ import annotations
@@ -99,6 +99,21 @@ def _load() -> ctypes.CDLL:
                     ctypes.c_int,
                 ]
                 lib.aura_ctrl_swa_replay_window.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_ling3_prefer_host_moe"):
+                lib.aura_ctrl_ling3_prefer_host_moe.argtypes = [
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_double,
+                    ctypes.c_int,
+                ]
+                lib.aura_ctrl_ling3_prefer_host_moe.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_lora_stream_chunk_tokens"):
+                lib.aura_ctrl_lora_stream_chunk_tokens.argtypes = [
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                ]
+                lib.aura_ctrl_lora_stream_chunk_tokens.restype = ctypes.c_int
             _LIB = lib
             _LIB_PATH = cand
             return lib
@@ -174,8 +189,6 @@ def plan_spec_k(
     )
 
 
-
-
 def dspark_varlen_k(
     confidences: Sequence[float],
     max_k: int,
@@ -195,7 +208,6 @@ def dspark_varlen_k(
                 c_arr, n, int(max_k), float(min_cum_conf), float(min_step_conf)
             )
         )
-    # Fallback if an older libaura_ctrl.so is loaded
     cum = 1.0
     k = 0
     for c in confidences[:max_k]:
@@ -206,8 +218,6 @@ def dspark_varlen_k(
             break
         k += 1
     return k
-
-
 
 
 def swa_replay_window(prompt_len: int, *, keep_tokens: int = 140, compact: bool = True) -> int:
@@ -226,10 +236,47 @@ def swa_replay_window(prompt_len: int, *, keep_tokens: int = 140, compact: bool 
     return int(keep_tokens)
 
 
+def ling3_prefer_host_moe(
+    n_tokens: int,
+    *,
+    layer_bytes_mb: int = 1433,
+    pcie_gbps: float = 16.0,
+    cpu_threads: int = 8,
+) -> bool:
+    """Decide whether a host-resident INT4 MoE layer executes faster on host AURA vs PCIe copy."""
+    if available():
+        lib = _load()
+        if hasattr(lib, "aura_ctrl_ling3_prefer_host_moe"):
+            return (
+                int(
+                    lib.aura_ctrl_ling3_prefer_host_moe(
+                        int(n_tokens), int(layer_bytes_mb), float(pcie_gbps), int(cpu_threads)
+                    )
+                )
+                != 0
+            )
+    return n_tokens <= 64
+
+
+def lora_stream_chunk_tokens(seq_len: int, *, vram_free_mb: int = 4096, hidden_size: int = 2048) -> int:
+    """Size the token chunk for streaming LoRA / CE backward within available VRAM."""
+    if available():
+        lib = _load()
+        if hasattr(lib, "aura_ctrl_lora_stream_chunk_tokens"):
+            return int(
+                lib.aura_ctrl_lora_stream_chunk_tokens(
+                    int(seq_len), int(vram_free_mb), int(hidden_size)
+                )
+            )
+    return max(128, min(int(seq_len), 2048))
+
+
 __all__ = [
     "available",
     "dspark_varlen_k",
     "lib_path",
+    "ling3_prefer_host_moe",
+    "lora_stream_chunk_tokens",
     "match_prefix",
     "ngram_propose",
     "plan_spec_k",

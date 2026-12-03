@@ -263,17 +263,38 @@ class _Model(Ling3Reference):
         x = h.reshape(-1, D)
         idx, wts = route(x, self.w(p + "gate.weight"), self.w(p + "gate.expert_bias"), cfg)
         g = cfg.int4_group_size
-        whole = self.bank.fetch_layer(layer) if x.shape[0] >= self.WHOLE_LAYER_TOKENS else None
+        el = self.elora.get(layer)
+        used_aura = False
+        if layer not in self.bank.on_device and el is None:
+            from deepinfer.moe import aether_ctrl, aura_backend
+            if aura_backend.has_ling3_int4():
+                gu_q_h, gu_s_h, d_q_h, d_s_h = self.bank.layers[layer]
+                prefer_host = self.device.type == "cpu"
+                if not prefer_host:
+                    layer_mb = max(1, int((gu_q_h.numel() * 4 + d_q_h.numel() * 4) // (1024 * 1024)))
+                    prefer_host = aether_ctrl.ling3_prefer_host_moe(
+                        int(x.shape[0]),
+                        layer_bytes_mb=layer_mb,
+                        cpu_threads=aura_backend.info()["active_threads"],
+                    )
+                if prefer_host:
+                    y = aura_backend.ling3_int4_moe(
+                        x, gu_q_h, gu_s_h, d_q_h, d_s_h, idx, wts,
+                        group_size=g, swiglu_limit=cfg.expert_limit(layer),
+                    ).to(h.dtype)
+                    used_aura = True
+        if not used_aura:
+            whole = self.bank.fetch_layer(layer) if x.shape[0] >= self.WHOLE_LAYER_TOKENS else None
 
-        def dequant(experts):
-            if whole is not None:
-                e = experts.contiguous()                    # MUSA mis-reads strided index tensors
-                gu_q, gu_s, d_q, d_s = (t.index_select(0, e) for t in whole)
-            else:
-                gu_q, gu_s, d_q, d_s = self.bank.gather(layer, experts)
-            return int4_dequant(gu_q, gu_s, g, h.dtype), int4_dequant(d_q, d_s, g, h.dtype)
-        y = grouped_moe(x, idx, wts, dequant, cfg.num_experts, cfg.moe_intermediate_size,
-                        cfg.expert_limit(layer), self.elora.get(layer), self.escale).to(h.dtype)
+            def dequant(experts):
+                if whole is not None:
+                    e = experts.contiguous()                    # MUSA mis-reads strided index tensors
+                    gu_q, gu_s, d_q, d_s = (t.index_select(0, e) for t in whole)
+                else:
+                    gu_q, gu_s, d_q, d_s = self.bank.gather(layer, experts)
+                return int4_dequant(gu_q, gu_s, g, h.dtype), int4_dequant(d_q, d_s, g, h.dtype)
+            y = grouped_moe(x, idx, wts, dequant, cfg.num_experts, cfg.moe_intermediate_size,
+                            cfg.expert_limit(layer), el, self.escale).to(h.dtype)
         if cfg.num_shared_experts:
             y = y + swiglu(x, self.w(p + "shared_experts.gate_proj.weight"), self.w(p + "shared_experts.up_proj.weight"),
                            self.w(p + "shared_experts.down_proj.weight"), cfg.shared_limit(layer))

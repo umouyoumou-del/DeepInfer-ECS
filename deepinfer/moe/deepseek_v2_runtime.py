@@ -1658,6 +1658,17 @@ class DeepSeekV2LiteGGUFRuntime:
         self._cpu_gguf_file: Any = None
         self._cpu_gguf_mmap: mmap.mmap | None = None
         self._cpu_pinned_in: torch.Tensor | None = None
+        try:
+            if (
+                isinstance(self.expert_store.index, GGUFIndex)
+                and Path(self.gguf_path).is_file()
+            ):
+                self._cpu_gguf_file = open(self.gguf_path, "rb")
+                self._cpu_gguf_mmap = mmap.mmap(
+                    self._cpu_gguf_file.fileno(), 0, access=mmap.ACCESS_READ
+                )
+        except Exception:  # noqa: BLE001
+            self._cpu_gguf_mmap = None
         if (
             self.is_cpu
             or self.requested_cpu_experts_per_layer > 0
@@ -1666,17 +1677,6 @@ class DeepSeekV2LiteGGUFRuntime:
             from deepinfer.moe import cpu_avx2
 
             self.cpu_avx2_available = cpu_avx2.available()
-            try:
-                if (
-                    isinstance(self.expert_store.index, GGUFIndex)
-                    and Path(self.gguf_path).is_file()
-                ):
-                    self._cpu_gguf_file = open(self.gguf_path, "rb")
-                    self._cpu_gguf_mmap = mmap.mmap(
-                        self._cpu_gguf_file.fileno(), 0, access=mmap.ACCESS_READ
-                    )
-            except Exception:  # noqa: BLE001
-                self._cpu_gguf_mmap = None
             if (not self.is_cpu) and self.requested_cpu_experts_per_layer > 0:
                 self._cpu_compute_executor = concurrent.futures.ThreadPoolExecutor(
                     max_workers=1,
@@ -1893,7 +1893,7 @@ class DeepSeekV2LiteGGUFRuntime:
     ) -> None:
         target = self.device if device is None else device
         resolved_dtype = self.compute_dtype if dtype is None else dtype
-        if target.type == "cpu" and self.is_cpu:
+        if target.type == "cpu":
             try:
                 from deepinfer.moe import aura_backend
 
@@ -2199,7 +2199,7 @@ class DeepSeekV2LiteGGUFRuntime:
             lm_head = self._read_weight(
                 "output.weight", device=torch.device("cpu"), dtype=torch.float32
             )
-        if self.lm_head_device == "cpu" and self.is_cpu:
+        if self.lm_head_device == "cpu":
             try:
                 from deepinfer.moe import aura_backend
 

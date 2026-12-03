@@ -2,7 +2,12 @@
 
 Locates or compiles ``libaura.so`` (x86_64 SSE2/SSE4.2/AVX/AVX2+FMA/AVX-512F/AVX-512 VNNI,
 ARM64 NEON/SVE, RISC-V RVV, LoongArch LSX, or OpenMP scalar fallback) and exposes PyTorch
-tensor wrappers for quantized GEMV, fused MoE SwiGLU, dequantization, and FlashAttention SDPA.
+tensor wrappers for:
+  - GGUF quantized GEMV & fused MoE SwiGLU (Q4_K / Q8_0) + cross-device hybrid ``bind_linear``
+  - FlashAttention GQA & asymmetric MLA SDPA
+  - Ling-3.0 / MimiCat V1 ``compressed-tensors`` ``pack-quantized`` INT4 linear, Clamped SwiGLU
+    Grouped MoE forward, activation-free exact ``dx``/``dwts`` autograd backward, and single-pass
+    SIMD host AdamW (AURA >= v2.1.0).
 """
 
 from __future__ import annotations
@@ -13,7 +18,6 @@ import math
 import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -58,18 +62,38 @@ def _candidate_dirs() -> list[Path]:
     return dirs
 
 
+def _exec_safe_cache_dir(aura_dir: Path) -> Path:
+    """Return a dlopen-safe cache directory (never /tmp, which may be mounted noexec)."""
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".cache")
+    for cand in (base / "aura", aura_dir / "build"):
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            return cand
+        except OSError:
+            continue
+    return aura_dir
+
+
 def _compile_from_dir(aura_dir: Path) -> Path | None:
     src = aura_dir / "src" / "aura.cpp"
+    v21 = aura_dir / "src" / "aura_v21_ling3_int4.cpp"
     inc = aura_dir / "include"
     if not (src.exists() and (inc / "aura.h").exists()):
         return None
     compiler = os.environ.get("DEEPINFER_CPU_AVX2_COMPILER") or shutil.which("g++")
     if not compiler:
         return None
-    digest = hashlib.sha1(src.read_bytes() + (inc / "aura.h").read_bytes()).hexdigest()[:10]
+    srcs = [src] + ([v21] if v21.exists() else [])
+    hasher = hashlib.sha1((inc / "aura.h").read_bytes())
+    newest_mtime = (inc / "aura.h").stat().st_mtime
+    for s in srcs:
+        hasher.update(s.read_bytes())
+        newest_mtime = max(newest_mtime, s.stat().st_mtime)
+    digest = hasher.hexdigest()[:10]
     suffix = ".dll" if os.name == "nt" else ".so"
-    target = Path(tempfile.gettempdir()) / f"libaura_{digest}{suffix}"
-    if target.exists() and target.stat().st_mtime >= src.stat().st_mtime:
+    target = _exec_safe_cache_dir(aura_dir) / f"libaura_{digest}{suffix}"
+    if target.exists() and target.stat().st_mtime >= newest_mtime:
         return target
     cmd = [
         compiler,
@@ -81,7 +105,7 @@ def _compile_from_dir(aura_dir: Path) -> Path | None:
         "-shared",
         "-o",
         str(target),
-        str(src),
+        *(str(s) for s in srcs),
     ]
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
     if res.returncode != 0:
@@ -160,6 +184,43 @@ def _bind(lib: ctypes.CDLL) -> ctypes.CDLL:
             ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
             ctypes.c_float, ctypes.c_int,
         ]
+    # v2.1.0 Ling-3.0 / MimiCat V1 INT4 MoE & Streaming LoRA
+    if hasattr(lib, "aura_dequant_pack_int4_bf16_f32"):
+        lib.aura_dequant_pack_int4_bf16_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_dequant_pack_int4_bf16_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_gemm_pack_int4_bf16_f32"):
+        lib.aura_gemm_pack_int4_bf16_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_gemm_pack_int4_bf16_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_moe_ling3_int4_grouped_f32"):
+        lib.aura_moe_ling3_int4_grouped_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, ctypes.c_float,
+        ]
+        lib.aura_moe_ling3_int4_grouped_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_moe_ling3_int4_bwd_dx_f32"):
+        lib.aura_moe_ling3_int4_bwd_dx_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, ctypes.c_float,
+        ]
+        lib.aura_moe_ling3_int4_bwd_dx_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_opt_adamw_step_f32"):
+        lib.aura_opt_adamw_step_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_size_t, ctypes.c_float, ctypes.c_float, ctypes.c_float,
+            ctypes.c_float, ctypes.c_float, ctypes.c_int, ctypes.c_float,
+        ]
+        lib.aura_opt_adamw_step_f32.restype = ctypes.c_int
     return lib
 
 
@@ -188,6 +249,18 @@ def available() -> bool:
         return False
 
 
+def has_ling3_int4() -> bool:
+    """Return True if AURA >= v2.1.0 Ling-3.0 / MimiCat V1 INT4 MoE & LoRA kernels are loaded."""
+    if not available():
+        return False
+    lib = _load()
+    return (
+        hasattr(lib, "aura_moe_ling3_int4_grouped_f32")
+        and hasattr(lib, "aura_moe_ling3_int4_bwd_dx_f32")
+        and hasattr(lib, "aura_opt_adamw_step_f32")
+    )
+
+
 def info() -> dict[str, Any]:
     lib = _load()
     st = _AuraInfo()
@@ -204,6 +277,7 @@ def info() -> dict[str, Any]:
         "supported_isas": supported,
         "logical_cores": int(st.logical_cores),
         "active_threads": int(st.active_threads),
+        "ling3_int4": has_ling3_int4(),
         "lib_path": str(_LIB_PATH) if _LIB_PATH else "",
     }
 
@@ -377,12 +451,7 @@ def sdpa(
     scale: float | None = None,
     causal: bool = True,
 ) -> torch.Tensor:
-    """CPU FlashAttention / GQA scaled dot-product attention via AURA.
-
-    Shapes:
-      q: ``[q_len, n_heads, head_dim]``
-      k, v: ``[kv_len, n_kv_heads, head_dim]``
-    """
+    """CPU FlashAttention / GQA scaled dot-product attention via AURA."""
     lib = _load()
     if not hasattr(lib, "aura_sdpa_f32"):
         raise NotImplementedError("Loaded libaura does not export aura_sdpa_f32 (requires AURA >= 0.3)")
@@ -409,10 +478,6 @@ def sdpa(
         1 if causal else 0,
     )
     return out
-
-
-
-
 
 
 def gemm_f32(a: torch.Tensor, b_nt: torch.Tensor) -> torch.Tensor:
@@ -444,13 +509,7 @@ def sdpa_mla(
     scale: float | None = None,
     causal: bool = True,
 ) -> torch.Tensor:
-    """CPU FlashAttention for MLA / asymmetric head dims (qk_dim != v_dim) via AURA.
-
-    Shapes:
-      q: ``[q_len, n_heads, qk_dim]``
-      k: ``[kv_len, n_kv_heads, qk_dim]``
-      v: ``[kv_len, n_kv_heads, v_dim]``
-    """
+    """CPU FlashAttention for MLA / asymmetric head dims (qk_dim != v_dim) via AURA."""
     lib = _load()
     if not hasattr(lib, "aura_sdpa_mla_f32"):
         raise NotImplementedError("Loaded libaura does not export aura_sdpa_mla_f32")
@@ -508,19 +567,25 @@ def bind_linear(
     out_features: int,
     in_features: int,
 ) -> None:
-    """Bind an nn.Linear's forward() to run AURA quantized GEMV directly on CPU."""
+    """Bind an nn.Linear's forward() to run AURA quantized GEMV on CPU (preserving input device & dtype)."""
     qtype = quant_type.upper()
     if qtype == "F32":
         w_f32 = packed.detach().to(device="cpu", dtype=torch.float32).contiguous()
         rows = int(out_features)
         cols = int(in_features)
+
         def _aura_f32_forward(x: torch.Tensor) -> torch.Tensor:
             orig_shape = x.shape
             orig_dtype = x.dtype
+            orig_device = x.device
             out = gemm_f32(x.reshape(-1, cols), w_f32)
             if getattr(module, "bias", None) is not None:
                 out = out + module.bias.detach().to(device="cpu", dtype=torch.float32)
-            return out.reshape(*orig_shape[:-1], rows).to(dtype=orig_dtype)
+            res = out.reshape(*orig_shape[:-1], rows)
+            if orig_device.type != "cpu" or orig_dtype != torch.float32:
+                return res.to(device=orig_device, dtype=orig_dtype)
+            return res
+
         module._aura_qtype = "F32"
         module.forward = _aura_f32_forward
         return
@@ -537,26 +602,339 @@ def bind_linear(
     def _aura_linear_forward(x: torch.Tensor) -> torch.Tensor:
         orig_shape = x.shape
         orig_dtype = x.dtype
+        orig_device = x.device
         x2d = x.reshape(-1, cols)
         out = gemv_fn(packed_cpu, x2d, rows=rows, cols=cols)
         if getattr(module, "bias", None) is not None:
             out = out + module.bias.detach().to(device="cpu", dtype=torch.float32)
-        return out.reshape(*orig_shape[:-1], rows).to(dtype=orig_dtype)
+        res = out.reshape(*orig_shape[:-1], rows)
+        if orig_device.type != "cpu" or orig_dtype != torch.float32:
+            return res.to(device=orig_device, dtype=orig_dtype)
+        return res
 
     module._aura_packed = packed_cpu
     module._aura_qtype = qtype
     module.forward = _aura_linear_forward
 
 
+# ---------------------------------------------------------------------------
+# AURA v2.1.0: Ling-3.0 / MimiCat V1 INT4 Linear, Grouped MoE & Streaming LoRA
+# ---------------------------------------------------------------------------
+
+def _prep_host_int4(w_packed: torch.Tensor, w_scale: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    wp = w_packed if (w_packed.device.type == "cpu" and w_packed.dtype == torch.int32 and w_packed.is_contiguous()) \
+        else w_packed.detach().to(device="cpu", dtype=torch.int32).contiguous()
+    ws = w_scale if (w_scale.device.type == "cpu" and w_scale.dtype == torch.bfloat16 and w_scale.is_contiguous()) \
+        else w_scale.detach().to(device="cpu", dtype=torch.bfloat16).contiguous()
+    return wp, ws
+
+
+def dequant_pack_int4(
+    w_packed: torch.Tensor,
+    w_scale: torch.Tensor,
+    *,
+    group_size: int = 32,
+    dtype: torch.dtype = torch.float32,
+) -> torch.Tensor:
+    """Dequantize compressed-tensors pack-quantized INT4 [rows, cols//8] + BF16 scales via AURA."""
+    lib = _load()
+    if not hasattr(lib, "aura_dequant_pack_int4_bf16_f32"):
+        raise NotImplementedError("Loaded libaura lacks aura_dequant_pack_int4_bf16_f32 (requires AURA >= 2.1.0)")
+    wp, ws = _prep_host_int4(w_packed, w_scale)
+    lead = wp.shape[:-1]
+    cols = int(wp.shape[-1]) * 8
+    rows = int(wp.numel() // wp.shape[-1])
+    out = torch.empty((*lead, cols), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_dequant_pack_int4_bf16_f32(
+            ctypes.c_void_p(wp.data_ptr()),
+            ctypes.c_void_p(ws.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            rows,
+            cols,
+            int(group_size),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_dequant_pack_int4_bf16_f32 failed with code {rc}")
+    if w_packed.device.type != "cpu" or dtype != torch.float32:
+        return out.to(device=w_packed.device, dtype=dtype)
+    return out
+
+
+def ling3_int4_linear(
+    x: torch.Tensor,
+    w_packed: torch.Tensor,
+    w_scale: torch.Tensor,
+    *,
+    group_size: int = 32,
+    trans_w: bool = False,
+) -> torch.Tensor:
+    """Fused pack-quantized INT4 linear: Y = X @ W^T (trans_w=False) or X @ W (trans_w=True)."""
+    lib = _load()
+    if not hasattr(lib, "aura_gemm_pack_int4_bf16_f32"):
+        raise NotImplementedError("Loaded libaura lacks aura_gemm_pack_int4_bf16_f32 (requires AURA >= 2.1.0)")
+    wp, ws = _prep_host_int4(w_packed, w_scale)
+    orig_shape = x.shape
+    orig_device = x.device
+    orig_dtype = x.dtype
+    n_out = int(wp.shape[0])
+    k_in = int(wp.shape[1]) * 8
+    in_dim = n_out if trans_w else k_in
+    out_dim = k_in if trans_w else n_out
+    x2d = x.detach().reshape(-1, in_dim)
+    if x2d.device.type != "cpu" or x2d.dtype != torch.float32 or not x2d.is_contiguous():
+        x2d = x2d.to(device="cpu", dtype=torch.float32).contiguous()
+    m = int(x2d.shape[0])
+    out = torch.empty((m, out_dim), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_gemm_pack_int4_bf16_f32(
+            ctypes.c_void_p(wp.data_ptr()),
+            ctypes.c_void_p(ws.data_ptr()),
+            ctypes.c_void_p(x2d.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            m,
+            n_out,
+            k_in,
+            int(group_size),
+            1 if trans_w else 0,
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_gemm_pack_int4_bf16_f32 failed with code {rc}")
+    res = out.reshape(*orig_shape[:-1], out_dim)
+    if orig_device.type != "cpu" or orig_dtype != torch.float32:
+        return res.to(device=orig_device, dtype=orig_dtype)
+    return res
+
+
+def ling3_int4_moe(
+    x: torch.Tensor,
+    gu_packed: torch.Tensor,
+    gu_scale: torch.Tensor,
+    down_packed: torch.Tensor,
+    down_scale: torch.Tensor,
+    topk_idx: torch.Tensor,
+    topk_weights: torch.Tensor,
+    *,
+    group_size: int = 32,
+    swiglu_limit: float | None = None,
+) -> torch.Tensor:
+    """Execute host-resident Ling-3.0 / MimiCat V1 INT4 Grouped MoE in-situ via AURA (returns fp32 on x.device)."""
+    lib = _load()
+    if not hasattr(lib, "aura_moe_ling3_int4_grouped_f32"):
+        raise NotImplementedError("Loaded libaura lacks aura_moe_ling3_int4_grouped_f32 (requires AURA >= 2.1.0)")
+    gup, gus = _prep_host_int4(gu_packed, gu_scale)
+    dp, ds = _prep_host_int4(down_packed, down_scale)
+    orig_device = x.device
+    t_tokens, d_hidden = int(x.shape[0]), int(x.shape[1])
+    n_experts = int(gup.shape[0])
+    inter_size = int(gup.shape[1]) // 2
+    k_top = int(topk_idx.shape[1])
+
+    xc = x.detach()
+    if xc.device.type != "cpu" or xc.dtype != torch.float32 or not xc.is_contiguous():
+        xc = xc.to(device="cpu", dtype=torch.float32).contiguous()
+    ic = topk_idx.detach()
+    if ic.device.type != "cpu" or ic.dtype != torch.int32 or not ic.is_contiguous():
+        ic = ic.to(device="cpu", dtype=torch.int32).contiguous()
+    wc = topk_weights.detach()
+    if wc.device.type != "cpu" or wc.dtype != torch.float32 or not wc.is_contiguous():
+        wc = wc.to(device="cpu", dtype=torch.float32).contiguous()
+
+    out = torch.empty((t_tokens, d_hidden), dtype=torch.float32, device="cpu")
+    lim = float(swiglu_limit) if (swiglu_limit is not None and swiglu_limit > 0.0) else 0.0
+    rc = int(
+        lib.aura_moe_ling3_int4_grouped_f32(
+            ctypes.c_void_p(gup.data_ptr()),
+            ctypes.c_void_p(gus.data_ptr()),
+            ctypes.c_void_p(dp.data_ptr()),
+            ctypes.c_void_p(ds.data_ptr()),
+            ctypes.c_void_p(xc.data_ptr()),
+            ctypes.c_void_p(ic.data_ptr()),
+            ctypes.c_void_p(wc.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            t_tokens,
+            d_hidden,
+            inter_size,
+            n_experts,
+            k_top,
+            int(group_size),
+            ctypes.c_float(lim),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_moe_ling3_int4_grouped_f32 failed with code {rc}")
+    return out.to(device=orig_device) if orig_device.type != "cpu" else out
+
+
+class _AuraLing3Int4MoEAutograd(torch.autograd.Function):
+    @staticmethod
+    def forward(  # type: ignore[override]
+        ctx,
+        x: torch.Tensor,
+        topk_weights: torch.Tensor,
+        gu_packed: torch.Tensor,
+        gu_scale: torch.Tensor,
+        down_packed: torch.Tensor,
+        down_scale: torch.Tensor,
+        topk_idx: torch.Tensor,
+        group_size: int,
+        swiglu_limit: float | None,
+    ) -> torch.Tensor:
+        gup, gus = _prep_host_int4(gu_packed, gu_scale)
+        dp, ds = _prep_host_int4(down_packed, down_scale)
+        xc = x.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        ic = topk_idx.detach().to(device="cpu", dtype=torch.int32).contiguous()
+        wc = topk_weights.detach().to(device="cpu", dtype=torch.float32).contiguous()
+
+        ctx.save_for_backward(xc, ic, wc)
+        ctx.weights = (gup, gus, dp, ds)
+        ctx.group_size = int(group_size)
+        ctx.swiglu_limit = float(swiglu_limit) if (swiglu_limit is not None and swiglu_limit > 0.0) else 0.0
+        ctx.x_meta = (x.device, x.dtype)
+        ctx.w_meta = (topk_weights.device, topk_weights.dtype)
+
+        out = ling3_int4_moe(
+            xc, gup, gus, dp, ds, ic, wc, group_size=group_size, swiglu_limit=swiglu_limit
+        )
+        return out.to(device=x.device) if x.device.type != "cpu" else out
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):  # type: ignore[override]
+        lib = _load()
+        xc, ic, wc = ctx.saved_tensors
+        gup, gus, dp, ds = ctx.weights
+        x_dev, x_dtype = ctx.x_meta
+        w_dev, w_dtype = ctx.w_meta
+
+        dy = grad_out.detach()
+        if dy.device.type != "cpu" or dy.dtype != torch.float32 or not dy.is_contiguous():
+            dy = dy.to(device="cpu", dtype=torch.float32).contiguous()
+
+        t_tokens, d_hidden = int(xc.shape[0]), int(xc.shape[1])
+        n_experts = int(gup.shape[0])
+        inter_size = int(gup.shape[1]) // 2
+        k_top = int(ic.shape[1])
+
+        need_dw = bool(ctx.needs_input_grad[1])
+        dx_cpu = torch.empty((t_tokens, d_hidden), dtype=torch.float32, device="cpu")
+        dw_cpu = torch.empty((t_tokens, k_top), dtype=torch.float32, device="cpu") if need_dw else None
+
+        rc = int(
+            lib.aura_moe_ling3_int4_bwd_dx_f32(
+                ctypes.c_void_p(gup.data_ptr()),
+                ctypes.c_void_p(gus.data_ptr()),
+                ctypes.c_void_p(dp.data_ptr()),
+                ctypes.c_void_p(ds.data_ptr()),
+                ctypes.c_void_p(xc.data_ptr()),
+                ctypes.c_void_p(dy.data_ptr()),
+                ctypes.c_void_p(ic.data_ptr()),
+                ctypes.c_void_p(wc.data_ptr()),
+                ctypes.c_void_p(dx_cpu.data_ptr()),
+                ctypes.c_void_p(dw_cpu.data_ptr()) if dw_cpu is not None else None,
+                t_tokens,
+                d_hidden,
+                inter_size,
+                n_experts,
+                k_top,
+                int(ctx.group_size),
+                ctypes.c_float(ctx.swiglu_limit),
+            )
+        )
+        if rc != 0:
+            raise RuntimeError(f"aura_moe_ling3_int4_bwd_dx_f32 failed with code {rc}")
+
+        dx = dx_cpu.to(device=x_dev, dtype=x_dtype) if ctx.needs_input_grad[0] else None
+        dw = dw_cpu.to(device=w_dev, dtype=w_dtype) if (need_dw and dw_cpu is not None) else None
+        return dx, dw, None, None, None, None, None, None, None
+
+
+def ling3_int4_moe_autograd(
+    x: torch.Tensor,
+    topk_idx: torch.Tensor,
+    topk_weights: torch.Tensor,
+    gu_packed: torch.Tensor,
+    gu_scale: torch.Tensor,
+    down_packed: torch.Tensor,
+    down_scale: torch.Tensor,
+    *,
+    group_size: int = 32,
+    swiglu_limit: float | None = None,
+) -> torch.Tensor:
+    """Differentiable host-resident INT4 Grouped MoE (computes exact dx & dwts without BF16 weight materialization)."""
+    return _AuraLing3Int4MoEAutograd.apply(
+        x,
+        topk_weights,
+        gu_packed,
+        gu_scale,
+        down_packed,
+        down_scale,
+        topk_idx,
+        int(group_size),
+        swiglu_limit,
+    )
+
+
+def adamw_step_f32(
+    param: torch.Tensor,
+    grad: torch.Tensor,
+    exp_avg: torch.Tensor,
+    exp_avg_sq: torch.Tensor,
+    *,
+    lr: float,
+    betas: tuple[float, float] = (0.9, 0.999),
+    eps: float = 1e-8,
+    weight_decay: float = 0.0,
+    step: int = 1,
+    grad_scale: float = 1.0,
+) -> bool:
+    """Run single-pass AVX-512 / OpenMP AdamW update in-place on contiguous CPU FP32 tensors."""
+    if not available():
+        return False
+    lib = _load()
+    if not hasattr(lib, "aura_opt_adamw_step_f32"):
+        return False
+    for t in (param, grad, exp_avg, exp_avg_sq):
+        if t.device.type != "cpu" or t.dtype != torch.float32 or not t.is_contiguous():
+            return False
+    n = param.numel()
+    if n == 0 or grad.numel() != n or exp_avg.numel() != n or exp_avg_sq.numel() != n:
+        return False
+    rc = int(
+        lib.aura_opt_adamw_step_f32(
+            ctypes.c_void_p(param.data_ptr()),
+            ctypes.c_void_p(grad.data_ptr()),
+            ctypes.c_void_p(exp_avg.data_ptr()),
+            ctypes.c_void_p(exp_avg_sq.data_ptr()),
+            ctypes.c_size_t(n),
+            ctypes.c_float(float(lr)),
+            ctypes.c_float(float(betas[0])),
+            ctypes.c_float(float(betas[1])),
+            ctypes.c_float(float(eps)),
+            ctypes.c_float(float(weight_decay)),
+            ctypes.c_int(int(step)),
+            ctypes.c_float(float(grad_scale)),
+        )
+    )
+    return rc == 0
+
+
 __all__ = [
+    "adamw_step_f32",
     "available",
     "bind_linear",
+    "dequant_pack_int4",
     "dequantize",
     "fused_expert_chunk",
     "gemm_f32",
     "gemv_q4_k",
     "gemv_q8_0",
+    "has_ling3_int4",
     "info",
+    "ling3_int4_linear",
+    "ling3_int4_moe",
+    "ling3_int4_moe_autograd",
     "quantize_q8_0",
     "sdpa",
     "sdpa_mla",
