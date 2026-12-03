@@ -165,6 +165,29 @@ class ExpertBank:
 
 
 # ----------------------------------------------------------------------------------------------- model
+class _PrefixedDict:
+    """Namespaces cache entries of extra Sandwich Loop passes under (pass_idx, layer) so KV/KDA never collide."""
+    def __init__(self, store: dict, pass_idx: int):
+        self._store = store
+        self._p = pass_idx
+
+    def get(self, layer: int, default=None):
+        return self._store.get((self._p, layer), default)
+
+    def __setitem__(self, layer: int, value) -> None:
+        self._store[(self._p, layer)] = value
+
+    def __contains__(self, layer: int) -> bool:
+        return (self._p, layer) in self._store
+
+
+class _LoopPassCache:
+    def __init__(self, base: Ling3Cache, pass_idx: int):
+        self.pos = base.pos
+        self.mla = _PrefixedDict(base.mla, pass_idx)
+        self.kda = _PrefixedDict(base.kda, pass_idx)
+
+
 class _Model(Ling3Reference):
     """Reference math with banked int4 experts and chunked MLA prefill; with ``fast`` the single-token decode
     of KDA and MoE layers runs the fused Triton kernels (:mod:`deepinfer.ling3.kernels`)."""
@@ -180,10 +203,28 @@ class _Model(Ling3Reference):
         self._fused: dict[int, dict] = {}
         self.elora: dict[int, dict[str, torch.Tensor]] = {}     # per-expert LoRA by layer (see load_adapter)
         self.escale = 1.0
+        self.loop_cfg: tuple[int, int, int, float] | None = None
+        self.loop_params: dict[str, torch.Tensor] = {}
+        self.adaptive_loop: bool = True
+        self.loop_early_exits: int = 0
+        self.loop_executed_passes: int = 0
+        if getattr(cfg, "has_loop", False):
+            try:
+                self.loop_params = {
+                    k: self._get(f"model.loop.{k}").to(self.device, torch.float32).contiguous()
+                    for k in ("alpha", "step_embed", "halt_w", "halt_b")
+                }
+                self.loop_cfg = (
+                    int(cfg.loop_start),
+                    int(cfg.loop_end),
+                    int(cfg.loop_max_r),
+                    float(cfg.loop_halt_threshold),
+                )
+            except KeyError:
+                self.loop_cfg = None
 
     def load_adapter(self, ad: dict) -> dict:
-        """Apply a LoRA adapter (:func:`deepinfer.ling3.adapter.load_adapter`): always-on targets are merged into
-        the BF16 weights (fp32 accumulate), routed-expert LoRA stays separate and runs next to the int4 experts."""
+        """Apply a LoRA (+ optional weight-tied Sandwich Loop) adapter while preserving 120B base shapes."""
         merged = 0
         for name, (a, b) in ad["lora"].items():
             wname = name + ".weight"
@@ -196,8 +237,58 @@ class _Model(Ling3Reference):
         self.elora = {int(i): {n: t.to(self.device, self.dtype).contiguous() for n, t in d.items()}
                       for i, d in ad["expert"].items()}
         self.escale = float(ad["escale"])
+        l_dict = ad.get("loop") or {}
+        acfg = ad.get("config") or {}
+        l_max_r = int(acfg.get("loop_max_r") or 1)
+        l_start = int(acfg.get("loop_start") or 0)
+        l_end = int(acfg.get("loop_end") or 0)
+        l_thresh = float(acfg.get("loop_halt_threshold") or 0.85)
+        if l_dict and l_max_r > 1 and 0 <= l_start < l_end <= self.cfg.num_hidden_layers:
+            self.loop_params = {k: t.to(self.device, torch.float32).contiguous() for k, t in l_dict.items()}
+            self.loop_cfg = (l_start, l_end, l_max_r, l_thresh)
         self._fused.clear()                                     # fused decode weights are built from merged ones
-        return {"merged": merged, "expert_layers": sorted(self.elora)}
+        return {
+            "merged": merged,
+            "expert_layers": sorted(self.elora),
+            "loop_active": self.loop_cfg is not None,
+        }
+
+    def run_layers(self, ids: torch.Tensor, cache: Ling3Cache, chunked=True, layers: int | None = None):
+        if self.loop_cfg is None or layers is not None:
+            return super().run_layers(ids, cache, chunked, layers)
+        l_start, l_end, l_max_r, l_thresh = self.loop_cfg
+        B, T = ids.shape
+        positions = (cache.pos + torch.arange(T, device=self.device)).expand(B, T)
+        x = self.embed(ids)
+        for i in range(self.cfg.num_hidden_layers):
+            x = self.layer(i, x, cache, positions, chunked)
+            if i == l_end - 1:
+                # Check adaptive early-exit on single-token decode via init.ae ctrl_should_halt
+                halted = False
+                if self.adaptive_loop and B == 1 and T == 1 and "halt_w" in self.loop_params:
+                    from deepinfer.moe import aether_ctrl
+                    h_logit = F.linear(
+                        x.reshape(1, -1).float(), self.loop_params["halt_w"], self.loop_params["halt_b"]
+                    )
+                    h_prob = float(torch.sigmoid(h_logit).item())
+                    if aether_ctrl.available():
+                        halted = aether_ctrl.should_halt(h_prob, 0, l_max_r - 1, l_thresh)
+                    else:
+                        halted = h_prob >= l_thresh
+                if halted:
+                    self.loop_early_exits += 1
+                else:
+                    for r in range(l_max_r - 1):
+                        sub_cache = _LoopPassCache(cache, r + 1)
+                        x_base = x
+                        x_cur = x_base + self.loop_params["step_embed"][r].to(x.dtype)
+                        for ci in range(l_start, l_end):
+                            x_cur = self.layer(ci, x_cur, sub_cache, positions, chunked)
+                        gate = torch.tanh(self.loop_params["alpha"][r]).to(x.dtype)
+                        x = x_base + gate * (x_cur - x_base)
+                        self.loop_executed_passes += 1
+        cache.pos += T
+        return rmsnorm(x, self.w("model.norm.weight"), self.cfg.rms_norm_eps)
 
     def _decode_step(self, h: torch.Tensor) -> bool:
         return self.fast and h.shape[0] == 1 and h.shape[1] == 1

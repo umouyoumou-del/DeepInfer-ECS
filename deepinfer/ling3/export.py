@@ -91,15 +91,28 @@ def export(base: str, ckpt: str, out_bf16: str | None, out_int4: str | None, gro
     missing = sorted(set(lora) - used)
     if missing:
         raise RuntimeError(f"{len(missing)} LoRA targets not found in the base, e.g. {missing[:3]}")
+    loop_sd = sd.get("loop_params") or {}
+    has_loop = bool(loop_sd) and int(lc.get("loop_max_r") or 1) > 1
     for d, wm in ((out_bf16, wm16), (out_int4, wm4)):
         if not d:
             continue
+        if has_loop:
+            loop_fn = "model-loop.safetensors"
+            loop_tensors = {f"model.loop.{k}": v.detach().cpu().float().contiguous() for k, v in loop_sd.items()}
+            save_file(loop_tensors, os.path.join(d, loop_fn), metadata={"format": "pt"})
+            wm.update({n: loop_fn for n in loop_tensors})
         json.dump({"metadata": {}, "weight_map": wm}, open(os.path.join(d, "model.safetensors.index.json"), "w"),
                   indent=1)
         for f in META_FILES:
             src = os.path.join(base, f)
             if os.path.isfile(src):
                 shutil.copy2(src, os.path.join(d, f))
+        if has_loop and os.path.isfile(os.path.join(d, "config.json")):
+            cdict = json.load(open(os.path.join(d, "config.json"), encoding="utf-8"))
+            for k in ("loop_start", "loop_end", "loop_max_r", "loop_halt_threshold"):
+                if k in lc and lc[k] is not None:
+                    cdict[k] = lc[k]
+            json.dump(cdict, open(os.path.join(d, "config.json"), "w", encoding="utf-8"), indent=2)
     for d in (out_bf16, out_int4):
         if d:
             write_model_card(d, base, ckpt, stats, lc, int4=d == out_int4)

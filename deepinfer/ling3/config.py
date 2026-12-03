@@ -46,6 +46,10 @@ class Ling3Config:
     eos_token_id: int = 156895
     pad_token_id: int = 156892
     quantization_config: dict | None = None
+    loop_start: int = 0
+    loop_end: int = 0
+    loop_max_r: int = 1
+    loop_halt_threshold: float = 0.85
 
     @classmethod
     def from_dict(cls, d: dict) -> "Ling3Config":
@@ -78,6 +82,10 @@ class Ling3Config:
             return True
         g = self.layer_group_size
         return (layer + 1) % g == 0 or layer >= self.num_hidden_layers // g * g
+
+    @property
+    def has_loop(self) -> bool:
+        return self.loop_max_r > 1 and 0 <= self.loop_start < self.loop_end <= self.num_hidden_layers
 
     def is_moe(self, layer: int) -> bool:
         return self.num_experts is not None and layer >= self.first_k_dense_replace

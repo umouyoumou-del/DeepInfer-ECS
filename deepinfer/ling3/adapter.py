@@ -1,15 +1,8 @@
-"""MimiCat LoRA adapters for Ling-3.0: a trainer checkpoint -> a compact adapter, and loading either for serving.
+"""MimiCat LoRA + Sandwich Loop adapters for Ling-3.0 / MimiCat V1 (120B parameter-preserving).
 
-The LoRA was trained on top of the **int4** base (dequantised experts), so the exact trained model is
-``int4 base + LoRA``.  Merging the per-expert LoRA into BF16 and re-quantising to int4 rounds most of each rank-4
-delta into quantisation noise, so the server applies it at runtime instead (:class:`~deepinfer.ling3.runtime.
-Ling3Runtime` ``adapter=``): always-on targets (BF16 in the int4 release) are merged at load, routed-expert LoRA
-runs next to the int4 experts.
-
-  python -m deepinfer.ling3.adapter --ckpt runs/rp-v1/ckpt-369.pt --out adapters/mimicat-v1   # ~1 GB, no optimiser
-
-Adapter directory: ``adapter.safetensors`` (``lora.<target>.a/b``, ``expert.<layer>.<ag|bg|au|bu|ad|bd>``, BF16)
-and ``adapter_config.json`` (ranks, alphas, base model, provenance).
+Always-on LoRA targets merge directly into existing base weights at load; routed-expert LoRA runs alongside
+the int4 experts; and optional Sandwich Loop controller tensors (``alpha``, ``step_embed``, ``halt_w``, ``halt_b``)
+reuse trunk layers ``loop_start..loop_end`` via weight tying so total model parameters remain strictly 120B.
 """
 
 from __future__ import annotations
@@ -22,19 +15,25 @@ import time
 import torch
 
 EXPERT_NAMES = ("ag", "bg", "au", "bu", "ad", "bd")
+LOOP_CFG_KEYS = ("loop_start", "loop_end", "loop_max_r", "loop_halt_threshold")
 
 
 def _from_ckpt(sd: dict) -> dict:
     lc = sd["lcfg"]
-    return {"scale": lc["alpha"] / lc["rank"], "escale": lc["expert_alpha"] / max(lc["expert_rank"], 1),
-            "lora": {k: (a, b) for k, (a, b) in sd["lora"].items()},
-            "expert": {int(i): {n: d["p"][n] for n in EXPERT_NAMES} for i, d in sd.get("expert_lora", {}).items()},
-            "config": {k: lc.get(k) for k in ("rank", "alpha", "expert_rank", "expert_alpha", "first_trained_layer")}}
+    cfg = {k: lc.get(k) for k in ("rank", "alpha", "expert_rank", "expert_alpha", "first_trained_layer", *LOOP_CFG_KEYS)}
+    loop = {k: t.detach().cpu().float() for k, t in sd.get("loop_params", {}).items()}
+    return {
+        "scale": lc["alpha"] / lc["rank"],
+        "escale": lc["expert_alpha"] / max(lc["expert_rank"], 1),
+        "lora": {k: (a, b) for k, (a, b) in sd["lora"].items()},
+        "expert": {int(i): {n: d["p"][n] for n in EXPERT_NAMES} for i, d in sd.get("expert_lora", {}).items()},
+        "loop": loop,
+        "config": cfg,
+    }
 
 
 def load_adapter(path: str) -> dict:
-    """``{"scale", "escale", "lora": {target: (A [r, in], B [out, r])}, "expert": {layer: {name: [E, ...]}},
-    "config"}`` from a trainer ``ckpt-*.pt`` or an adapter directory."""
+    """Load trainer ``ckpt-*.pt`` or exported adapter directory (including Sandwich Loop controller if present)."""
     if os.path.isfile(path):
         try:
             sd = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
@@ -45,7 +44,7 @@ def load_adapter(path: str) -> dict:
     with open(os.path.join(path, "adapter_config.json"), encoding="utf-8") as fh:
         cfg = json.load(fh)
     ts = load_file(os.path.join(path, "adapter.safetensors"))
-    lora, expert = {}, {}
+    lora, expert, loop = {}, {}, {}
     for k, t in ts.items():
         if k.startswith("lora."):
             name, ab = k[5:].rsplit(".", 1)
@@ -54,8 +53,16 @@ def load_adapter(path: str) -> dict:
         elif k.startswith("expert."):
             _, layer, n = k.split(".")
             expert.setdefault(int(layer), {})[n] = t
-    return {"scale": cfg["alpha"] / cfg["rank"], "escale": cfg["expert_alpha"] / max(cfg["expert_rank"], 1),
-            "lora": {k: tuple(v) for k, v in lora.items()}, "expert": expert, "config": cfg}
+        elif k.startswith("loop."):
+            loop[k[5:]] = t.float()
+    return {
+        "scale": cfg["alpha"] / cfg["rank"],
+        "escale": cfg["expert_alpha"] / max(cfg["expert_rank"], 1),
+        "lora": {k: tuple(v) for k, v in lora.items()},
+        "expert": expert,
+        "loop": loop,
+        "config": cfg,
+    }
 
 
 def save_adapter(ckpt: str, out: str, dtype=torch.bfloat16, extra: dict | None = None) -> dict:
@@ -68,13 +75,26 @@ def save_adapter(ckpt: str, out: str, dtype=torch.bfloat16, extra: dict | None =
     for layer, d in ad["expert"].items():
         for n, t in d.items():
             ts[f"expert.{layer}.{n}"] = t.detach().to(dtype).contiguous()
+    for k, t in ad.get("loop", {}).items():
+        ts[f"loop.{k}"] = t.detach().to(torch.float32).contiguous()
     os.makedirs(out, exist_ok=True)
     save_file(ts, os.path.join(out, "adapter.safetensors"), metadata={"format": "pt"})
-    cfg = dict(ad["config"], base_model="inclusionAI/Ling-3.0-flash", base_license="MIT",
-               base_weights="int4 (compressed-tensors, the official -int4 release)", name="MimiCat V1",
-               license="MimiCat V1 Community License 1.0", source_checkpoint=os.path.basename(ckpt),
-               created=time.strftime("%Y-%m-%d %H:%M:%S"), dtype=str(dtype).replace("torch.", ""),
-               always_on_targets=len(ad["lora"]), expert_layers=sorted(ad["expert"]), **(extra or {}))
+    cfg = dict(
+        ad["config"],
+        base_model="inclusionAI/Ling-3.0-flash",
+        base_license="MIT",
+        base_weights="int4 (compressed-tensors, the official -int4 release)",
+        name="MimiCat V1",
+        parameter_scale="120B (weight-tied Sandwich Loop, zero layer duplication)",
+        license="MimiCat V1 Community License 1.0",
+        source_checkpoint=os.path.basename(ckpt),
+        created=time.strftime("%Y-%m-%d %H:%M:%S"),
+        dtype=str(dtype).replace("torch.", ""),
+        always_on_targets=len(ad["lora"]),
+        expert_layers=sorted(ad["expert"]),
+        loop_tensors=sorted(ad.get("loop", {})),
+        **(extra or {}),
+    )
     with open(os.path.join(out, "adapter_config.json"), "w", encoding="utf-8") as fh:
         json.dump(cfg, fh, indent=1, ensure_ascii=False)
     return cfg

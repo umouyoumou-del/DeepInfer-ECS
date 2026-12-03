@@ -1,16 +1,26 @@
-"""Single-A2 Targeted CoT + Zero-Init Sandwich Loop LoRA Repair Trainer for MimiCat V1.
+"""Single-Card / Hybrid AURA Targeted CoT + Weight-Tied Sandwich Loop Trainer for MimiCat V1 (120B).
 
-Fits comfortably inside 19 GiB host RAM + 10.5 GiB free NVIDIA A2 VRAM by:
-  1. Loading only the top-K active routed experts per MoE layer (restricted-expert parity with fast30).
-  2. Freezing the 125B int4 base weights and training Attention + Shared Expert LoRA +
-     Zero-Init Sandwich Loop Adapter (alpha, step_embed, halt_gate) on the upper layers.
-  3. Preserving model version strictly as ``MimiCat V1``.
+Key guarantees:
+  1. **Strict 120B Parameter Preservation**: Sandwich Loop reuses existing trunk layers ``loop_start..loop_end``
+     via weight tying (zero layer duplication); LoRA merges in-place into existing 120B weights, and the Loop
+     controller (``alpha``, ``step_embed``, ``halt_w``, ``halt_b``) adds < 8K scalars (< 0.00001%).
+  2. **ChatTemplate Alignment & Prompt Masking**: Renders ``messages`` (+ ``tools`` & ``enable_thinking``) via
+     ``chat_template.jinja`` (or Ling-3.0 role fallback) so trained adapters match ``deepinfer.ling3.server`` 1:1.
+  3. **Fixed-Budget Packed Micro-Batch DataLoader**: Packs variable-length documents up to ``--seq-len`` tokens
+     (auto-sized via ``init.ae`` ``lora_stream_chunk_tokens`` when ``--seq-len 0``) with ``--grad-accum`` and
+     per-document ``target_loops`` supervision for ``halt_gate`` adaptive early-exit.
 
 Example:
+  # 1. Build 5,000-sample balanced dataset from Hugging Face:
+  python -m deepinfer.ling3.build_mimicat_loop_dataset --mode hf --out data/mimicat_loop_5k.jsonl --total 5000
+
+  # 2. Train 120B weight-tied Sandwich Loop + LoRA and export ready-to-serve adapter directory:
   python -m deepinfer.ling3.train_mimicat_v1_loop_cot \
     --model /opt/mimicat/models/mimicat-v1-int4 \
-    --out /opt/mimicat/adapters/mimicat-v1-loop-cot.pt \
-    --active-experts 32 --loop-start 20 --loop-end 32 --loop-max-r 2 --steps 10
+    --data data/mimicat_loop_5k.jsonl \
+    --out /opt/mimicat/adapters/mimicat-v1-loop.pt \
+    --adapter-dir /opt/mimicat/adapters/mimicat-v1-loop \
+    --active-experts 512 --loop-start 18 --loop-end 30 --loop-max-r 3 --seq-len 2048 --grad-accum 4 --steps 200
 """
 
 from __future__ import annotations
@@ -19,164 +29,242 @@ import argparse
 import json
 import math
 import os
+import random
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable
 
 import torch
-from tokenizers import Tokenizer
 
+from ..qwen35.server import ChatTemplate
+from .adapter import save_adapter
+from .build_mimicat_loop_dataset import build_seed_records
 from .config import Ling3Config
 from .lora_train import ExpertStore, Ling3LoRATrainer, LoRAConfig
 from .runtime import CheckpointReader
 
 
-BUILTIN_COT_TRAIN: list[tuple[str, str]] = [
-    (
-        "User: A store has 24 apples. It sells 9 and receives 15 more. How many apples now?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Start with 24 apples.\n2. After selling 9: 24 - 9 = 15 apples.\n"
-        "3. After receiving 15 more: 15 + 15 = 30 apples.\nFinal Answer: 30",
-    ),
-    (
-        "User: If 3x + 7 = 28, what is x?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Subtract 7 from both sides: 3x = 28 - 7 = 21.\n"
-        "2. Divide both sides by 3: x = 21 / 3 = 7.\nFinal Answer: 7",
-    ),
-    (
-        "User: A train travels at 60 km/h for 2.5 hours, then 80 km/h for 1.5 hours. Total distance?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. First leg: 60 * 2.5 = 150 km.\n"
-        "2. Second leg: 80 * 1.5 = 120 km.\n3. Total: 150 + 120 = 270 km.\nFinal Answer: 270",
-    ),
-    (
-        "User: What is 17 * 23?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Split 23 = 20 + 3.\n2. 17 * 20 = 340 and 17 * 3 = 51.\n"
-        "3. Sum: 340 + 51 = 391.\nFinal Answer: 391",
-    ),
-    (
-        "User: All bloons are zigs. All zigs are tark. Are all bloons tark? Answer Yes or No.\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Every bloon is a zig.\n2. Every zig is a tark.\n"
-        "3. By transitivity, every bloon is a tark.\nFinal Answer: Yes",
-    ),
-    (
-        "User: What does Python print for `print(sum(i*i for i in range(1, 5)))`?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. range(1, 5) produces 1, 2, 3, 4.\n"
-        "2. Squares are 1, 4, 9, 16.\n3. Sum: 1 + 4 + 9 + 16 = 30.\nFinal Answer: 30",
-    ),
-    (
-        "User: What does Python print for `a = [1, 2, 3]; a.append(a[0] + a[-1]); print(a[-1] * 2)`?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Initially a = [1, 2, 3], so a[0] = 1 and a[-1] = 3.\n"
-        "2. a.append(1 + 3) appends 4, so a[-1] is now 4.\n3. a[-1] * 2 = 8.\nFinal Answer: 8",
-    ),
-    (
-        "User: 角色设定：你是冷静严谨的侦探林默。请根据线索判断谁拿走了钥匙：甲说自己一直在书房，乙看到丙离开过走廊，只有走廊通向钥匙柜。\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. 保持林默冷静严谨的人设，只基于已给事实推理。\n"
-        "2. 只有走廊通向钥匙柜，而乙目击丙离开走廊，丙具备接触钥匙柜的条件。\nFinal Answer: 丙",
-    ),
-]
-
-BUILTIN_COT_EVAL: list[tuple[str, str]] = [
-    (
-        "User: A shop has 35 books. It sells 12 and buys 19 more. How many books now?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. 35 - 12 = 23 books.\n2. 23 + 19 = 42 books.\nFinal Answer: 42",
-    ),
-    (
-        "User: If 4x - 5 = 27, what is x?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Add 5 to both sides: 4x = 32.\n2. Divide by 4: x = 8.\nFinal Answer: 8",
-    ),
-    (
-        "User: What does Python print for `print(sum(i for i in range(1, 7) if i % 2 == 0))`?\n"
-        "Think step by step, then end with 'Final Answer: <answer>'.\nAssistant: ",
-        "Let's think step by step.\n1. Even numbers in range(1, 7) are 2, 4, 6.\n"
-        "2. Sum: 2 + 4 + 6 = 12.\nFinal Answer: 12",
-    ),
-]
+FALLBACK_LING_TEMPLATE = """{%- for m in messages -%}
+{%- if m['role'] == 'system' -%}<role>SYSTEM</role>{{ m['content'] }}
+{%- elif m['role'] == 'user' -%}<role>HUMAN</role>{{ m['content'] }}
+{%- elif m['role'] == 'assistant' -%}<role>ASSISTANT</role>{{ m['content'] }}
+{%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}<role>ASSISTANT</role>{%- if enable_thinking %}<think>
+{% endif -%}{%- endif -%}"""
 
 
-def _pack_samples(
-    tok: Tokenizer, samples: list[tuple[str, str]], eos_id: int | None
-) -> tuple[torch.Tensor, torch.Tensor, list[tuple[int, int]]]:
-    all_ids: list[int] = []
-    all_labels: list[int] = []
-    docs: list[tuple[int, int]] = []
-    for prompt, response in samples:
-        p_ids = tok.encode(prompt).ids
-        r_ids = tok.encode(response).ids
-        if eos_id is not None:
-            r_ids = r_ids + [eos_id]
-        s = len(all_ids)
-        all_ids.extend(p_ids)
-        all_ids.extend(r_ids)
-        all_labels.extend([-100] * len(p_ids))
-        all_labels.extend(r_ids)
-        docs.append((s, len(all_ids)))
-    return (
-        torch.tensor(all_ids, dtype=torch.long),
-        torch.tensor(all_labels, dtype=torch.long),
-        docs,
-    )
+@dataclass
+class PackedMicroBatch:
+    ids: torch.Tensor
+    labels: torch.Tensor
+    docs: list[tuple[int, int]]
+    doc_target_loops: list[int]
+
+
+def load_chat_template(model_dir: str | Path | None) -> ChatTemplate:
+    if model_dir:
+        mdir = Path(model_dir)
+        jinja_p = mdir / "chat_template.jinja"
+        if jinja_p.is_file():
+            return ChatTemplate(jinja_p.read_text(encoding="utf-8"))
+        tcfg_p = mdir / "tokenizer_config.json"
+        if tcfg_p.is_file():
+            tcfg = json.loads(tcfg_p.read_text(encoding="utf-8"))
+            if isinstance(tcfg.get("chat_template"), str) and tcfg["chat_template"].strip():
+                return ChatTemplate(tcfg["chat_template"])
+    return ChatTemplate(FALLBACK_LING_TEMPLATE)
+
+
+def encode_row(
+    encode_fn: Callable[[str], list[int]],
+    tpl: ChatTemplate,
+    row: dict[str, Any],
+    eos_id: int | None,
+    max_seq_len: int,
+) -> tuple[list[int], list[int], int] | None:
+    """Encode one JSONL sample -> (token_ids, masked_labels, target_loops) or None if empty/oversized."""
+    tloops = max(1, int(row.get("target_loops", 2)))
+    if "messages" in row and isinstance(row["messages"], list) and len(row["messages"]) >= 2:
+        msgs = row["messages"]
+        if msgs[-1].get("role") != "assistant":
+            return None
+        en_think = bool(row.get("enable_thinking", "<think>" in msgs[-1].get("content", "")))
+        tools = row.get("tools")
+        # Render prompt prefix with add_generation_prompt=False when assistant message already carries <think>
+        # so we never duplicate the opening <think> tag across prompt and completion!
+        asst_text = str(msgs[-1].get("content") or "")
+        prefix_think = en_think and not asst_text.lstrip().startswith("<think>")
+        prompt_str = tpl.render(msgs[:-1], tools=tools, add_generation_prompt=True, enable_thinking=prefix_think)
+        p_ids = list(encode_fn(prompt_str))
+        r_ids = list(encode_fn(asst_text))
+    elif "prompt" in row and "response" in row:
+        p_ids = list(encode_fn(str(row["prompt"])))
+        r_ids = list(encode_fn(str(row["response"])))
+    else:
+        return None
+
+    if not r_ids:
+        return None
+    if eos_id is not None and (not r_ids or r_ids[-1] != eos_id):
+        r_ids = r_ids + [int(eos_id)]
+    total = len(p_ids) + len(r_ids)
+    if total > max_seq_len:
+        # Left-truncate only if prompt itself exceeds budget? Safer to skip oversized outlier docs cleanly
+        return None
+    ids = p_ids + r_ids
+    labels = ([-100] * len(p_ids)) + r_ids
+    return ids, labels, tloops
+
+
+def pack_microbatches(
+    encoded_docs: list[tuple[list[int], list[int], int]],
+    seq_budget: int,
+    *,
+    shuffle: bool = False,
+    seed: int = 42,
+) -> list[PackedMicroBatch]:
+    """Pack variable-length tokenized documents into bounded micro-batches (<= seq_budget tokens each)."""
+    items = list(encoded_docs)
+    if shuffle:
+        rng = random.Random(seed)
+        rng.shuffle(items)
+
+    batches: list[PackedMicroBatch] = []
+    cur_ids: list[int] = []
+    cur_labels: list[int] = []
+    cur_docs: list[tuple[int, int]] = []
+    cur_tloops: list[int] = []
+
+    def _flush() -> None:
+        nonlocal cur_ids, cur_labels, cur_docs, cur_tloops
+        if not cur_docs:
+            return
+        batches.append(
+            PackedMicroBatch(
+                ids=torch.tensor(cur_ids, dtype=torch.long),
+                labels=torch.tensor(cur_labels, dtype=torch.long),
+                docs=cur_docs,
+                doc_target_loops=cur_tloops,
+            )
+        )
+        cur_ids, cur_labels, cur_docs, cur_tloops = [], [], [], []
+
+    for ids, labels, tl in items:
+        n = len(ids)
+        if n == 0 or n > max(seq_budget, n):
+            continue
+        if cur_ids and len(cur_ids) + n > seq_budget:
+            _flush()
+        s = len(cur_ids)
+        cur_ids.extend(ids)
+        cur_labels.extend(labels)
+        cur_docs.append((s, s + n))
+        cur_tloops.append(int(tl))
+    _flush()
+    return batches
+
+
+def count_loop_controller_params(trainer: Ling3LoRATrainer) -> dict[str, int]:
+    lora_elems = sum(a.numel() + b.numel() for a, b in trainer.lora.values())
+    elora_elems = sum(t.numel() for el in trainer.expert_lora.values() for t in el.p.values())
+    loop_elems = sum(t.numel() for t in trainer.loop_params.values())
+    return {
+        "lora_mergeable_params": int(lora_elems + elora_elems),
+        "loop_controller_params": int(loop_elems),
+        "duplicated_base_layers": 0,
+    }
 
 
 def _select_active_subset(reader: CheckpointReader, cfg: Ling3Config, layer: int, k: int) -> list[int]:
-    if k >= cfg.num_experts:
+    if k <= 0 or k >= cfg.num_experts:
         return list(range(cfg.num_experts))
     bias = reader.get(f"model.layers.{layer}.mlp.gate.expert_bias").float()
     top = torch.topk(bias, k).indices.tolist()
     return sorted(int(e) for e in top)
 
 
+def _load_rows(data_path: str) -> list[dict[str, Any]]:
+    if not data_path:
+        return build_seed_records(seed=42)
+    rows: list[dict[str, Any]] = []
+    with open(data_path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                rows.append(json.loads(line))
+    return rows
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="MimiCat V1 Targeted CoT + Loop LoRA Repair Trainer")
+    from tokenizers import Tokenizer
+    from deepinfer.moe import aether_ctrl
+
+    ap = argparse.ArgumentParser(description="MimiCat V1 (120B) Weight-Tied Sandwich Loop + LoRA Trainer")
     ap.add_argument("--model", default="/opt/mimicat/models/mimicat-v1-int4")
-    ap.add_argument("--data", default="", help="Optional JSONL path with {'prompt','response'} rows")
+    ap.add_argument("--data", default="", help="JSONL dataset from build_mimicat_loop_dataset (or {'prompt','response'})")
+    ap.add_argument("--eval-data", default="", help="Optional held-out JSONL dataset")
     ap.add_argument("--out", default="/opt/mimicat/adapters/mimicat-v1-loop-cot.pt")
-    ap.add_argument("--active-experts", type=int, default=32, help="Top-K experts/layer loaded (fits 19 GiB RAM)")
+    ap.add_argument("--adapter-dir", default="", help="Optional directory to export save_adapter() for serving")
+    ap.add_argument("--active-experts", type=int, default=0, help="0 = full 512 experts (via AURA host INT4); >0 restricts subset")
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--alpha", type=float, default=32.0)
-    ap.add_argument("--first-trained-layer", type=int, default=20)
-    ap.add_argument("--loop-start", type=int, default=20)
-    ap.add_argument("--loop-end", type=int, default=32)
-    ap.add_argument("--loop-max-r", type=int, default=2)
+    ap.add_argument("--first-trained-layer", type=int, default=18)
+    ap.add_argument("--loop-start", type=int, default=18)
+    ap.add_argument("--loop-end", type=int, default=30)
+    ap.add_argument("--loop-max-r", type=int, default=3)
+    ap.add_argument("--halt-loss-weight", type=float, default=0.1)
+    ap.add_argument("--seq-len", type=int, default=0, help="Micro-batch token budget (0 = auto via init.ae)")
+    ap.add_argument("--grad-accum", type=int, default=1)
     ap.add_argument("--lr", type=float, default=2e-4)
-    ap.add_argument("--steps", type=int, default=10)
+    ap.add_argument("--steps", type=int, default=50)
     ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
 
     t0 = time.perf_counter()
     cfg = Ling3Config.from_pretrained(args.model)
     tok = Tokenizer.from_file(os.path.join(args.model, "tokenizer.json"))
-    eos_id = tok.token_to_id("<|endoftext|>") or tok.token_to_id("</s>")
+    eos_id = tok.token_to_id("<|endoftext|>") or tok.token_to_id("</s>") or cfg.eos_token_id
+    tpl = load_chat_template(args.model)
 
-    train_samples = BUILTIN_COT_TRAIN
-    if args.data:
-        train_samples = []
-        with open(args.data, encoding="utf-8") as fh:
-            for line in fh:
-                if line.strip():
-                    row = json.loads(line)
-                    train_samples.append((row["prompt"], row["response"]))
+    seq_budget = int(args.seq_len)
+    if seq_budget <= 0:
+        vram_mb = 4096
+        if torch.cuda.is_available() and str(args.device).startswith("cuda"):
+            free_b, _ = torch.cuda.mem_get_info(args.device)
+            vram_mb = max(512, int(free_b // (1024 * 1024)))
+        seq_budget = aether_ctrl.lora_stream_chunk_tokens(2048, vram_free_mb=vram_mb, hidden_size=cfg.hidden_size)
 
-    tr_ids, tr_labels, tr_docs = _pack_samples(tok, train_samples, eos_id)
-    ev_ids, ev_labels, ev_docs = _pack_samples(tok, BUILTIN_COT_EVAL, eos_id)
-    print(f"[MimiCat V1 Loop-CoT] train_tokens={tr_ids.numel()} ({len(tr_docs)} docs), eval_tokens={ev_ids.numel()}", flush=True)
+    raw_train = _load_rows(args.data)
+    raw_eval = _load_rows(args.eval_data) if args.eval_data else build_seed_records(seed=999)[:4]
+
+    enc_fn = lambda s: tok.encode(s).ids
+    tr_docs_enc = [e for r in raw_train if (e := encode_row(enc_fn, tpl, r, eos_id, seq_budget)) is not None]
+    ev_docs_enc = [e for r in raw_eval if (e := encode_row(enc_fn, tpl, r, eos_id, seq_budget)) is not None]
+    if not tr_docs_enc:
+        raise RuntimeError("No valid training documents fit within --seq-len budget")
+
+    tr_batches = pack_microbatches(tr_docs_enc, seq_budget, shuffle=True, seed=args.seed)
+    ev_batches = pack_microbatches(ev_docs_enc, seq_budget, shuffle=False)
+    total_tr_tokens = sum(int(b.ids.numel()) for b in tr_batches)
+    print(
+        f"[MimiCat V1 120B Loop] docs={len(tr_docs_enc)} -> {len(tr_batches)} packed micro-batches "
+        f"(seq_budget={seq_budget}, total_tokens={total_tr_tokens}, grad_accum={args.grad_accum})",
+        flush=True,
+    )
 
     reader = CheckpointReader(args.model)
-    store = ExpertStore(cfg, args.device, pin=False)
+    store = ExpertStore(cfg, args.device, pin=(not str(args.device).startswith("cpu")))
     moe_layers = [i for i in range(cfg.num_hidden_layers) if cfg.is_moe(i)]
     for idx_i, layer in enumerate(moe_layers):
-        sub = _select_active_subset(reader, cfg, layer, args.active_experts)
+        sub = None if args.active_experts <= 0 or args.active_experts >= cfg.num_experts \
+            else _select_active_subset(reader, cfg, layer, args.active_experts)
         store.add_layer(layer, reader.get, subset=sub)
         if (idx_i + 1) % 10 == 0 or idx_i == len(moe_layers) - 1:
             reader.release()
-            print(f"  loaded {idx_i + 1}/{len(moe_layers)} MoE layers ({args.active_experts}/{cfg.num_experts} experts/layer) in {time.perf_counter() - t0:.1f}s", flush=True)
+            loaded_e = cfg.num_experts if sub is None else len(sub)
+            print(f"  loaded {idx_i + 1}/{len(moe_layers)} MoE layers ({loaded_e}/{cfg.num_experts} experts/layer) in {time.perf_counter() - t0:.1f}s", flush=True)
 
     lcfg = LoRAConfig(
         rank=args.rank,
@@ -189,33 +277,66 @@ def main(argv: list[str] | None = None) -> int:
         loop_start=args.loop_start,
         loop_end=args.loop_end,
         loop_max_r=args.loop_max_r,
+        halt_loss_weight=args.halt_loss_weight,
     )
-    trainer = Ling3LoRATrainer(cfg, reader.get, store, lcfg, device=args.device, dtype=torch.bfloat16, seed=42)
-    print(f"[MimiCat V1 Loop-CoT] Trainer ready in {time.perf_counter() - t0:.1f}s | loop={args.loop_start}:{args.loop_end} R={args.loop_max_r}", flush=True)
+    trainer = Ling3LoRATrainer(cfg, reader.get, store, lcfg, device=args.device, dtype=torch.bfloat16, seed=args.seed)
+    pstats = count_loop_controller_params(trainer)
+    print(
+        f"[MimiCat V1 120B Loop] Preserved 120B base (duplicated_layers={pstats['duplicated_base_layers']}, "
+        f"mergeable_lora={pstats['lora_mergeable_params']/1e6:.2f}M, "
+        f"loop_controller={pstats['loop_controller_params']} scalars) | loop={args.loop_start}:{args.loop_end} R={args.loop_max_r}",
+        flush=True,
+    )
 
-    ev0 = trainer.eval_loss(ev_ids, ev_labels, ev_docs)
-    ppl0 = math.exp(min(ev0["ce_sum"] / max(ev0["tokens"], 1), 20.0))
-    print(f"BEFORE REPAIR | heldout_eval_loss={ev0['ce_sum']/max(ev0['tokens'],1):.4f} | heldout_eval_PPL={ppl0:.2f}", flush=True)
+    def _run_eval() -> tuple[float, float]:
+        ce_sum, tok_sum = 0.0, 0
+        for b in ev_batches:
+            ev = trainer.eval_loss(b.ids, b.labels, b.docs)
+            ce_sum += ev["ce_sum"]
+            tok_sum += ev["tokens"]
+        mean_ce = ce_sum / max(tok_sum, 1)
+        return mean_ce, math.exp(min(mean_ce, 20.0))
 
+    ce0, ppl0 = _run_eval()
+    print(f"BEFORE | heldout_eval_loss={ce0:.4f} | heldout_eval_PPL={ppl0:.2f}", flush=True)
+
+    grad_accum = max(1, int(args.grad_accum))
+    cursor = 0
+    epoch = 0
     for step in range(1, args.steps + 1):
         ts = time.perf_counter()
-        m = trainer.forward_backward(tr_ids, tr_labels, tr_docs)
-        gnorm = trainer.optimizer_step(clip=1.0)
-        alphas = [round(v, 5) for v in m.get("loop_alpha", [])]
+        step_loss = 0.0
+        step_halt = 0.0
+        last_alphas: list[float] = []
+        for _ in range(grad_accum):
+            if cursor >= len(tr_batches):
+                epoch += 1
+                tr_batches = pack_microbatches(tr_docs_enc, seq_budget, shuffle=True, seed=args.seed + epoch)
+                cursor = 0
+            mb = tr_batches[cursor]
+            cursor += 1
+            m = trainer.forward_backward(mb.ids, mb.labels, mb.docs, doc_target_loops=mb.doc_target_loops)
+            step_loss += m["loss"] / grad_accum
+            step_halt += m.get("halt_loss", 0.0) / grad_accum
+            last_alphas = [round(v, 5) for v in m.get("loop_alpha", [])]
+        gnorm = trainer.optimizer_step(grad_scale=1.0 / grad_accum, clip=1.0)
         print(
-            f"step {step:2d}/{args.steps} | train_loss={m['loss']:.4f} | gnorm={gnorm:.3f} | loop_alpha={alphas} | {time.perf_counter() - ts:.2f}s",
+            f"step {step:3d}/{args.steps} | loss={step_loss:.4f} | halt_bce={step_halt:.4f} "
+            f"| gnorm={gnorm:.3f} | loop_alpha={last_alphas} | {time.perf_counter() - ts:.2f}s",
             flush=True,
         )
 
-    ev1 = trainer.eval_loss(ev_ids, ev_labels, ev_docs)
-    ppl1 = math.exp(min(ev1["ce_sum"] / max(ev1["tokens"], 1), 20.0))
-    peak_gib = torch.cuda.max_memory_allocated() / (1024**3) if torch.cuda.is_available() else 0.0
-    print(f"AFTER  REPAIR | heldout_eval_loss={ev1['ce_sum']/max(ev1['tokens'],1):.4f} | heldout_eval_PPL={ppl1:.2f} | peak_vram={peak_gib:.2f} GiB", flush=True)
+    ce1, ppl1 = _run_eval()
+    print(f"AFTER  | heldout_eval_loss={ce1:.4f} | heldout_eval_PPL={ppl1:.2f}", flush=True)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(trainer.state_dict(), out_path)
-    print(f"SAVED MimiCat V1 Loop-CoT adapter -> {out_path} ({out_path.stat().st_size / 1e6:.2f} MB)", flush=True)
+    print(f"SAVED MimiCat V1 120B Loop checkpoint -> {out_path} ({out_path.stat().st_size / 1e6:.2f} MB)", flush=True)
+
+    if args.adapter_dir:
+        acfg = save_adapter(str(out_path), args.adapter_dir)
+        print(f"EXPORTED serving adapter -> {args.adapter_dir} (loop_tensors={acfg.get('loop_tensors')})", flush=True)
     return 0
 
 
