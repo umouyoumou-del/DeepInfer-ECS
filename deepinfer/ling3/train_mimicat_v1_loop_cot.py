@@ -177,6 +177,30 @@ def count_loop_controller_params(trainer: Ling3LoRATrainer) -> dict[str, int]:
     }
 
 
+def auto_select_expert_count(cfg: Ling3Config, requested: int) -> int:
+    """Auto-size loaded experts/layer from Linux MemAvailable so 19 GiB hosts never OOM."""
+    if requested > 0:
+        return min(int(requested), int(cfg.num_experts))
+    avail_gib = 64.0
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    avail_gib = float(line.split()[1]) / (1024.0 * 1024.0)
+                    break
+    except OSError:
+        pass
+    # Full 40-layer 512-expert int4 bank is ~56 GiB (~0.11 GiB per expert across all MoE layers).
+    # Keep 7.5 GiB headroom for OS, Python, tokenizer, and AURA scratch buffers.
+    usable_gib = max(2.0, avail_gib - 7.5)
+    est = int(usable_gib / 0.115)
+    if est >= cfg.num_experts:
+        return int(cfg.num_experts)
+    # Snap to clean multiple of 16 in [32, cfg.num_experts]
+    snapped = max(32, (est // 16) * 16)
+    return min(snapped, int(cfg.num_experts))
+
+
 def _select_active_subset(reader: CheckpointReader, cfg: Ling3Config, layer: int, k: int) -> list[int]:
     if k <= 0 or k >= cfg.num_experts:
         return list(range(cfg.num_experts))
@@ -215,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--loop-max-r", type=int, default=3)
     ap.add_argument("--halt-loss-weight", type=float, default=0.1)
     ap.add_argument("--seq-len", type=int, default=0, help="Micro-batch token budget (0 = auto via init.ae)")
+    ap.add_argument("--ce-chunk", type=int, default=0, help="Cross-entropy vocab chunk (0 = auto 512 on <=16GiB VRAM)")
     ap.add_argument("--grad-accum", type=int, default=1)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--steps", type=int, default=50)
@@ -256,16 +281,20 @@ def main(argv: list[str] | None = None) -> int:
 
     reader = CheckpointReader(args.model)
     store = ExpertStore(cfg, args.device, pin=(not str(args.device).startswith("cpu")))
+    eff_experts = auto_select_expert_count(cfg, args.active_experts)
     moe_layers = [i for i in range(cfg.num_hidden_layers) if cfg.is_moe(i)]
     for idx_i, layer in enumerate(moe_layers):
-        sub = None if args.active_experts <= 0 or args.active_experts >= cfg.num_experts \
-            else _select_active_subset(reader, cfg, layer, args.active_experts)
+        sub = None if eff_experts >= cfg.num_experts \
+            else _select_active_subset(reader, cfg, layer, eff_experts)
         store.add_layer(layer, reader.get, subset=sub)
         if (idx_i + 1) % 10 == 0 or idx_i == len(moe_layers) - 1:
             reader.release()
             loaded_e = cfg.num_experts if sub is None else len(sub)
             print(f"  loaded {idx_i + 1}/{len(moe_layers)} MoE layers ({loaded_e}/{cfg.num_experts} experts/layer) in {time.perf_counter() - t0:.1f}s", flush=True)
 
+    ce_chunk = int(args.ce_chunk)
+    if ce_chunk <= 0:
+        ce_chunk = 512 if (torch.cuda.is_available() and torch.cuda.get_device_properties(0).total_memory <= 18 * 1024**3) else 2048
     lcfg = LoRAConfig(
         rank=args.rank,
         alpha=args.alpha,
@@ -273,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
         lr=args.lr,
         train_mtp=False,
         mtp_weight=0.0,
+        ce_chunk=ce_chunk,
         first_trained_layer=args.first_trained_layer,
         loop_start=args.loop_start,
         loop_end=args.loop_end,
