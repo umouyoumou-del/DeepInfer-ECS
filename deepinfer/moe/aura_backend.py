@@ -78,13 +78,14 @@ def _exec_safe_cache_dir(aura_dir: Path) -> Path:
 def _compile_from_dir(aura_dir: Path) -> Path | None:
     src = aura_dir / "src" / "aura.cpp"
     v21 = aura_dir / "src" / "aura_v21_ling3_int4.cpp"
+    v22 = aura_dir / "src" / "aura_v22_deepgemm.cpp"
     inc = aura_dir / "include"
     if not (src.exists() and (inc / "aura.h").exists()):
         return None
     compiler = os.environ.get("DEEPINFER_CPU_AVX2_COMPILER") or shutil.which("g++")
     if not compiler:
         return None
-    srcs = [src] + ([v21] if v21.exists() else [])
+    srcs = [src] + [p for p in (v21, v22) if p.exists()]
     hasher = hashlib.sha1((inc / "aura.h").read_bytes())
     newest_mtime = (inc / "aura.h").stat().st_mtime
     for s in srcs:
@@ -221,6 +222,39 @@ def _bind(lib: ctypes.CDLL) -> ctypes.CDLL:
             ctypes.c_float, ctypes.c_float, ctypes.c_int, ctypes.c_float,
         ]
         lib.aura_opt_adamw_step_f32.restype = ctypes.c_int
+    # v2.2.0 DeepGEMM Two-Level VNNI & Grouped MoE Engine
+    if hasattr(lib, "aura_deepgemm_pack_int4_f32"):
+        lib.aura_deepgemm_pack_int4_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_deepgemm_pack_int4_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_deepgemm_m_grouped_contiguous_int4_f32"):
+        lib.aura_deepgemm_m_grouped_contiguous_int4_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_deepgemm_m_grouped_contiguous_int4_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_deepgemm_m_grouped_masked_int4_f32"):
+        lib.aura_deepgemm_m_grouped_masked_int4_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_deepgemm_m_grouped_masked_int4_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_deepgemm_k_grouped_tn_f32"):
+        lib.aura_deepgemm_k_grouped_tn_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ]
+        lib.aura_deepgemm_k_grouped_tn_f32.restype = ctypes.c_int
+    if hasattr(lib, "aura_deepgemm_moe_ling3_int4_f32"):
+        lib.aura_deepgemm_moe_ling3_int4_f32.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, ctypes.c_float,
+        ]
+        lib.aura_deepgemm_moe_ling3_int4_f32.restype = ctypes.c_int
     return lib
 
 
@@ -247,6 +281,14 @@ def available() -> bool:
         return True
     except Exception:  # noqa: BLE001
         return False
+
+
+def has_deepgemm() -> bool:
+    """Return True if AURA >= v2.2.0 DeepGEMM two-level VNNI & grouped MoE kernels are loaded."""
+    if not available():
+        return False
+    lib = _load()
+    return hasattr(lib, 'aura_deepgemm_pack_int4_f32') and hasattr(lib, 'aura_deepgemm_moe_ling3_int4_f32')
 
 
 def has_ling3_int4() -> bool:
@@ -278,6 +320,7 @@ def info() -> dict[str, Any]:
         "logical_cores": int(st.logical_cores),
         "active_threads": int(st.active_threads),
         "ling3_int4": has_ling3_int4(),
+        "deepgemm": has_deepgemm(),
         "lib_path": str(_LIB_PATH) if _LIB_PATH else "",
     }
 
@@ -920,7 +963,202 @@ def adamw_step_f32(
     return rc == 0
 
 
+
+
+# ---------------------------------------------------------------------------
+# AURA v2.2.0: DeepGEMM Two-Level VNNI Promotion & Grouped MoE Wrappers
+# ---------------------------------------------------------------------------
+
+def deepgemm_int4_linear(
+    x: torch.Tensor,
+    w_packed: torch.Tensor,
+    w_scale: torch.Tensor,
+    *,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """DeepGEMM two-level promoted INT4 linear (1xG INT8 activation quant + VNNI inner + FP32 outer)."""
+    lib = _load()
+    if not hasattr(lib, "aura_deepgemm_pack_int4_f32"):
+        return ling3_int4_linear(x, w_packed, w_scale, group_size=group_size, trans_w=False)
+    wp, ws = _prep_host_int4(w_packed, w_scale)
+    orig_shape, orig_dev, orig_dt = x.shape, x.device, x.dtype
+    n_out = int(wp.shape[0])
+    k_in = int(wp.shape[1]) * 8
+    x2d = x.detach().reshape(-1, k_in)
+    if x2d.device.type != "cpu" or x2d.dtype != torch.float32 or not x2d.is_contiguous():
+        x2d = x2d.to(device="cpu", dtype=torch.float32).contiguous()
+    m = int(x2d.shape[0])
+    out = torch.empty((m, n_out), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_deepgemm_pack_int4_f32(
+            ctypes.c_void_p(wp.data_ptr()),
+            ctypes.c_void_p(ws.data_ptr()),
+            ctypes.c_void_p(x2d.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            m, n_out, k_in, int(group_size),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_deepgemm_pack_int4_f32 failed with code {rc}")
+    res = out.reshape(*orig_shape[:-1], n_out)
+    return res.to(device=orig_dev, dtype=orig_dt) if (orig_dev.type != "cpu" or orig_dt != torch.float32) else res
+
+
+def deepgemm_m_grouped_contiguous_int4(
+    x_contig: torch.Tensor,
+    w_packed: torch.Tensor,
+    w_scale: torch.Tensor,
+    expert_offsets: torch.Tensor,
+    *,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """DeepGEMM M-axis contiguous grouped INT4 GEMM for MoE prefill & training."""
+    lib = _load()
+    if not hasattr(lib, "aura_deepgemm_m_grouped_contiguous_int4_f32"):
+        raise NotImplementedError("Requires AURA >= 2.2.0")
+    wp, ws = _prep_host_int4(w_packed, w_scale)
+    orig_dev, orig_dt = x_contig.device, x_contig.dtype
+    xc = x_contig.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    offs = expert_offsets.detach().to(device="cpu", dtype=torch.int32).contiguous()
+    n_experts, n_out, k8 = int(wp.shape[0]), int(wp.shape[1]), int(wp.shape[2])
+    total_m = int(offs[n_experts].item())
+    out = torch.empty((total_m, n_out), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_deepgemm_m_grouped_contiguous_int4_f32(
+            ctypes.c_void_p(wp.data_ptr()),
+            ctypes.c_void_p(ws.data_ptr()),
+            ctypes.c_void_p(xc.data_ptr()),
+            ctypes.c_void_p(offs.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            n_experts, n_out, k8 * 8, int(group_size),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_deepgemm_m_grouped_contiguous_int4_f32 failed: {rc}")
+    return out.to(device=orig_dev, dtype=orig_dt) if (orig_dev.type != "cpu" or orig_dt != torch.float32) else out
+
+
+def deepgemm_m_grouped_masked_int4(
+    x_masked: torch.Tensor,
+    w_packed: torch.Tensor,
+    w_scale: torch.Tensor,
+    masked_m: torch.Tensor,
+    *,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """DeepGEMM M-axis masked grouped INT4 GEMM for zero-sync MoE decode."""
+    lib = _load()
+    if not hasattr(lib, "aura_deepgemm_m_grouped_masked_int4_f32"):
+        raise NotImplementedError("Requires AURA >= 2.2.0")
+    wp, ws = _prep_host_int4(w_packed, w_scale)
+    orig_dev, orig_dt = x_masked.device, x_masked.dtype
+    xm = x_masked.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    mm = masked_m.detach().to(device="cpu", dtype=torch.int32).contiguous()
+    n_experts, max_m, k_in = int(xm.shape[0]), int(xm.shape[1]), int(xm.shape[2])
+    n_out = int(wp.shape[1])
+    out = torch.zeros((n_experts, max_m, n_out), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_deepgemm_m_grouped_masked_int4_f32(
+            ctypes.c_void_p(wp.data_ptr()),
+            ctypes.c_void_p(ws.data_ptr()),
+            ctypes.c_void_p(xm.data_ptr()),
+            ctypes.c_void_p(mm.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            n_experts, max_m, n_out, k_in, int(group_size),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_deepgemm_m_grouped_masked_int4_f32 failed: {rc}")
+    return out.to(device=orig_dev, dtype=orig_dt) if (orig_dev.type != "cpu" or orig_dt != torch.float32) else out
+
+
+def deepgemm_k_grouped_tn(
+    a_contig: torch.Tensor,
+    b_contig: torch.Tensor,
+    expert_offsets: torch.Tensor,
+) -> torch.Tensor:
+    """DeepGEMM K-axis grouped TN GEMM for per-expert LoRA weight backward (dW = A^T @ B per expert)."""
+    lib = _load()
+    if not hasattr(lib, "aura_deepgemm_k_grouped_tn_f32"):
+        raise NotImplementedError("Requires AURA >= 2.2.0")
+    ac = a_contig.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    bc = b_contig.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    offs = expert_offsets.detach().to(device="cpu", dtype=torch.int32).contiguous()
+    n_experts = int(offs.numel()) - 1
+    m_out, n_out = int(ac.shape[1]), int(bc.shape[1])
+    out = torch.zeros((n_experts, m_out, n_out), dtype=torch.float32, device="cpu")
+    rc = int(
+        lib.aura_deepgemm_k_grouped_tn_f32(
+            ctypes.c_void_p(ac.data_ptr()),
+            ctypes.c_void_p(bc.data_ptr()),
+            ctypes.c_void_p(offs.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            n_experts, m_out, n_out,
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_deepgemm_k_grouped_tn_f32 failed: {rc}")
+    return out.to(device=a_contig.device) if a_contig.device.type != "cpu" else out
+
+
+def deepgemm_ling3_moe(
+    x: torch.Tensor,
+    gu_packed: torch.Tensor,
+    gu_scale: torch.Tensor,
+    down_packed: torch.Tensor,
+    down_scale: torch.Tensor,
+    topk_idx: torch.Tensor,
+    topk_weights: torch.Tensor,
+    *,
+    group_size: int = 32,
+    swiglu_limit: float | None = None,
+) -> torch.Tensor:
+    """Fused DeepGEMM Two-Level VNNI Ling-3.0 / MimiCat V1 INT4 Grouped MoE (once-per-token quant)."""
+    lib = _load()
+    if not hasattr(lib, "aura_deepgemm_moe_ling3_int4_f32"):
+        return ling3_int4_moe(
+            x, gu_packed, gu_scale, down_packed, down_scale, topk_idx, topk_weights,
+            group_size=group_size, swiglu_limit=swiglu_limit,
+        )
+    gup, gus = _prep_host_int4(gu_packed, gu_scale)
+    dp, ds = _prep_host_int4(down_packed, down_scale)
+    orig_dev = x.device
+    t_toks, d_hid = int(x.shape[0]), int(x.shape[1])
+    n_exp = int(gup.shape[0])
+    inter = int(gup.shape[1]) // 2
+    k_top = int(topk_idx.shape[1])
+
+    xc = x.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    ic = topk_idx.detach().to(device="cpu", dtype=torch.int32).contiguous()
+    wc = topk_weights.detach().to(device="cpu", dtype=torch.float32).contiguous()
+
+    out = torch.empty((t_toks, d_hid), dtype=torch.float32, device="cpu")
+    lim = float(swiglu_limit) if (swiglu_limit is not None and swiglu_limit > 0.0) else 0.0
+    rc = int(
+        lib.aura_deepgemm_moe_ling3_int4_f32(
+            ctypes.c_void_p(gup.data_ptr()),
+            ctypes.c_void_p(gus.data_ptr()),
+            ctypes.c_void_p(dp.data_ptr()),
+            ctypes.c_void_p(ds.data_ptr()),
+            ctypes.c_void_p(xc.data_ptr()),
+            ctypes.c_void_p(ic.data_ptr()),
+            ctypes.c_void_p(wc.data_ptr()),
+            ctypes.c_void_p(out.data_ptr()),
+            t_toks, d_hid, inter, n_exp, k_top, int(group_size), ctypes.c_float(lim),
+        )
+    )
+    if rc != 0:
+        raise RuntimeError(f"aura_deepgemm_moe_ling3_int4_f32 failed: {rc}")
+    return out.to(device=orig_dev) if orig_dev.type != "cpu" else out
+
+
 __all__ = [
+    "deepgemm_int4_linear",
+    "deepgemm_k_grouped_tn",
+    "deepgemm_ling3_moe",
+    "deepgemm_m_grouped_contiguous_int4",
+    "deepgemm_m_grouped_masked_int4",
+    "has_deepgemm",
     "adamw_step_f32",
     "available",
     "bind_linear",

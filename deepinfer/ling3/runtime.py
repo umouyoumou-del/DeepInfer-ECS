@@ -369,7 +369,12 @@ class _Model(Ling3Reference):
                         cpu_threads=aura_backend.info()["active_threads"],
                     )
                 if prefer_host:
-                    y = aura_backend.ling3_int4_moe(
+                    moe_fn = (
+                        aura_backend.deepgemm_ling3_moe
+                        if (h.dtype != torch.float32 and aura_backend.has_deepgemm())
+                        else aura_backend.ling3_int4_moe
+                    )
+                    y = moe_fn(
                         x, gu_q_h, gu_s_h, d_q_h, d_s_h, idx, wts,
                         group_size=g, swiglu_limit=cfg.expert_limit(layer),
                     ).to(h.dtype)

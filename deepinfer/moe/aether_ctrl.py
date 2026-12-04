@@ -114,6 +114,15 @@ def _load() -> ctypes.CDLL:
                     ctypes.c_int,
                 ]
                 lib.aura_ctrl_lora_stream_chunk_tokens.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_deepgemm_select_block_n"):
+                lib.aura_ctrl_deepgemm_select_block_n.argtypes = [ctypes.c_int, ctypes.c_int]
+                lib.aura_ctrl_deepgemm_select_block_n.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_deepgemm_use_vnni_promo"):
+                lib.aura_ctrl_deepgemm_use_vnni_promo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
+                lib.aura_ctrl_deepgemm_use_vnni_promo.restype = ctypes.c_int
+            if hasattr(lib, "aura_ctrl_deepgemm_moe_layout"):
+                lib.aura_ctrl_deepgemm_moe_layout.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
+                lib.aura_ctrl_deepgemm_moe_layout.restype = ctypes.c_int
             _LIB = lib
             _LIB_PATH = cand
             return lib
@@ -271,7 +280,36 @@ def lora_stream_chunk_tokens(seq_len: int, *, vram_free_mb: int = 4096, hidden_s
     return max(128, min(int(seq_len), 2048))
 
 
+
+
+def deepgemm_select_block_n(n_out: int, *, n_threads: int = 8) -> int:
+    if available():
+        lib = _load()
+        if hasattr(lib, "aura_ctrl_deepgemm_select_block_n"):
+            return int(lib.aura_ctrl_deepgemm_select_block_n(int(n_out), int(n_threads)))
+    return 64
+
+
+def deepgemm_use_vnni_promo(isa_level: int, group_size: int = 32, k_dim: int = 2560) -> bool:
+    if available():
+        lib = _load()
+        if hasattr(lib, "aura_ctrl_deepgemm_use_vnni_promo"):
+            return int(lib.aura_ctrl_deepgemm_use_vnni_promo(int(isa_level), int(group_size), int(k_dim))) != 0
+    return isa_level >= 6 and group_size >= 32 and (group_size % 32 == 0)
+
+
+def deepgemm_moe_layout(n_tokens: int, n_experts: int = 512, *, is_graph_decode: bool = False) -> int:
+    if available():
+        lib = _load()
+        if hasattr(lib, "aura_ctrl_deepgemm_moe_layout"):
+            return int(lib.aura_ctrl_deepgemm_moe_layout(int(n_tokens), int(n_experts), 1 if is_graph_decode else 0))
+    return 0 if (is_graph_decode or n_tokens <= 2) else 1
+
+
 __all__ = [
+    "deepgemm_moe_layout",
+    "deepgemm_select_block_n",
+    "deepgemm_use_vnni_promo",
     "available",
     "dspark_varlen_k",
     "lib_path",
